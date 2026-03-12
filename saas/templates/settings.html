@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3" data-vt="hero">
+  <div>
+    <h1 class="h3 mb-1">Einstellungen</h1>
+    <div class="text-muted">Firmenprofil, UI‑Optionen und Performance.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-sm btn-neo tour-start" type="button"><i class="bi bi-stars me-1"></i>Produkt‑Tour</button>
+    <button class="btn btn-sm btn-neo-outline" type="button" data-hud-toggle><i class="bi bi-keyboard me-1"></i>Shortcuts</button>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Firmenprofil</div>
+            <div class="text-muted small">Diese Daten werden für PDF‑Rechnungen, Exporte und Workspace‑Label genutzt.</div>
+          </div>
+          <span class="badge plan-badge">Account</span>
+        </div>
+
+        <form class="mt-3" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Firmenname</label>
+              <input class="form-control" name="company_name" value="{{ user.company_name }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Betriebsart</label>
+              <input class="form-control" name="business_type" value="{{ user.business_type }}">
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary" type="submit">Speichern</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('main.pricing') }}">Plan wechseln</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Mandanten / Workspaces</div>
+            <div class="text-muted small">Punkt 12: Firmenumschaltung & getrennte Daten pro Firma.</div>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-neo-outline" type="button" id="settingsCompanyRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+            <button class="btn btn-sm btn-neo" type="button" data-bs-toggle="modal" data-bs-target="#companyCreateModal"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+          </div>
+        </div>
+
+        <div class="table-responsive mt-3">
+          <table class="table table-sm align-middle" id="settingsCompanyTable">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Branche</th>
+                <th>USt‑IdNr.</th>
+                <th class="text-end">Aktion</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="text-muted small" id="settingsCompanyEmpty" style="display:none">Noch keine Firmen (sollte nicht passieren). Lege einen Mandanten an.</div>
+        <div class="text-muted small mt-2">Hinweis: Beim Wechsel werden alle Seiten automatisch auf den aktiven Mandanten scoped.</div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3 vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Branding (Firma)</div>
+            <div class="text-muted small">Preset‑Defaults pro Firma (Logo, Farben, Schrift). Wird als Standard für neue Geräte/Browser genutzt.</div>
+          </div>
+          <span class="badge plan-badge">Brand</span>
+        </div>
+
+        {% if active_company %}
+        <form class="mt-3" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="form_kind" value="branding">
+
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label">Logo URL (optional)</label>
+              <input class="form-control" name="brand_logo_url" value="{{ active_company.brand_logo_url or '' }}" placeholder="https://…/logo.png">
+              <div class="form-text">Tipp: Für lokale Tests kannst du erstmal leer lassen.</div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Primärfarbe (Accent)</label>
+              <input class="form-control" name="brand_accent" value="{{ active_company.brand_accent or '' }}" placeholder="#e31b23">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Sekundärfarbe (Accent 2)</label>
+              <input class="form-control" name="brand_accent2" value="{{ active_company.brand_accent2 or '' }}" placeholder="#8aa2ff">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Font (UI)</label>
+              <select class="form-select" name="brand_font">
+                {% set f = (active_company.brand_font or '') %}
+                <option value="" {% if not f %}selected{% endif %}>System Default</option>
+                <option value="Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" {% if 'Inter' in f %}selected{% endif %}>Inter</option>
+                <option value="Space Grotesk, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" {% if 'Space Grotesk' in f %}selected{% endif %}>Space Grotesk</option>
+                <option value="Sora, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" {% if 'Sora' in f %}selected{% endif %}>Sora</option>
+                <option value="Plus Jakarta Sans, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" {% if 'Plus Jakarta Sans' in f %}selected{% endif %}>Plus Jakarta Sans</option>
+                <option value="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" {% if 'JetBrains Mono' in f %}selected{% endif %}>JetBrains Mono (mono)</option>
+              </select>
+              <div class="form-text">Wird als Default gesetzt – du kannst lokal trotzdem umstellen.</div>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Theme Default</label>
+              {% set th = (active_company.brand_theme or '') %}
+              <select class="form-select" name="brand_theme">
+                <option value="" {% if not th %}selected{% endif %}>—</option>
+                <option value="tesla" {% if th=='tesla' %}selected{% endif %}>Tesla</option>
+                <option value="cyber" {% if th=='cyber' %}selected{% endif %}>Cyber</option>
+              </select>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Preset Default</label>
+              {% set pr = (active_company.brand_preset or '') %}
+              <select class="form-select" name="brand_preset">
+                <option value="" {% if not pr %}selected{% endif %}>—</option>
+                <option value="glass" {% if pr=='glass' %}selected{% endif %}>Glass</option>
+                <option value="solid" {% if pr=='solid' %}selected{% endif %}>Solid</option>
+                <option value="neon" {% if pr=='neon' %}selected{% endif %}>Neon</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary" type="submit">Branding speichern</button>
+            <button class="btn btn-neo-outline" type="button" data-apply-branding>Auf diesem Gerät anwenden</button>
+            <button class="btn btn-outline-danger" type="button" data-clear-branding-overrides>Lokale Overrides löschen</button>
+          </div>
+
+          <div class="small text-muted mt-2">
+            Hinweis: „Auf diesem Gerät anwenden“ setzt die Defaults in deinem Browser (LocalStorage) und lädt neu.
+
+          </div>
+        </form>
+        {% else %}
+          <div class="text-muted small mt-3">Branding ist verfügbar, sobald dein Workspace angelegt ist (Onboarding abschließen).</div>
+        {% endif %}
+      </div>
+    </div>
+
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Performance</div>
+            <div class="text-muted small">Steuert, wie viele Effekte (GPU/CPU) gerendert werden.</div>
+          </div>
+          <span class="badge plan-badge">UI</span>
+        </div>
+
+        <div class="mt-3">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Performance">
+            <button class="btn btn-neo-outline power-option" type="button" data-power="auto">Auto</button>
+            <button class="btn btn-neo-outline power-option" type="button" data-power="high">Ultra</button>
+            <button class="btn btn-neo-outline power-option" type="button" data-power="low">Performance</button>
+          </div>
+          <div class="small text-muted mt-2">
+            <div><span class="fw-semibold">Auto</span>: passt sich an Gerät &amp; „Reduced Motion“ an.</div>
+            <div><span class="fw-semibold">Ultra</span>: mehr Motion, Cursor‑Licht, Partikel, 3D &amp; Liquid.</div>
+            <div><span class="fw-semibold">Performance</span>: weniger Effekte (ruhiger, schneller).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Sound &amp; Haptik</div>
+            <div class="text-muted small">Optional: ultra-leise UI‑Sounds (Navigation, Modals, Success/Error). Immer lokal im Browser.</div>
+          </div>
+          <span class="badge plan-badge">UI</span>
+        </div>
+
+        <div class="mt-3 d-flex align-items-center gap-2 flex-wrap">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Sound">
+            <button class="btn btn-neo-outline sfx-option" type="button" data-sfx="off">Aus</button>
+            <button class="btn btn-neo-outline sfx-option" type="button" data-sfx="on">An</button>
+          </div>
+          <div class="ms-auto d-flex gap-2">
+            <button class="btn btn-sm btn-neo" type="button" data-demo-toggle><i class="bi bi-rocket-takeoff me-1"></i>Investor‑Demo</button>
+          </div>
+        </div>
+
+        <div class="small text-muted mt-2">Tipp: In <span class="fw-semibold">Performance</span> werden Effekte gedrosselt – Sound bleibt optional.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card rounded-4 shadow-sm mb-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Ops &amp; Production</div>
+            <div class="text-muted small">Checklist, Worker‑Status, Jobs‑Queue, Logs &amp; DB‑Health.</div>
+          </div>
+          <span class="badge plan-badge">Prod</span>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <a class="btn btn-sm btn-primary" href="{{ url_for('main.ops_center') }}"><i class="bi bi-shield-check me-1"></i>Ops Center öffnen</a>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.billing') }}"><i class="bi bi-credit-card me-1"></i>Billing</a>
+        </div>
+        <div class="small text-muted mt-2">Tipp: Wenn Async an ist, muss der Worker laufen (Docker: Container <span class="font-monospace">worker</span>).</div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Ultra++</div>
+            <div class="text-muted small">Cinematic UI: Split‑Panes, 3D‑Depth, Liquid Glass, HUD &amp; Demo‑Mode.</div>
+          </div>
+          <span class="badge plan-badge">UI</span>
+        </div>
+
+        <div class="mt-3 d-flex flex-column gap-3">
+          <div class="ultra-toggle-row">
+            <div>
+              <div class="fw-semibold">Layout</div>
+              <div class="small">Terminal‑Ansicht mit Split‑Pane rechts.</div>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Layout">
+              <button class="btn btn-neo-outline layout-option" type="button" data-layout="single">Single</button>
+              <button class="btn btn-neo-outline layout-option" type="button" data-layout="split">Split</button>
+            </div>
+          </div>
+
+          <div class="ultra-toggle-row">
+            <div>
+              <div class="fw-semibold">Liquid Background</div>
+              <div class="small">Interaktives Liquid‑Glow (Ultra empfohlen).</div>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Liquid">
+              <button class="btn btn-neo-outline liquid-option" type="button" data-liquid="off">Aus</button>
+              <button class="btn btn-neo-outline liquid-option" type="button" data-liquid="on">An</button>
+            </div>
+          </div>
+
+          <div class="ultra-toggle-row">
+            <div>
+              <div class="fw-semibold">3D Depth Scene</div>
+              <div class="small">Glass‑Panels mit DOF/Bloom (Ultra).</div>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="3D">
+              <button class="btn btn-neo-outline ambient3d-option" type="button" data-ambient3d="off">Aus</button>
+              <button class="btn btn-neo-outline ambient3d-option" type="button" data-ambient3d="on">An</button>
+            </div>
+          </div>
+
+          <div class="d-grid gap-2">
+            <button class="btn btn-sm btn-neo-outline" type="button" data-hud-toggle><i class="bi bi-keyboard me-1"></i>Shortcuts HUD</button>
+            <button class="btn btn-sm btn-neo" type="button" data-demo-toggle><i class="bi bi-play-fill me-1"></i>Investor‑Demo starten</button>
+          </div>
+
+          <div class="small text-muted">Alles wird lokal im Browser gespeichert (kein Backend‑Impact).</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Design Studio</div>
+            <div class="text-muted small">Branding pro Kunde: Radius, Blur, Density, Background. Alles lokal im Browser.</div>
+          </div>
+          <span class="badge plan-badge">UI</span>
+        </div>
+        <div class="d-grid gap-2 mt-3">
+          <a class="btn btn-sm btn-neo" href="{{ url_for('main.design_studio') }}"><i class="bi bi-sliders me-1"></i>Design Studio öffnen</a>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.mode_3d') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-boxes me-1"></i>3D Cockpit (Beta)</a>
+        </div>
+        <div class="small text-muted mt-2">Tipp: 3D Cockpit nutzt <span class="fw-semibold">embed</span>-Frames, damit nichts laggt.</div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="fw-semibold">Tipp</div>
+        <div class="text-muted small mt-1">Wenn es ruckelt: <span class="fw-semibold">Performance</span> wählen oder Liquid/3D deaktivieren.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  function applyBrandingNow(){
+    try{
+      if (window.KMU_BRANDING_APPLY_LOCAL && window.KMU_COMPANY_BRAND){
+        window.KMU_BRANDING_APPLY_LOCAL(window.KMU_COMPANY_BRAND);
+        return;
+      }
+    }catch(e){}
+    try{ location.reload(); } catch(e){}
+  }
+
+  function clearOverrides(){
+    try{
+      ['kmu_theme','kmu_preset','kmu_accent','kmu_accent2','kmu_font_ui','kmu_brand_logo_url'].forEach(k => {
+        try{ localStorage.removeItem(k); } catch(e){}
+      });
+    }catch(e){}
+    try{ location.reload(); } catch(e){}
+  }
+
+  const btnApply = document.querySelector('[data-apply-branding]');
+  if (btnApply && !btnApply.dataset.bound){
+    btnApply.dataset.bound = '1';
+    btnApply.addEventListener('click', (e) => { e.preventDefault(); applyBrandingNow(); });
+  }
+
+  const btnClear = document.querySelector('[data-clear-branding-overrides]');
+  if (btnClear && !btnClear.dataset.bound){
+    btnClear.dataset.bound = '1';
+    btnClear.addEventListener('click', (e) => { e.preventDefault(); clearOverrides(); });
+  }
+
+  // ---- Workspace table (Punkt 12) ----
+  const tbl = document.getElementById('settingsCompanyTable');
+  const empty = document.getElementById('settingsCompanyEmpty');
+  const btnRef = document.getElementById('settingsCompanyRefresh');
+
+  async function refreshCompanies(){
+    if (!tbl || !window.apiGet) return;
+    const res = await window.apiGet('/api/company/list');
+    if (!res || !res.ok) return;
+    const tb = tbl.querySelector('tbody');
+    if (!tb) return;
+    tb.innerHTML = '';
+    const companies = res.companies || [];
+    const activeId = res.active_company_id;
+    companies.forEach(c => {
+      const tr = document.createElement('tr');
+      const isActive = Number(c.id) === Number(activeId);
+      tr.innerHTML = `
+        <td class="fw-semibold">${escapeHtml(c.name || '')} ${isActive ? '<span class="badge text-bg-success ms-2">Aktiv</span>' : ''}</td>
+        <td class="text-muted">${escapeHtml(c.business_type || '—')}</td>
+        <td class="text-muted">${escapeHtml(c.vat_id || '—')}</td>
+        <td class="text-end">
+          ${isActive ? '<button class="btn btn-sm btn-neo-outline" type="button" disabled><i class="bi bi-check2"></i></button>' : '<button class="btn btn-sm btn-neo-outline" type="button" data-switch="'+c.id+'"><i class="bi bi-arrow-left-right"></i></button>'}
+        </td>
+      `;
+      tb.appendChild(tr);
+    });
+
+    if (empty) empty.style.display = (companies.length ? 'none' : '');
+
+    tb.querySelectorAll('[data-switch]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const cid = btn.getAttribute('data-switch');
+        const fd = new FormData();
+        fd.append('company_id', cid);
+        const sw = await apiPost('/api/company/switch', fd);
+        if (!sw.ok) { alert(sw.error || 'Switch fehlgeschlagen'); return; }
+        location.reload();
+      });
+    });
+  }
+
+  if (btnRef) btnRef.addEventListener('click', refreshCompanies);
+  refreshCompanies();
+})();
+</script>
+{% endblock %}

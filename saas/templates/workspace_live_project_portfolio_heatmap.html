@@ -1,0 +1,256 @@
+{% extends 'base.html' %}
+{% block title %}Projekt Portfolio · Heatmap{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-grid-3x3-gap"></i>Projekt Portfolio Heatmap</h2>
+      <div class="text-muted small">Schneller Überblick: Risiko (Budget %) × Value (Unbilled) · Drilldowns direkt ins Projekt.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="/workspace-live/work/project-reports"><i class="bi bi-graph-up me-1"></i>Report Center</a>
+      <a class="btn btn-outline-secondary btn-sm" href="/workspace-live/work/projects"><i class="bi bi-kanban me-1"></i>Projekte</a>
+      <button class="btn btn-outline-secondary btn-sm" id="phReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-3">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Filter</div>
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input class="form-control" id="phQ" placeholder="Projekt suchen…" autocomplete="off">
+            <button class="btn btn-outline-secondary" type="button" id="phClear"><i class="bi bi-x-lg"></i></button>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select form-select-sm" id="phStatus">
+              <option value="active" selected>Aktiv</option>
+              <option value="all">Alle</option>
+              <option value="archived">Archiv</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Risk Dimension</label>
+            <select class="form-select form-select-sm" id="phRisk">
+              <option value="max" selected>max(Budget% h, Budget% Netto)</option>
+              <option value="pct_hours">Budget% Stunden</option>
+              <option value="pct_net">Budget% Netto</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Value Dimension</label>
+            <select class="form-select form-select-sm" id="phValue">
+              <option value="unbilled" selected>Unbilled Netto</option>
+              <option value="earned">Earned Netto</option>
+            </select>
+          </div>
+
+          <div class="d-flex gap-2 flex-wrap mt-3">
+            <span class="badge text-bg-secondary" id="phCount">0</span>
+            <span class="badge text-bg-danger" id="phAlerts">0 Alerts</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="small text-muted">Klick auf ein Feld der Heatmap → rechts Drilldown Liste.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-9">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Heatmap</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle" id="phGrid" style="min-width: 520px;">
+                  <thead>
+                    <tr>
+                      <th class="text-muted small">Value \ Risk</th>
+                      <th class="text-muted small">On track</th>
+                      <th class="text-muted small">Watch</th>
+                      <th class="text-muted small">Risk</th>
+                      <th class="text-muted small">Overrun</th>
+                    </tr>
+                  </thead>
+                  <tbody id="phGridBody">
+                    <tr><td colspan="5" class="text-muted small">Lade…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="small text-muted">Risk-Buckets: &lt;60 / 60–80 / 80–100 / &gt;100 · Value-Buckets (Unbilled): 0 / &lt;500 / 500–2000 / &gt;2000</div>
+            </div>
+
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Drilldown</div>
+              <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                <div class="text-muted small">Auswahl</div>
+                <div class="fw-semibold" id="phSel">—</div>
+                <div class="text-muted small" id="phSelHint">Klicke links eine Zelle.</div>
+              </div>
+
+              <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Projekt</th><th class="text-end">Unbilled</th><th class="text-end">Risk%</th><th class="text-end">Aktion</th></tr></thead>
+                  <tbody id="phRows"><tr><td colspan="4" class="text-muted small">—</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const el = (id)=>document.getElementById(id);
+  const esc = (s)=>(''+(s??'')).replace(/[&<>\"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const toast = (m)=>{ try{ window.toast ? window.toast(m) : alert(m); }catch(e){ alert(m); } };
+
+  const fmtMoney = (v, cur='EUR') => {
+    try{ return new Intl.NumberFormat('de-DE', {style:'currency', currency: cur}).format(Number(v||0)); }
+    catch(e){ return (Number(v||0).toFixed(2)+' '+cur); }
+  };
+
+  let rows = [];
+  let selected = {vb:0, rb:0};
+
+  function riskPct(r){
+    const mode = el('phRisk').value;
+    if(mode==='pct_hours') return Number(r.pct_hours||0);
+    if(mode==='pct_net') return Number(r.pct_net||0);
+    return Math.max(Number(r.pct_hours||0), Number(r.pct_net||0));
+  }
+
+  function valueAmount(r){
+    const mode = el('phValue').value;
+    if(mode==='earned') return Number(r.earned_net||0);
+    return Number(r.unbilled_net||0);
+  }
+
+  function bucketRisk(p){
+    if(p > 100) return 3;
+    if(p >= 80) return 2;
+    if(p >= 60) return 1;
+    return 0;
+  }
+
+  function bucketValue(v){
+    // tuned for SME scale
+    if(v <= 0.0) return 0;
+    if(v < 500) return 1;
+    if(v < 2000) return 2;
+    return 3;
+  }
+
+  const riskLabels = ['On track','Watch','Risk','Overrun'];
+  const valueLabels = ['0','< 500','500–2000','> 2000'];
+
+  function filtered(){
+    const q = (el('phQ').value||'').trim().toLowerCase();
+    return rows.filter(r => !q || (r.label||'').toLowerCase().includes(q));
+  }
+
+  function render(){
+    const list = filtered();
+    el('phCount').textContent = String(list.length);
+    el('phAlerts').textContent = `${list.reduce((n,r)=>n + (Number(r.alerts||0)>0?1:0), 0)} Alerts`;
+
+    // build matrix
+    const m = Array.from({length:4}, ()=>Array.from({length:4}, ()=>[]));
+    for(const r of list){
+      const rb = bucketRisk(riskPct(r));
+      const vb = bucketValue(valueAmount(r));
+      m[vb][rb].push(r);
+    }
+
+    const tb = el('phGridBody');
+    tb.innerHTML = m.map((row, vb)=>{
+      const cells = row.map((cell, rb)=>{
+        const count = cell.length;
+        const alerts = cell.reduce((n,x)=>n + Number(x.alerts||0), 0);
+        const cls = (rb>=3 ? 'table-danger' : rb===2 ? 'table-warning' : rb===1 ? 'table-info' : '');
+        const isSel = (selected.vb===vb && selected.rb===rb);
+        return `<td class="${cls} ${isSel?'fw-semibold':''}" style="cursor:pointer" data-vb="${vb}" data-rb="${rb}">
+          <div class="d-flex justify-content-between align-items-center">
+            <span>${count}</span>
+            <span class="text-muted small">${alerts?('⚑ '+alerts):''}</span>
+          </div>
+          <div class="text-muted small">${cell.slice(0,2).map(x=>esc((x.label||'').slice(0,18))).join(' · ')}</div>
+        </td>`;
+      }).join('');
+      return `<tr>
+        <td class="text-muted small">${valueLabels[vb]}</td>
+        ${cells}
+      </tr>`;
+    }).join('');
+
+    renderDrilldown(m[selected.vb][selected.rb]);
+  }
+
+  function renderDrilldown(cell){
+    const list = (cell||[]).slice().sort((a,b)=>valueAmount(b)-valueAmount(a)).slice(0,25);
+    el('phSel').textContent = `${valueLabels[selected.vb]} × ${riskLabels[selected.rb]}`;
+    el('phSelHint').textContent = `${list.length} Projekte (Top 25 angezeigt)`;
+
+    const tb = el('phRows');
+    if(!list.length){ tb.innerHTML = `<tr><td colspan="4" class="text-muted small">Keine Projekte in dieser Zelle.</td></tr>`; return; }
+
+    tb.innerHTML = list.map(r=>{
+      const cur = r.currency||'EUR';
+      const rp = riskPct(r);
+      return `<tr>
+        <td><div class="fw-semibold">${esc(r.label||'')}</div><div class="text-muted small">MS overdue: ${Number(r.milestones_overdue||0)} · Tasks: ${Number(r.open_tasks||0)}</div></td>
+        <td class="text-end">${fmtMoney(valueAmount(r), cur)}</td>
+        <td class="text-end">${rp?rp.toFixed(0)+'%':'—'}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/workspace-live/work/projects/${Number(r.project_id||0)}"><i class="bi bi-eye"></i></a></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function load(){
+    try{
+      el('phGridBody').innerHTML = `<tr><td colspan="5" class="text-muted small">Lade…</td></tr>`;
+      const status = el('phStatus').value;
+      const r = await fetch(`/api/work/projects/report_overview?status=${encodeURIComponent(status)}`, {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok || !j.ok) throw new Error(j.error||'Fehler');
+      rows = j.projects||[];
+      // keep selection in bounds
+      selected.vb = Math.max(0, Math.min(3, selected.vb||0));
+      selected.rb = Math.max(0, Math.min(3, selected.rb||0));
+      render();
+    }catch(e){
+      el('phGridBody').innerHTML = `<tr><td colspan="5" class="text-muted small">Fehler: ${esc(e.message||'')}</td></tr>`;
+      toast(e.message||'Fehler');
+    }
+  }
+
+  el('phReload').addEventListener('click', load);
+  el('phStatus').addEventListener('change', load);
+  el('phRisk').addEventListener('change', render);
+  el('phValue').addEventListener('change', render);
+  el('phQ').addEventListener('input', render);
+  el('phClear').addEventListener('click', ()=>{ el('phQ').value=''; render(); });
+
+  el('phGrid')?.addEventListener('click', (e)=>{
+    const td = e.target?.closest?.('td[data-vb]');
+    if(!td) return;
+    selected = { vb: Number(td.getAttribute('data-vb')||0), rb: Number(td.getAttribute('data-rb')||0) };
+    render();
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

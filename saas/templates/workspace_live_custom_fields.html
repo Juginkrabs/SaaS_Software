@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% block title %}Custom Fields{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Custom Fields</h2>
+      <div class="text-muted small">Dynamische Zusatzfelder je Modul (Start: Rechnung & Ausgabe).</div>
+    </div>
+    <button class="btn btn-outline-secondary btn-sm" id="cfReload">Neu laden</button>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <label class="form-label mb-0">Entity</label>
+            <select class="form-select" id="cfEntity" style="max-width:220px">
+              <option value="invoice">Rechnung</option>
+              <option value="expense">Ausgabe</option>
+            </select>
+          </div>
+          <div class="table-responsive">
+            <table class="table align-middle" id="cfTable">
+              <thead><tr><th>Reihenf.</th><th>Label / Key</th><th>Typ</th><th>Status</th><th>Aktionen</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="small text-muted">Tip: Nach Änderungen auf der Seite „Rechnung“ / „Ausgaben“ neu laden, damit neue Felder sichtbar werden.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="mb-3" id="formTitle">Neues Feld</h5>
+          <form id="cfForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="id" id="cfId">
+            <input type="hidden" name="entity_type" id="cfEntityForm" value="invoice">
+            <div class="col-12"><label class="form-label small mb-1">Label</label><input class="form-control" name="label" id="cfLabel" required></div>
+            <div class="col-12"><label class="form-label small mb-1">Key (optional)</label><input class="form-control" name="field_key" id="cfKey" placeholder="z.B. baustelle"></div>
+            <div class="col-md-6"><label class="form-label small mb-1">Typ</label>
+              <select class="form-select" name="field_type" id="cfType">
+                <option value="text">Text</option>
+                <option value="textarea">Textarea</option>
+                <option value="number">Zahl</option>
+                <option value="date">Datum</option>
+                <option value="select">Auswahl</option>
+                <option value="checkbox">Checkbox</option>
+              </select>
+            </div>
+            <div class="col-md-6"><label class="form-label small mb-1">Standardwert</label><input class="form-control" name="default_value" id="cfDefault"></div>
+            <div class="col-12"><label class="form-label small mb-1">Placeholder</label><input class="form-control" name="placeholder" id="cfPlaceholder"></div>
+            <div class="col-12"><label class="form-label small mb-1">Hilfetext</label><input class="form-control" name="help_text" id="cfHelp"></div>
+            <div class="col-12" id="cfOptionsWrap" style="display:none"><label class="form-label small mb-1">Optionen (Komma/Zeile getrennt)</label><textarea class="form-control" rows="3" name="options" id="cfOptions"></textarea></div>
+            <div class="col-6"><label class="form-check"><input class="form-check-input" type="checkbox" name="is_required" id="cfRequired"> <span class="form-check-label">Pflichtfeld</span></label></div>
+            <div class="col-6"><label class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="cfActive" checked> <span class="form-check-label">Aktiv</span></label></div>
+            <div class="col-12 d-flex gap-2 pt-1">
+              <button class="btn btn-primary" type="submit">Speichern</button>
+              <button class="btn btn-outline-secondary" type="button" id="cfReset">Neu</button>
+            </div>
+          </form>
+          <div id="cfMsg" class="small mt-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const state = { definitionsByEntity: {invoice:[], expense:[]}, selectedId: null };
+  const $ = s => document.querySelector(s);
+  const msg = (t, ok=true)=>{ const e=$('#cfMsg'); e.textContent=t||''; e.className='small mt-2 '+(ok?'text-success':'text-danger'); };
+  function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function entity(){ return $('#cfEntity').value; }
+  function currentRows(){ return state.definitionsByEntity[entity()] || []; }
+  function syncFormEntity(){ $('#cfEntityForm').value = entity(); }
+  function toggleOptions(){ $('#cfOptionsWrap').style.display = ($('#cfType').value === 'select') ? '' : 'none'; }
+
+  function resetForm(){
+    $('#formTitle').textContent='Neues Feld';
+    $('#cfForm').reset();
+    $('#cfId').value='';
+    $('#cfEntityForm').value = entity();
+    $('#cfActive').checked = true;
+    $('#cfType').value = 'text';
+    toggleOptions();
+    state.selectedId = null;
+  }
+
+  function fillForm(row){
+    state.selectedId = row.id;
+    $('#formTitle').textContent = 'Feld bearbeiten';
+    $('#cfId').value = row.id;
+    $('#cfEntityForm').value = row.entity_type;
+    $('#cfLabel').value = row.label || '';
+    $('#cfKey').value = row.field_key || '';
+    $('#cfType').value = row.field_type || 'text';
+    $('#cfDefault').value = row.default_value || '';
+    $('#cfPlaceholder').value = row.placeholder || '';
+    $('#cfHelp').value = row.help_text || '';
+    $('#cfOptions').value = (row.options || []).join(', ');
+    $('#cfRequired').checked = !!row.is_required;
+    $('#cfActive').checked = !!row.is_active;
+    toggleOptions();
+  }
+
+  function render(){
+    syncFormEntity();
+    const tbody = $('#cfTable tbody');
+    const rows = [...currentRows()].sort((a,b)=> (a.sort_order||0)-(b.sort_order||0));
+    tbody.innerHTML = '';
+    if (!rows.length){ tbody.innerHTML = '<tr><td colspan="5" class="text-muted">Noch keine Felder vorhanden.</td></tr>'; return; }
+    for (const r of rows){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-secondary" data-act="up">↑</button>
+            <button class="btn btn-outline-secondary" data-act="down">↓</button>
+          </div>
+        </td>
+        <td>
+          <div class="fw-semibold">${esc(r.label)}</div>
+          <div class="small text-muted">${esc(r.field_key)}${r.placeholder ? ' • ' + esc(r.placeholder) : ''}</div>
+        </td>
+        <td><span class="badge text-bg-light border">${esc(r.field_type)}</span></td>
+        <td>${r.is_active ? '<span class="badge text-bg-success">aktiv</span>' : '<span class="badge text-bg-secondary">inaktiv</span>'}${r.is_required ? ' <span class="badge text-bg-warning">Pflicht</span>' : ''}</td>
+        <td>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-primary" data-act="edit">Bearbeiten</button>
+            <button class="btn btn-outline-danger" data-act="del">Löschen</button>
+          </div>
+        </td>`;
+      tr.querySelectorAll('button').forEach(b => b.addEventListener('click', () => onRowAction(r, b.dataset.act)));
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function loadAll(){
+    msg('');
+    const res = await fetch('/api/settings/custom-fields');
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'Laden fehlgeschlagen');
+    state.definitionsByEntity = j.definitions_by_entity || { invoice:[], expense:[] };
+    render();
+  }
+
+  async function saveOrder(){
+    const ids = [...currentRows()].sort((a,b)=> (a.sort_order||0)-(b.sort_order||0)).map(r => r.id);
+    const fd = new FormData();
+    fd.append('csrf_token', '{{ csrf_token }}');
+    fd.append('entity_type', entity());
+    fd.append('order_json', JSON.stringify({ids}));
+    await fetch('/api/settings/custom-fields/reorder', { method:'POST', body: fd });
+  }
+
+  async function onRowAction(r, act){
+    if (act === 'edit') return fillForm(r);
+    if (act === 'del'){
+      if (!confirm(`Feld "${r.label}" löschen?`)) return;
+      const fd = new FormData(); fd.append('csrf_token','{{ csrf_token }}'); fd.append('id', String(r.id));
+      const res = await fetch('/api/settings/custom-fields/delete', { method:'POST', body: fd });
+      const j = await res.json(); if (!j.ok) return msg(j.error || 'Löschen fehlgeschlagen', false);
+      await loadAll(); resetForm(); msg('Feld gelöscht.');
+      return;
+    }
+    const rows = [...currentRows()].sort((a,b)=> (a.sort_order||0)-(b.sort_order||0));
+    const i = rows.findIndex(x => x.id === r.id); if (i < 0) return;
+    const j = act === 'up' ? i-1 : i+1;
+    if (j < 0 || j >= rows.length) return;
+    const tmp = rows[i].sort_order; rows[i].sort_order = rows[j].sort_order; rows[j].sort_order = tmp;
+    state.definitionsByEntity[entity()] = rows;
+    render();
+    await saveOrder();
+  }
+
+  $('#cfEntity').addEventListener('change', () => { syncFormEntity(); render(); resetForm(); });
+  $('#cfType').addEventListener('change', toggleOptions);
+  $('#cfReload').addEventListener('click', () => loadAll().catch(e => msg(e.message, false)));
+  $('#cfReset').addEventListener('click', resetForm);
+
+  $('#cfForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    syncFormEntity();
+    const fd = new FormData(ev.target);
+    try {
+      const res = await fetch('/api/settings/custom-fields/save', { method:'POST', body: fd });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error || 'Speichern fehlgeschlagen');
+      await loadAll();
+      const saved = j.definition || null;
+      if (saved && saved.entity_type === entity()) fillForm(saved); else resetForm();
+      msg('Gespeichert.');
+    } catch(e){ msg(e.message, false); }
+  });
+
+  resetForm();
+  loadAll().catch(e => msg(e.message, false));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,735 @@
+{% extends 'base.html' %}
+{% block title %}Lieferanten-Zahlungen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Lieferanten-Zahlungen</h2>
+      <div class="text-muted small">Zahlungslauf: fällige Verbindlichkeiten bündeln, optional SEPA-Export erzeugen, ausführen und anschließend Bankumsätze matchen.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-sm" id="spReload">Neu laden</button>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_purchases_workflow') }}">Purchase Workflow</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_payables') }}">Verbindlichkeiten</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_suppliers') }}">Lieferanten</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.money') }}">Geld / Matching</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Queue offen gesamt</div><div class="fs-4 fw-semibold" id="kpiTotal">0 €</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällig</div><div class="fs-4 fw-semibold" id="kpiOverdue">0 €</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Fällig ≤ 14 Tage</div><div class="fs-4 fw-semibold" id="kpiDue14">0 €</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">IBAN vorhanden</div><div class="fs-4 fw-semibold" id="kpiBankReady">0</div></div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-8">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Queue · Fällige/Offene Verbindlichkeiten</div>
+        <div class="card-body">
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-md-4">
+              <label class="form-label">Suche</label>
+              <input class="form-control" id="qSearch" placeholder="Lieferant, Belegnr., Kategorie, Projekt ...">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Filter</label>
+              <select class="form-select" id="qScope">
+                <option value="all">Alle offen</option>
+                <option value="overdue">Nur überfällig</option>
+                <option value="due14">Fällig ≤ 14 Tage</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Min. Betrag (€)</label>
+              <input class="form-control" type="number" id="qMin" min="0" step="0.01" value="0">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Bankdaten</label>
+              <select class="form-select" id="qBank">
+                <option value="all">Alle</option>
+                <option value="ready">Nur mit IBAN</option>
+                <option value="missing">IBAN fehlt</option>
+              </select>
+            </div>
+            <div class="col-md-2 d-grid">
+              <button class="btn btn-outline-secondary" type="button" id="qReset">Reset</button>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="small text-muted" id="qInfo">—</div>
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+              <span class="small text-muted">Auswahl:</span>
+              <span class="badge text-bg-primary" id="selCount">0</span>
+              <span class="badge text-bg-dark" id="selTotal">0 €</span>
+              <button class="btn btn-primary btn-sm" type="button" id="btnCreateRun">Zahlungslauf erstellen</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table align-middle" id="qTable">
+              <thead>
+                <tr>
+                  <th style="width:1%"><input type="checkbox" id="qAll"></th>
+                  <th>Beleg</th>
+                  <th>Lieferant</th>
+                  <th>Fälligkeit</th>
+                  <th class="text-end">Offen</th>
+                  <th style="min-width:160px">Hinweise</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="qMsg" class="small mt-2"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0" id="runDetailCard" style="display:none">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold" id="runTitle">Zahlungslauf</div>
+            <div class="small text-muted" id="runMeta">—</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-secondary btn-sm" id="btnRunRefresh" type="button">Details neu laden</button>
+            <button class="btn btn-outline-primary btn-sm" id="btnExportSepa" type="button">SEPA Export</button>
+            <button class="btn btn-primary btn-sm" id="btnExecuteRun" type="button">Ausführen</button>
+            <button class="btn btn-outline-danger btn-sm" id="btnCancelRun" type="button">Abbrechen</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="alert alert-warning py-2" id="runWarnings" style="display:none"></div>
+          <div class="table-responsive">
+            <table class="table align-middle" id="runItemsTable">
+              <thead>
+                <tr>
+                  <th>Lieferant</th>
+                  <th>Beleg</th>
+                  <th class="text-end">Betrag</th>
+                  <th>Status</th>
+                  <th style="min-width:260px">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="runMsg" class="small mt-2"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="col-xl-4">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Zahlungslauf Builder</div>
+        <div class="card-body">
+          <form id="runForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="col-12">
+              <label class="form-label">Titel</label>
+              <input class="form-control" name="title" id="runFormTitle" value="Zahlungslauf">
+            </div>
+            <div class="col-6">
+              <label class="form-label">Zahlungsdatum</label>
+              <input class="form-control" type="date" name="payment_date" id="runFormDate">
+            </div>
+            <div class="col-6">
+              <label class="form-label">Methode</label>
+              <select class="form-select" name="method" id="runFormMethod">
+                <option value="Bank">Bank</option>
+                <option value="SEPA">SEPA</option>
+                <option value="Karte">Karte</option>
+                <option value="Bar">Bar</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Quellkonto (optional)</label>
+              <select class="form-select" name="source_bank_account_id" id="runFormSource">
+                <option value="">—</option>
+              </select>
+              <div class="form-text">Für SEPA-Export wird ein IBAN/BIC benötigt (Bankkonto oder Firmenprofil).</div>
+            </div>
+            <div class="col-12 d-grid">
+              <button class="btn btn-primary" type="submit">Aus Auswahl erstellen</button>
+            </div>
+          </form>
+          <div id="builderMsg" class="small mt-2"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Letzte Zahlungsläufe</div>
+          <div class="small text-muted" id="runsInfo">—</div>
+        </div>
+        <div class="card-body">
+          <div class="list-group" id="runsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bank Match Modal -->
+<div class="modal fade" id="matchModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Bank-Matching Vorschläge</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-muted mb-2" id="matchHint">—</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle" id="matchTable">
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Gegenkonto / Text</th>
+                <th class="text-end">Betrag</th>
+                <th style="width:1%"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="matchMsg" class="small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Schließen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = {
+    snapshot: null,
+    queue: [],
+    runs: [],
+    accounts: [],
+    selected: new Set(),
+    selectedRunId: Number('{{ selected_run_id|default("" ) }}' || 0) || null,
+    runDetail: null,
+    activeMatchItemId: null,
+  };
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = '{{ csrf_token }}';
+
+  const fmtMoney = (v, cur='EUR') => {
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur || 'EUR' }).format(Number(v||0)); }
+    catch { return `${Number(v||0).toFixed(2)} ${cur||'EUR'}`; }
+  };
+  const dt = (iso) => iso ? String(iso).slice(0,10) : '—';
+
+  const setMsg = (id, txt, ok=true) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+
+  function badgeStatus(st) {
+    const s = String(st||'').toLowerCase();
+    if (s === 'planned') return '<span class="badge text-bg-secondary">geplant</span>';
+    if (s === 'executed') return '<span class="badge text-bg-primary">ausgeführt</span>';
+    if (s === 'matched') return '<span class="badge text-bg-success">gematcht</span>';
+    if (s === 'cancelled') return '<span class="badge text-bg-danger">abgebrochen</span>';
+    return `<span class="badge text-bg-secondary">${esc(st||'')}</span>`;
+  }
+
+  function ampel(row) {
+    if (row.ampel === 'danger') return '<span class="badge text-bg-danger">überfällig</span>';
+    if (row.ampel === 'warning') return '<span class="badge text-bg-warning">fällig bald</span>';
+    if (row.ampel === 'success') return '<span class="badge text-bg-success">offen</span>';
+    return '<span class="badge text-bg-secondary">ohne Fäll.</span>';
+  }
+
+  function renderKpis(k) {
+    $('#kpiTotal').textContent = fmtMoney(k?.queue_total_open || 0);
+    $('#kpiOverdue').textContent = fmtMoney(k?.overdue_total || 0);
+    $('#kpiDue14').textContent = fmtMoney(k?.due14_total || 0);
+    $('#kpiBankReady').textContent = String(Number(k?.bank_ready_count || 0));
+  }
+
+  function filteredQueue() {
+    const q = ($('#qSearch').value || '').trim().toLowerCase();
+    const scope = $('#qScope').value || 'all';
+    const minAmt = Math.max(0, Number($('#qMin').value || 0));
+    const bank = $('#qBank').value || 'all';
+
+    return (state.queue || []).filter(r => {
+      if (Number(r.open_amount||0) < minAmt) return false;
+      if (scope === 'overdue' && !r.is_overdue) return false;
+      if (scope === 'due14' && !r.due_in_14) return false;
+      const hasIban = String(r.supplier_iban||'').trim().length > 0;
+      if (bank === 'ready' && !hasIban) return false;
+      if (bank === 'missing' && hasIban) return false;
+      if (q) {
+        const hay = [r.supplier_name, r.invoice_number, r.doc_no, r.category, r.project, r.cost_center].map(x=>String(x||'').toLowerCase()).join(' | ');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a,b) => {
+      // overdue first, then due soon, then amount desc
+      const ao = a.is_overdue ? 2 : (a.due_in_14 ? 1 : 0);
+      const bo = b.is_overdue ? 2 : (b.due_in_14 ? 1 : 0);
+      if (bo !== ao) return bo - ao;
+      const ad = Number(a.days_to_due ?? 9999);
+      const bd = Number(b.days_to_due ?? 9999);
+      if (ad !== bd) return ad - bd;
+      return Number(b.open_amount||0) - Number(a.open_amount||0);
+    });
+  }
+
+  function updateSelectionBadges() {
+    const rowsById = new Map((state.queue||[]).map(r => [Number(r.open_item_id), r]));
+    let total = 0;
+    for (const id of state.selected) {
+      const r = rowsById.get(Number(id));
+      if (r) total += Number(r.open_amount||0);
+    }
+    $('#selCount').textContent = String(state.selected.size);
+    $('#selTotal').textContent = fmtMoney(total);
+  }
+
+  function renderQueue() {
+    const rows = filteredQueue();
+    $('#qInfo').textContent = `${rows.length} Treffer / ${Number((state.queue||[]).length)} offene Verbindlichkeiten`;
+    const tb = $('#qTable tbody');
+    tb.innerHTML = '';
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="text-muted">Keine Treffer.</td></tr>';
+      return;
+    }
+
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      const id = Number(r.open_item_id||0);
+      const checked = state.selected.has(id);
+      const hasIban = String(r.supplier_iban||'').trim().length > 0;
+      const bankBadge = hasIban ? '<span class="badge text-bg-success">IBAN</span>' : '<span class="badge text-bg-danger">IBAN fehlt</span>';
+      const supLink = r.supplier_id ? `{{ url_for('main.workspace_live_suppliers') }}?supplier_id=${encodeURIComponent(r.supplier_id)}` : `{{ url_for('main.workspace_live_suppliers') }}`;
+
+      tr.innerHTML = `
+        <td><input type="checkbox" class="form-check-input qSel" data-id="${id}" ${checked?'checked':''}></td>
+        <td>
+          <div class="fw-semibold">${esc(r.invoice_number || r.doc_no || ('#'+id))}</div>
+          <div class="small text-muted">${esc(r.category || '—')} · ${esc(r.expense_status || 'open')}</div>
+        </td>
+        <td>
+          <div>${esc(r.supplier_name || 'Unbekannt')}</div>
+          <div class="small"><a href="${supLink}">Stammdaten öffnen</a></div>
+        </td>
+        <td>
+          <div class="fw-semibold">${dt(r.due_date)}</div>
+          <div class="small text-muted">${ampel(r)}</div>
+        </td>
+        <td class="text-end fw-semibold">${fmtMoney(r.open_amount || 0, r.currency || 'EUR')}</td>
+        <td>
+          <div class="d-flex gap-2 flex-wrap">${bankBadge} ${r.is_overdue?'<span class="badge text-bg-danger">Risk</span>':''} ${r.due_in_14 && !r.is_overdue?'<span class="badge text-bg-warning">Soon</span>':''}</div>
+        </td>
+      `;
+      tb.appendChild(tr);
+    });
+
+    // bind selection handlers
+    tb.querySelectorAll('.qSel').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        const id = Number(e.target.dataset.id||0);
+        if (!id) return;
+        if (e.target.checked) state.selected.add(id);
+        else state.selected.delete(id);
+        updateSelectionBadges();
+      });
+    });
+  }
+
+  function renderAccounts() {
+    const sel = $('#runFormSource');
+    sel.innerHTML = '<option value="">—</option>';
+    (state.accounts || []).forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = String(a.id);
+      const label = `${a.name || 'Konto'} · ${a.iban || '—'}${a.bic ? ' · ' + a.bic : ''}`;
+      opt.textContent = label;
+      sel.appendChild(opt);
+    });
+  }
+
+  function renderRunsList() {
+    const wrap = $('#runsList');
+    wrap.innerHTML = '';
+    const rows = state.runs || [];
+    $('#runsInfo').textContent = `${rows.length} Läufe`;
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="text-muted">Noch keine Zahlungsläufe.</div>';
+      return;
+    }
+    rows.forEach(r => {
+      const a = document.createElement('button');
+      a.type = 'button';
+      a.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-start gap-2' + (state.selectedRunId === Number(r.id) ? ' active' : '');
+      a.innerHTML = `
+        <div>
+          <div class="fw-semibold">${esc(r.run_no || ('#'+r.id))} · ${esc(r.title || '')}</div>
+          <div class="small">${esc(dt(r.payment_date))} · ${fmtMoney(r.total_amount||0, r.currency||'EUR')}</div>
+        </div>
+        <div>${badgeStatus(r.status)}</div>
+      `;
+      a.addEventListener('click', () => {
+        state.selectedRunId = Number(r.id);
+        loadRunDetail();
+        renderRunsList();
+      });
+      wrap.appendChild(a);
+    });
+  }
+
+  function renderRunDetail() {
+    const card = $('#runDetailCard');
+    if (!state.runDetail?.run) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+    const r = state.runDetail.run;
+    $('#runTitle').textContent = `${r.run_no || ('#'+r.id)} · ${r.title || 'Zahlungslauf'}`;
+    $('#runMeta').textContent = `Status: ${r.status || 'planned'} · Datum: ${dt(r.payment_date)} · Summe: ${fmtMoney(r.total_amount||0, r.currency||'EUR')}`;
+
+    const warn = (state.runDetail.warnings || []);
+    const warnEl = $('#runWarnings');
+    if (warn.length) {
+      warnEl.style.display = '';
+      warnEl.innerHTML = `<strong>Hinweise:</strong> ${esc(warn.slice(0,6).join(' · '))}${warn.length>6 ? ' …' : ''}`;
+    } else {
+      warnEl.style.display = 'none';
+      warnEl.textContent = '';
+    }
+
+    const tb = $('#runItemsTable tbody');
+    tb.innerHTML = '';
+    const items = state.runDetail.items || [];
+    if (!items.length) {
+      tb.innerHTML = '<tr><td colspan="5" class="text-muted">Keine Positionen.</td></tr>';
+      return;
+    }
+
+    items.forEach(it => {
+      const tr = document.createElement('tr');
+      const ibanOk = String(it.supplier_iban||'').trim().length > 0;
+      const ibanBadge = ibanOk ? '<span class="badge text-bg-success">IBAN</span>' : '<span class="badge text-bg-danger">IBAN fehlt</span>';
+      const editable = (String(r.status||'') === 'planned');
+
+      tr.innerHTML = `
+        <td>
+          <div class="fw-semibold">${esc(it.supplier_name || 'Unbekannt')}</div>
+          <div class="small text-muted">${ibanBadge} ${it.supplier_bic ? '<span class="badge text-bg-secondary">BIC</span>' : ''}</div>
+        </td>
+        <td>
+          <div class="fw-semibold">${esc(it.invoice_number || ('#'+it.id))}</div>
+          <div class="small text-muted">Fällig: ${dt(it.due_date)}</div>
+        </td>
+        <td class="text-end">
+          ${editable ? `<input class="form-control form-control-sm text-end runAmt" data-item="${it.id}" type="number" min="0" step="0.01" value="${Number(it.amount||0).toFixed(2)}">` : `<div class="fw-semibold">${fmtMoney(it.amount||0, it.currency||'EUR')}</div>`}
+        </td>
+        <td>${badgeStatus(it.status)}</td>
+        <td>
+          <div class="d-flex gap-2 flex-wrap">
+            ${editable ? `<button class="btn btn-outline-primary btn-sm runSaveAmt" data-item="${it.id}">Speichern</button>` : ''}
+            ${editable ? `<button class="btn btn-outline-danger btn-sm runRemove" data-item="${it.id}">Entfernen</button>` : ''}
+            ${(!editable && (it.status === 'executed' || it.status === 'matched')) ? `<button class="btn btn-outline-secondary btn-sm runMatch" data-item="${it.id}">Bank matchen</button>` : ''}
+          </div>
+        </td>
+      `;
+      tb.appendChild(tr);
+    });
+
+    // bind actions
+    tb.querySelectorAll('.runSaveAmt').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const itemId = Number(btn.dataset.item||0);
+          const inp = tb.querySelector(`.runAmt[data-item="${itemId}"]`);
+          const amt = inp ? Number(inp.value||0) : 0;
+          const fd = new FormData();
+          fd.append('csrf_token', csrf);
+          fd.append('action', 'update_item_amount');
+          fd.append('run_id', String(state.selectedRunId||''));
+          fd.append('item_id', String(itemId));
+          fd.append('amount', String(amt));
+          await apiPost('/api/purchases/supplier-payments/run/action', fd);
+          setMsg('#runMsg', 'Betrag gespeichert.', true);
+          await loadRunDetail();
+        } catch (e) {
+          setMsg('#runMsg', e.message || String(e), false);
+        }
+      });
+    });
+
+    tb.querySelectorAll('.runRemove').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Position wirklich entfernen?')) return;
+        try {
+          const itemId = Number(btn.dataset.item||0);
+          const fd = new FormData();
+          fd.append('csrf_token', csrf);
+          fd.append('action', 'remove_item');
+          fd.append('run_id', String(state.selectedRunId||''));
+          fd.append('item_id', String(itemId));
+          await apiPost('/api/purchases/supplier-payments/run/action', fd);
+          setMsg('#runMsg', 'Position entfernt.', true);
+          await loadSnapshot();
+          await loadRunDetail();
+        } catch (e) {
+          setMsg('#runMsg', e.message || String(e), false);
+        }
+      });
+    });
+
+    tb.querySelectorAll('.runMatch').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const itemId = Number(btn.dataset.item||0);
+        state.activeMatchItemId = itemId;
+        await openMatchModal(itemId);
+      });
+    });
+
+    // Buttons state
+    const canExecute = String(r.status||'') === 'planned';
+    $('#btnExecuteRun').disabled = !canExecute;
+    $('#btnCancelRun').disabled = String(r.status||'') === 'cancelled';
+    // Export allowed even planned/executed, but needs premium
+  }
+
+  async function openMatchModal(itemId) {
+    const modalEl = document.getElementById('matchModal');
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    $('#matchTable tbody').innerHTML = '<tr><td colspan="4" class="text-muted">Lade…</td></tr>';
+    $('#matchHint').textContent = 'Suche passende Bankumsätze…';
+    setMsg('#matchMsg', '');
+    modal.show();
+
+    try {
+      const j = await apiGet(`/api/purchases/supplier-payments/item/bank-matches?item_id=${encodeURIComponent(itemId)}`);
+      const rows = j.rows || [];
+      $('#matchHint').textContent = rows.length ? `Vorschläge (${rows.length}). Klicke „Verknüpfen“, um den Bankumsatz zu matchen.` : (j.hint || 'Keine Vorschläge.');
+      const tb = $('#matchTable tbody');
+      tb.innerHTML = '';
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="4" class="text-muted">Keine Vorschläge.</td></tr>';
+        return;
+      }
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${dt(r.booking_date)}</td>
+          <td>
+            <div class="fw-semibold">${esc(r.counterparty_name || '—')}</div>
+            <div class="small text-muted">${esc(r.description || r.reference || '')}</div>
+          </td>
+          <td class="text-end">${fmtMoney(r.amount || 0, r.currency || 'EUR')}</td>
+          <td class="text-end"><button class="btn btn-sm btn-primary linkMv" data-id="${r.id}">Verknüpfen</button></td>
+        `;
+        tb.appendChild(tr);
+      });
+
+      tb.querySelectorAll('.linkMv').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            const bmId = Number(btn.dataset.id||0);
+            const fd = new FormData();
+            fd.append('csrf_token', csrf);
+            fd.append('item_id', String(itemId));
+            fd.append('bank_movement_id', String(bmId));
+            await apiPost('/api/purchases/supplier-payments/item/link_bank_movement', fd);
+            setMsg('#matchMsg', 'Bankumsatz verknüpft.', true);
+            await loadRunDetail();
+          } catch (e) {
+            setMsg('#matchMsg', e.message || String(e), false);
+          }
+        });
+      });
+
+    } catch (e) {
+      $('#matchHint').textContent = 'Fehler beim Laden.';
+      setMsg('#matchMsg', e.message || String(e), false);
+    }
+  }
+
+  async function loadSnapshot() {
+    setMsg('#qMsg', '');
+    setMsg('#builderMsg', '');
+    const j = await apiGet('/api/purchases/supplier-payments/snapshot');
+    state.snapshot = j;
+    state.queue = j.queue || [];
+    state.accounts = j.accounts || [];
+    state.runs = j.runs || [];
+    renderKpis(j.kpis || {});
+    renderAccounts();
+    renderQueue();
+    updateSelectionBadges();
+    renderRunsList();
+  }
+
+  async function loadRunDetail() {
+    if (!state.selectedRunId) {
+      state.runDetail = null;
+      renderRunDetail();
+      return;
+    }
+    try {
+      const j = await apiGet(`/api/purchases/supplier-payments/run/detail?run_id=${encodeURIComponent(state.selectedRunId)}`);
+      state.runDetail = j;
+      renderRunDetail();
+    } catch (e) {
+      setMsg('#runMsg', e.message || String(e), false);
+      state.runDetail = null;
+      renderRunDetail();
+    }
+  }
+
+  function initDefaults() {
+    // default payment date = today
+    const now = new Date();
+    const iso = now.toISOString().slice(0,10);
+    $('#runFormDate').value = iso;
+  }
+
+  // Events
+  $('#spReload').addEventListener('click', async () => {
+    try { await loadSnapshot(); await loadRunDetail(); }
+    catch (e) { setMsg('#qMsg', e.message || String(e), false); }
+  });
+
+  $('#qReset').addEventListener('click', () => {
+    $('#qSearch').value = '';
+    $('#qScope').value = 'all';
+    $('#qMin').value = '0';
+    $('#qBank').value = 'all';
+    renderQueue();
+  });
+
+  ['#qSearch','#qScope','#qMin','#qBank'].forEach(id => {
+    $(id).addEventListener('input', renderQueue);
+    $(id).addEventListener('change', renderQueue);
+  });
+
+  $('#qAll').addEventListener('change', (e) => {
+    const rows = filteredQueue();
+    if (e.target.checked) rows.forEach(r => state.selected.add(Number(r.open_item_id)));
+    else rows.forEach(r => state.selected.delete(Number(r.open_item_id)));
+    renderQueue();
+    updateSelectionBadges();
+  });
+
+  $('#btnCreateRun').addEventListener('click', () => {
+    // Focus builder
+    document.getElementById('runFormTitle').focus();
+  });
+
+  $('#runForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      if (!state.selected.size) throw new Error('Bitte zuerst Positionen in der Queue auswählen.');
+      const fd = new FormData(e.target);
+      fd.append('csrf_token', csrf);
+      fd.append('open_item_ids', Array.from(state.selected).join(','));
+      const j = await apiPost('/api/purchases/supplier-payments/run/create', fd);
+      setMsg('#builderMsg', `Zahlungslauf erstellt: ${j.run.run_no}`, true);
+      state.selected.clear();
+      updateSelectionBadges();
+      await loadSnapshot();
+      state.selectedRunId = Number(j.run.id);
+      await loadRunDetail();
+      renderRunsList();
+    } catch (err) {
+      setMsg('#builderMsg', err.message || String(err), false);
+    }
+  });
+
+  $('#btnRunRefresh').addEventListener('click', loadRunDetail);
+
+  $('#btnExecuteRun').addEventListener('click', async () => {
+    if (!state.selectedRunId) return;
+    if (!confirm('Zahlungslauf jetzt ausführen? (Es werden Zahlungen gebucht / Cashflow aktualisiert)')) return;
+    try {
+      const fd = new FormData();
+      fd.append('csrf_token', csrf);
+      fd.append('action', 'execute_run');
+      fd.append('run_id', String(state.selectedRunId));
+      const j = await apiPost('/api/purchases/supplier-payments/run/action', fd);
+      setMsg('#runMsg', `Ausgeführt. Positionen: ${j.executed_items}`, true);
+      await loadSnapshot();
+      await loadRunDetail();
+      renderRunsList();
+    } catch (e) {
+      setMsg('#runMsg', e.message || String(e), false);
+    }
+  });
+
+  $('#btnCancelRun').addEventListener('click', async () => {
+    if (!state.selectedRunId) return;
+    if (!confirm('Zahlungslauf abbrechen?')) return;
+    try {
+      const fd = new FormData();
+      fd.append('csrf_token', csrf);
+      fd.append('action', 'cancel_run');
+      fd.append('run_id', String(state.selectedRunId));
+      await apiPost('/api/purchases/supplier-payments/run/action', fd);
+      setMsg('#runMsg', 'Zahlungslauf abgebrochen.', true);
+      await loadSnapshot();
+      await loadRunDetail();
+      renderRunsList();
+    } catch (e) {
+      setMsg('#runMsg', e.message || String(e), false);
+    }
+  });
+
+  $('#btnExportSepa').addEventListener('click', async () => {
+    if (!state.selectedRunId) return;
+    try {
+      const fd = new FormData();
+      fd.append('csrf_token', csrf);
+      fd.append('run_id', String(state.selectedRunId));
+      const j = await apiPost('/api/purchases/supplier-payments/run/export_sepa', fd);
+      const skip = (j.skipped || []);
+      const skipTxt = skip.length ? ` (übersprungen: ${skip.length})` : '';
+      setMsg('#runMsg', `SEPA Export erstellt.${skipTxt}`, true);
+      if (j.download_url) {
+        // open download in new tab
+        window.open(j.download_url, '_blank');
+      }
+      await loadSnapshot();
+      await loadRunDetail();
+      renderRunsList();
+    } catch (e) {
+      setMsg('#runMsg', e.message || String(e), false);
+    }
+  });
+
+  // Init
+  initDefaults();
+  loadSnapshot().then(loadRunDetail).catch(e => setMsg('#qMsg', e.message || String(e), false));
+})();
+</script>
+{% endblock %}

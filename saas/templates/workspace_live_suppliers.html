@@ -1,0 +1,504 @@
+{% extends 'base.html' %}
+{% block title %}Lieferanten{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="container py-4 premium-page-shell" data-premium-page="suppliers">
+{{ ui.page_hero(
+  'Lieferanten',
+  'Lieferantenstammdaten, Defaults, Kontakte, Dokumente und offene Verbindlichkeiten in einer einheitlichen Beschaffungsansicht.',
+  actions=[
+    {'label':'Neu laden','id':'supReloadBtn','icon':'bi-arrow-repeat','variant':'outline'},
+    {'label':'Kontakte','href': url_for('main.workspace_live_supplier_contacts'),'icon':'bi-person-lines-fill','variant':'outline'},
+    {'label':'Dokumente','href': url_for('main.workspace_live_supplier_documents'),'icon':'bi-folder2-open','variant':'outline'},
+    {'label':'Ausgaben öffnen','href': url_for('main.expenses'),'icon':'bi-receipt','variant':'outline'}
+  ],
+  eyebrow='Supplier Master Data',
+  badge='Live Übersicht'
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Lieferanten','value': '<span id="supKpiTotal">0</span>', 'sub':'angelegte Stammsätze', 'icon':'bi-truck'},
+  {'label':'Aktiv 90 Tage','value': '<span id="supKpiActive">0</span>', 'sub':'mit aktueller Aktivität', 'icon':'bi-activity','tone':'success'},
+  {'label':'Offene Verbindlichkeiten','value': '<span id="supKpiOpen">0 €</span>', 'sub':'aktueller Payables-Wert', 'icon':'bi-hourglass-split'},
+  {'label':'Fällig ≤ 14 Tage','value': '<span id="supKpiDue14">0 €</span>', 'sub':'Liquiditätsfokus', 'icon':'bi-alarm','tone':'danger'}
+], '4')|safe }}
+
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Filter & Suche</div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label">Suche</label>
+          <input class="form-control" id="supSearch" placeholder="Name, E-Mail, Telefon, Tags ...">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Aktivität</label>
+          <select class="form-select" id="supActivity">
+            <option value="all">Alle</option>
+            <option value="active90">Nur aktiv (90 Tage)</option>
+            <option value="with_open">Mit offenen Verbindlichkeiten</option>
+            <option value="no_open">Ohne offene Verbindlichkeiten</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Sortierung</label>
+          <select class="form-select" id="supSort">
+            <option value="updated_desc">Zuletzt geändert</option>
+            <option value="name_asc">Name A–Z</option>
+            <option value="spend_desc">Spend 12M (hoch → niedrig)</option>
+            <option value="open_desc">Offen (hoch → niedrig)</option>
+            <option value="due_desc">Risiko / Überfälligkeit</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-grid">
+          <button class="btn btn-outline-secondary" type="button" id="supResetFilters">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0 h-100">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+          <div class="fw-semibold">Lieferantenliste</div>
+          <div class="small text-muted" id="supResultInfo">—</div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table align-middle" id="supTable">
+              <thead>
+                <tr>
+                  <th>Lieferant</th>
+                  <th>Kontakt</th>
+                  <th>Letzte Ausgabe</th>
+                  <th>Spend 12M</th>
+                  <th>Offen</th>
+                  <th style="width:1%">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="supListMsg" class="small mt-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Lieferant bearbeiten / neu anlegen</div>
+          <button class="btn btn-outline-secondary btn-sm" id="supNewBtn" type="button">Neu</button>
+        </div>
+        <div class="card-body">
+          <form id="supForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="supplier_id" id="supFormId">
+            <div class="col-12">
+              <label class="form-label">Name</label>
+              <input class="form-control" name="name" id="supFormName" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">E-Mail</label>
+              <input class="form-control" name="email" id="supFormEmail" type="email">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Telefon</label>
+              <input class="form-control" name="phone" id="supFormPhone">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Adresse</label>
+              <input class="form-control" name="address" id="supFormAddress">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">USt-IdNr.</label>
+              <input class="form-control" name="vat_id" id="supFormVatId">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Standard Kategorie</label>
+              <input class="form-control" name="default_category" id="supFormCategory">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">SKR Konto</label>
+              <input class="form-control" name="default_account_konto" id="supFormKonto" placeholder="z. B. 4930">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Tax Key</label>
+              <input class="form-control" name="default_tax_key" id="supFormTaxKey" placeholder="V19">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Zahlungsziel (Tage)</label>
+              <input class="form-control" type="number" min="0" max="365" name="default_payment_terms_days" id="supFormTerms" value="14">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Standard Zahlungsart</label>
+              <input class="form-control" name="default_payment_method" id="supFormMethod" placeholder="Bank / Lastschrift">
+            </div>
+            <div class="col-12">
+              <div class="border rounded p-2 bg-body-tertiary">
+                <div class="fw-semibold small mb-1">Bankdaten (für SEPA / Zahlungslauf)</div>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="form-label">IBAN</label>
+                    <input class="form-control" name="iban" id="supFormIban" placeholder="DE…">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">BIC (optional)</label>
+                    <input class="form-control" name="bic" id="supFormBic" placeholder="GENODEF1…">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Kontoinhaber (optional)</label>
+                    <input class="form-control" name="account_holder" id="supFormHolder" placeholder="Name laut Konto">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Bankname (optional)</label>
+                    <input class="form-control" name="bank_name" id="supFormBankName" placeholder="z. B. Sparkasse …">
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label">Standard Verwendungszweck (optional)</label>
+                    <input class="form-control" name="sepa_remittance_hint" id="supFormSepaHint" placeholder="z. B. Rechnungsnr. / Kundennr. (max. 140 Zeichen)">
+                    <div class="form-text">Wenn leer, nutzt der Zahlungslauf automatisch „Belegnr. + Lieferant“.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Tags</label>
+              <input class="form-control" name="tags" id="supFormTags" placeholder="SaaS, Marketing, ...">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notizen</label>
+              <textarea class="form-control" name="notes" id="supFormNotes" rows="3"></textarea>
+            </div>
+            <div class="col-12 form-check ms-1">
+              <input class="form-check-input" type="checkbox" id="supFormSync" name="sync_snapshots" value="1">
+              <label class="form-check-label" for="supFormSync">Bestehende Ausgaben mit gleichem Lieferanten-Namen verknüpfen (supplier_id setzen)</label>
+            </div>
+            <div class="col-12 d-flex gap-2 flex-wrap">
+              <button class="btn btn-primary" type="submit">Speichern</button>
+              <button class="btn btn-outline-danger" type="button" id="supDeleteBtn" disabled>Löschen</button>
+            </div>
+          </form>
+          <div id="supFormMsg" class="small mt-2"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Lieferant Detail / Live-Stats</div>
+          <div class="small text-muted" id="supDetailHint">Kein Lieferant ausgewählt</div>
+        </div>
+        <div class="card-body" id="supDetailPane">
+          <div class="text-muted">Bitte einen Lieferanten aus der Liste auswählen.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = { suppliers: [], selectedId: Number('{{ selected_supplier_id|default("") }}' || 0) || null };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = '{{ csrf_token }}';
+
+  const fmtMoney = (v, cur='EUR') => {
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur || 'EUR' }).format(Number(v||0)); }
+    catch { return `${Number(v||0).toFixed(2)} ${cur||'EUR'}`; }
+  };
+  const dt = (iso) => iso ? String(iso).slice(0,10) : '—';
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const setMsg = (sel, txt, ok=true) => {
+    const el = $(sel); if (!el) return;
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  function clearForm() {
+    $('#supForm').reset();
+    $('#supFormId').value = '';
+    $('#supFormTerms').value = '14';
+    $('#supFormSync').checked = false;
+    $('#supDeleteBtn').disabled = true;
+    setMsg('#supFormMsg', '');
+  }
+
+  function fillForm(s) {
+    $('#supFormId').value = s.id || '';
+    $('#supFormName').value = s.name || '';
+    $('#supFormEmail').value = s.email || '';
+    $('#supFormPhone').value = s.phone || '';
+    $('#supFormAddress').value = s.address || '';
+    $('#supFormVatId').value = s.vat_id || '';
+    $('#supFormCategory').value = s.default_category || '';
+    $('#supFormKonto').value = s.default_account_konto || '';
+    $('#supFormTaxKey').value = s.default_tax_key || '';
+    $('#supFormTerms').value = String(s.default_payment_terms_days ?? 14);
+    $('#supFormMethod').value = s.default_payment_method || '';
+    $('#supFormIban').value = s.iban || '';
+    $('#supFormBic').value = s.bic || '';
+    $('#supFormHolder').value = s.account_holder || '';
+    $('#supFormBankName').value = s.bank_name || '';
+    $('#supFormSepaHint').value = s.sepa_remittance_hint || '';
+    $('#supFormTags').value = s.tags || '';
+    $('#supFormNotes').value = s.notes || '';
+    $('#supDeleteBtn').disabled = !(s.id);
+  }
+
+  function renderKpis(k) {
+    $('#supKpiTotal').textContent = String(Number(k?.total_suppliers || 0));
+    $('#supKpiActive').textContent = String(Number(k?.active_90d || 0));
+    $('#supKpiOpen').textContent = fmtMoney(Number(k?.open_payables_sum || 0));
+    $('#supKpiDue14').textContent = fmtMoney(Number(k?.due_14_sum || 0));
+  }
+
+  function activityBadge(stats) {
+    if (stats?.open_payables_sum > 0.01 && stats?.overdue_count > 0) return '<span class="badge text-bg-danger">überfällig</span>';
+    if (stats?.open_payables_sum > 0.01) return '<span class="badge text-bg-warning">offen</span>';
+    if (stats?.active_90d) return '<span class="badge text-bg-success">aktiv</span>';
+    return '<span class="badge text-bg-secondary">ruhig</span>';
+  }
+
+  function renderTable() {
+    const rows = state.suppliers || [];
+    $('#supResultInfo').textContent = `${rows.length} Lieferanten`;
+    const tb = $('#supTable tbody');
+    tb.innerHTML = '';
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="text-muted">Keine Lieferanten gefunden.</td></tr>';
+      return;
+    }
+    rows.forEach(r => {
+      const st = r.stats || {};
+      const tr = document.createElement('tr');
+      if (Number(r.id) === Number(state.selectedId)) tr.classList.add('table-active');
+      tr.innerHTML = `
+        <td>
+          <div class="fw-semibold">${esc(r.name || '')}</div>
+          <div class="small text-muted">${activityBadge(st)} ${esc(r.default_category || '—')}</div>
+        </td>
+        <td>
+          <div>${esc(r.email || '—')}</div>
+          <div class="small text-muted">${esc(r.phone || '')}</div>
+        </td>
+        <td>
+          <div>${esc(dt(st.last_expense_date))}</div>
+          <div class="small text-muted">${Number(st.expense_count || 0)} Ausgaben</div>
+        </td>
+        <td>${fmtMoney(st.spend_12m || 0)}</td>
+        <td>
+          <div class="fw-semibold">${fmtMoney(st.open_payables_sum || 0)}</div>
+          <div class="small text-muted">${Number(st.open_payables_count || 0)} OP · ${Number(st.overdue_count || 0)} überfällig</div>
+        </td>
+        <td>
+          <div class="btn-group btn-group-sm" role="group">
+            <button class="btn btn-outline-primary sup-open" data-id="${Number(r.id)}">Öffnen</button>
+            <button class="btn btn-outline-secondary sup-edit" data-id="${Number(r.id)}">Bearbeiten</button>
+          </div>
+        </td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderDetail(d) {
+    const pane = $('#supDetailPane');
+    if (!d || !d.supplier) {
+      pane.innerHTML = '<div class="text-muted">Bitte einen Lieferanten auswählen.</div>';
+      $('#supDetailHint').textContent = 'Kein Lieferant ausgewählt';
+      return;
+    }
+    const s = d.supplier;
+    const st = d.stats || {};
+    $('#supDetailHint').textContent = s.name || 'Lieferant';
+
+    const topCats = (d.top_categories || []).map(c => `<span class="badge rounded-pill text-bg-light border me-1 mb-1">${esc(c.name)} · ${fmtMoney(c.amount || 0)}</span>`).join('') || '<span class="text-muted">Keine Kategorien</span>';
+    const payableRows = (d.open_payables || []).slice(0,8).map(r => `
+      <tr>
+        <td>${esc(r.invoice_number || r.doc_no || ('#'+r.open_item_id))}</td>
+        <td>${esc(dt(r.due_date))}</td>
+        <td>${r.is_overdue ? '<span class="badge text-bg-danger">überfällig</span>' : (r.due_in_14 ? '<span class="badge text-bg-warning">fällig bald</span>' : '<span class="badge text-bg-success">offen</span>')}</td>
+        <td class="text-end">${fmtMoney(r.open_amount || 0, r.currency || 'EUR')}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="text-muted">Keine offenen Verbindlichkeiten</td></tr>';
+
+    const recentRows = (d.recent_expenses || []).slice(0,8).map(r => `
+      <tr>
+        <td>${esc(r.invoice_number || ('#'+r.id))}</td>
+        <td>${esc(dt(r.invoice_date))}</td>
+        <td>${esc(r.category || '—')}</td>
+        <td>${esc(r.status || '—')}</td>
+        <td class="text-end">${fmtMoney(r.gross_amount || 0, r.currency || 'EUR')}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="text-muted">Keine Ausgaben vorhanden</td></tr>';
+
+    pane.innerHTML = `
+      <div class="row g-2 mb-3">
+        <div class="col-6"><div class="border rounded p-2"><div class="small text-muted">Spend gesamt</div><div class="fw-semibold">${fmtMoney(st.spend_total || 0)}</div></div></div>
+        <div class="col-6"><div class="border rounded p-2"><div class="small text-muted">Spend 12M</div><div class="fw-semibold">${fmtMoney(st.spend_12m || 0)}</div></div></div>
+        <div class="col-6"><div class="border rounded p-2"><div class="small text-muted">Offene Verbindl.</div><div class="fw-semibold">${fmtMoney(st.open_payables_sum || 0)}</div></div></div>
+        <div class="col-6"><div class="border rounded p-2"><div class="small text-muted">Überfällige Verbindl.</div><div class="fw-semibold">${fmtMoney(st.overdue_payables_sum || 0)}</div></div></div>
+      </div>
+      <div class="mb-3">
+        <div class="small text-muted mb-1">Top-Kategorien</div>
+        <div>${topCats}</div>
+      </div>
+      <div class="mb-3">
+        <div class="fw-semibold mb-2">Bankdaten</div>
+        <div class="border rounded p-2">
+          <div class="row g-2">
+            <div class="col-12">
+              <div class="small text-muted">IBAN</div>
+              <div class="fw-semibold">${esc(s.iban || '—')} ${s.iban ? '<span class="badge text-bg-success ms-2">SEPA ready</span>' : '<span class="badge text-bg-danger ms-2">fehlt</span>'}</div>
+            </div>
+            <div class="col-6">
+              <div class="small text-muted">BIC</div>
+              <div class="fw-semibold">${esc(s.bic || '—')}</div>
+            </div>
+            <div class="col-6">
+              <div class="small text-muted">Kontoinhaber</div>
+              <div class="fw-semibold">${esc(s.account_holder || '—')}</div>
+            </div>
+            <div class="col-12">
+              <div class="small text-muted">Standard Verwendungszweck</div>
+              <div class="fw-semibold">${esc(s.sepa_remittance_hint || '—')}</div>
+            </div>
+          </div>
+          <div class="small text-muted mt-2">Diese Felder werden im Zahlungslauf (Batch 7) für SEPA-Export und Matching genutzt.</div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="fw-semibold mb-2">Offene Verbindlichkeiten</div>
+        <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Beleg</th><th>Fällig</th><th>Status</th><th class="text-end">Offen</th></tr></thead><tbody>${payableRows}</tbody></table></div>
+      </div>
+      <div>
+        <div class="fw-semibold mb-2">Letzte Eingangsrechnungen</div>
+        <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Beleg</th><th>Datum</th><th>Kategorie</th><th>Status</th><th class="text-end">Brutto</th></tr></thead><tbody>${recentRows}</tbody></table></div>
+      </div>
+      <div class="small text-muted">Letzte Aktivität: ${esc(dt(st.last_expense_date))} · ${Number(st.expense_count || 0)} Ausgaben</div>`;
+  }
+
+  async function loadSuppliers(selectId=null) {
+    setMsg('#supListMsg', '');
+    const q = new URLSearchParams({
+      q: $('#supSearch').value || '',
+      sort: $('#supSort').value || 'updated_desc',
+      activity: $('#supActivity').value || 'all',
+    });
+    try {
+      const res = await apiGet('/api/purchases/suppliers?' + q.toString());
+      state.suppliers = res.suppliers || [];
+      renderKpis(res.kpis || {});
+      if (selectId) state.selectedId = Number(selectId) || null;
+      if (!state.selectedId && state.suppliers.length) state.selectedId = Number(state.suppliers[0].id);
+      renderTable();
+      const selected = state.suppliers.find(x => Number(x.id) === Number(state.selectedId));
+      if (selected) fillForm(selected); else clearForm();
+      if (state.selectedId) await loadSupplierDetail(state.selectedId);
+      else renderDetail(null);
+    } catch (e) {
+      state.suppliers = [];
+      renderTable();
+      renderDetail(null);
+      setMsg('#supListMsg', e.message || String(e), false);
+    }
+  }
+
+  async function loadSupplierDetail(id) {
+    if (!id) { renderDetail(null); return; }
+    try {
+      const d = await apiGet('/api/purchases/suppliers/' + Number(id));
+      renderDetail(d);
+      const row = state.suppliers.find(x => Number(x.id) === Number(id));
+      if (row) fillForm(row);
+      state.selectedId = Number(id);
+      renderTable();
+      const url = new URL(window.location.href);
+      url.searchParams.set('supplier_id', String(id));
+      history.replaceState(null, '', url.toString());
+    } catch (e) {
+      renderDetail(null);
+      setMsg('#supFormMsg', e.message || String(e), false);
+    }
+  }
+
+  async function saveSupplier(ev) {
+    ev.preventDefault();
+    const fd = new FormData($('#supForm'));
+    try {
+      const res = await apiPost('/api/purchases/suppliers/save', fd);
+      setMsg('#supFormMsg', 'Lieferant gespeichert.');
+      await loadSuppliers(res.supplier_id || Number($('#supFormId').value || 0));
+    } catch (e) {
+      setMsg('#supFormMsg', e.message || String(e), false);
+    }
+  }
+
+  async function deleteSupplier() {
+    const id = Number($('#supFormId').value || 0);
+    if (!id) return;
+    if (!confirm('Lieferant wirklich löschen? (nur möglich ohne verknüpfte Ausgaben)')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('supplier_id', String(id));
+    try {
+      await apiPost('/api/purchases/suppliers/delete', fd);
+      setMsg('#supFormMsg', 'Lieferant gelöscht.');
+      state.selectedId = null;
+      clearForm();
+      await loadSuppliers();
+    } catch (e) {
+      setMsg('#supFormMsg', e.message || String(e), false);
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    const btnOpen = ev.target.closest('.sup-open');
+    if (btnOpen) {
+      const id = Number(btnOpen.dataset.id || 0);
+      loadSupplierDetail(id);
+      return;
+    }
+    const btnEdit = ev.target.closest('.sup-edit');
+    if (btnEdit) {
+      const id = Number(btnEdit.dataset.id || 0);
+      const row = (state.suppliers || []).find(x => Number(x.id) === id);
+      if (row) { state.selectedId = id; fillForm(row); renderTable(); }
+      loadSupplierDetail(id);
+    }
+  });
+
+  ['#supSearch', '#supSort', '#supActivity'].forEach(sel => {
+    const el = $(sel);
+    if (!el) return;
+    el.addEventListener(sel === '#supSearch' ? 'input' : 'change', () => loadSuppliers(state.selectedId));
+  });
+  $('#supResetFilters').addEventListener('click', () => {
+    $('#supSearch').value = '';
+    $('#supSort').value = 'updated_desc';
+    $('#supActivity').value = 'all';
+    loadSuppliers(state.selectedId);
+  });
+  $('#supReloadBtn').addEventListener('click', () => loadSuppliers(state.selectedId));
+  $('#supNewBtn').addEventListener('click', () => { state.selectedId = null; renderTable(); clearForm(); renderDetail(null); $('#supFormName').focus(); });
+  $('#supForm').addEventListener('submit', saveSupplier);
+  $('#supDeleteBtn').addEventListener('click', deleteSupplier);
+
+  loadSuppliers(state.selectedId);
+})();
+</script>
+</div>
+{% endblock %}

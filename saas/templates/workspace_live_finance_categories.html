@@ -1,0 +1,276 @@
+{% extends 'base.html' %}
+{% block title %}Kategorien / Kontierungen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Kategorien / Kontierungen</h2>
+      <div class="text-muted small">Zentrale Zuordnung von Ausgaben-Kategorien und Einnahmetypen auf SKR-Konten, Gegenkonten und Steuerkeys.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.account_mapping') }}">Erweiterte Konten-Mapping Ansicht</a>
+      <button class="btn btn-outline-primary btn-sm" id="fcReloadBtn" type="button">Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ausgaben-Kategorien</div><div class="fs-4 fw-semibold" id="fcKpiExpTotal">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Gemappt</div><div class="fs-4 fw-semibold" id="fcKpiExpMapped">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Coverage</div><div class="fs-4 fw-semibold" id="fcKpiExpCov">0 %</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Einnahme-Typen</div><div class="fs-4 fw-semibold" id="fcKpiIncTotal">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Gemappt</div><div class="fs-4 fw-semibold" id="fcKpiIncMapped">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Coverage</div><div class="fs-4 fw-semibold" id="fcKpiIncCov">0 %</div></div></div></div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Setup</div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-2">
+          <label class="form-label">SKR</label>
+          <select class="form-select" id="fcSkr"><option value="SKR03">SKR03</option><option value="SKR04">SKR04</option></select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Suche</label>
+          <input class="form-control" id="fcSearch" placeholder="Kategorie, Typ, Konto ...">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Ansicht</label>
+          <select class="form-select" id="fcView">
+            <option value="all">Alle</option>
+            <option value="unmapped">Nur ungeordnet / unmapped</option>
+            <option value="mapped">Nur gemappt</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-grid"><button class="btn btn-outline-secondary" type="button" id="fcResetBtn">Reset</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-4">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Default-Regeln</div>
+        <div class="card-body">
+          <form id="fcDefaultExpenseForm" class="row g-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="scope_type" value="default_expense">
+            <div class="col-12 fw-semibold small">Fallback Ausgaben</div>
+            <div class="col-12"><label class="form-label">Konto</label><input class="form-control" name="konto" id="fcDefExpKonto" list="fcAccountList"></div>
+            <div class="col-12"><label class="form-label">Gegenkonto</label><input class="form-control" name="gegenkonto" id="fcDefExpGegenkonto" list="fcAccountList"></div>
+            <div class="col-12"><label class="form-label">Tax Key</label><input class="form-control" name="tax_key" id="fcDefExpTax"></div>
+            <div class="col-12"><label class="form-label">Notiz</label><input class="form-control" name="note" id="fcDefExpNote"></div>
+            <div class="col-12 d-grid"><button class="btn btn-primary" type="submit">Default Ausgaben speichern</button></div>
+          </form>
+          <form id="fcDefaultIncomeForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="scope_type" value="default_income">
+            <div class="col-12 fw-semibold small">Fallback Einnahmen</div>
+            <div class="col-12"><label class="form-label">Konto</label><input class="form-control" name="konto" id="fcDefIncKonto" list="fcAccountList"></div>
+            <div class="col-12"><label class="form-label">Gegenkonto</label><input class="form-control" name="gegenkonto" id="fcDefIncGegenkonto" list="fcAccountList"></div>
+            <div class="col-12"><label class="form-label">Tax Key</label><input class="form-control" name="tax_key" id="fcDefIncTax"></div>
+            <div class="col-12"><label class="form-label">Notiz</label><input class="form-control" name="note" id="fcDefIncNote"></div>
+            <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Default Einnahmen speichern</button></div>
+          </form>
+          <div class="small mt-2" id="fcDefaultMsg"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Konten-Hilfe</div>
+        <div class="card-body">
+          <div class="small text-muted mb-2">Die Kontoliste stammt aus dem SKR-Rahmen und kann branchenübergreifend für Regeln und Fallbacks genutzt werden.</div>
+          <div id="fcAccountHelp" class="small"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-8">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Ausgaben-Kategorien</div>
+        <div class="card-body">
+          <div class="table-responsive"><table class="table align-middle" id="fcExpenseTable"><thead><tr><th>Kategorie</th><th>Nutzung</th><th>Mapping</th><th style="width:1%">Aktion</th></tr></thead><tbody></tbody></table></div>
+          <div class="small mt-2" id="fcExpenseMsg"></div>
+        </div>
+      </div>
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Einnahme-Typen</div>
+        <div class="card-body">
+          <div class="table-responsive"><table class="table align-middle" id="fcIncomeTable"><thead><tr><th>Typ</th><th>Nutzung</th><th>Mapping</th><th style="width:1%">Aktion</th></tr></thead><tbody></tbody></table></div>
+          <div class="small mt-2" id="fcIncomeMsg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<datalist id="fcAccountList"></datalist>
+
+<script>
+(() => {
+  const state = { skr:'SKR03', accounts:[], expenseCategories:[], incomeTypes:[], defaults:{} };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = '{{ csrf_token }}';
+  const fmtMoney = (v) => { try { return new Intl.NumberFormat('de-DE',{style:'currency', currency:'EUR'}).format(Number(v||0)); } catch { return `${Number(v||0).toFixed(2)} EUR`; } };
+
+  const apiGet = async (url) => { const r = await fetch(url, { credentials:'same-origin' }); let j={}; try{j=await r.json();}catch{} if(!r.ok||j.ok===false) throw new Error(j.error||`HTTP ${r.status}`); return j; };
+  const apiPost = async (url, fd) => { const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' }); let j={}; try{j=await r.json();}catch{} if(!r.ok||j.ok===false) throw new Error(j.error||`HTTP ${r.status}`); return j; };
+  const setMsg = (sel, txt, ok=true) => { const el=$(sel); if(!el) return; el.textContent=txt||''; el.className='small mt-2 '+(ok?'text-success':'text-danger'); };
+
+  function filterRows(rows){
+    const q = ($('#fcSearch').value || '').trim().toLowerCase();
+    const view = $('#fcView').value;
+    return (rows || []).filter(r => {
+      const hay = [r.name, r.mapping?.konto, r.mapping?.gegenkonto, r.mapping?.tax_key, r.mapping?.note].join(' | ').toLowerCase();
+      if (q && !hay.includes(q)) return false;
+      if (view === 'unmapped' && r.mapped) return false;
+      if (view === 'mapped' && !r.mapped) return false;
+      return true;
+    });
+  }
+
+  function renderKpis(k){
+    $('#fcKpiExpTotal').textContent = String(k?.expense_categories_total || 0);
+    $('#fcKpiExpMapped').textContent = String(k?.expense_categories_mapped || 0);
+    $('#fcKpiExpCov').textContent = `${Number(k?.expense_coverage_pct || 0).toFixed(0)} %`;
+    $('#fcKpiIncTotal').textContent = String(k?.income_types_total || 0);
+    $('#fcKpiIncMapped').textContent = String(k?.income_types_mapped || 0);
+    $('#fcKpiIncCov').textContent = `${Number(k?.income_coverage_pct || 0).toFixed(0)} %`;
+  }
+
+  function renderAccountHelp(){
+    $('#fcAccountList').innerHTML = state.accounts.map(a => `<option value="${esc(a.code)}">${esc(a.label)}</option>`).join('');
+    const buckets = {};
+    (state.accounts || []).forEach(a => { const k = a.kind || 'other'; buckets[k] = buckets[k] || []; if (buckets[k].length < 6) buckets[k].push(a); });
+    $('#fcAccountHelp').innerHTML = Object.entries(buckets).map(([kind, items]) => `
+      <div class="mb-2">
+        <div class="fw-semibold text-capitalize">${esc(kind)}</div>
+        <div class="small text-muted">${items.map(a => esc(a.label)).join(' · ')}</div>
+      </div>`).join('') || '<div class="text-muted">Keine Konten gefunden.</div>';
+  }
+
+  function setDefaultForms(){
+    const de = state.defaults?.default_expense || {};
+    $('#fcDefExpKonto').value = de.konto || '';
+    $('#fcDefExpGegenkonto').value = de.gegenkonto || '';
+    $('#fcDefExpTax').value = de.tax_key || '';
+    $('#fcDefExpNote').value = de.note || '';
+    const di = state.defaults?.default_income || {};
+    $('#fcDefIncKonto').value = di.konto || '';
+    $('#fcDefIncGegenkonto').value = di.gegenkonto || '';
+    $('#fcDefIncTax').value = di.tax_key || '';
+    $('#fcDefIncNote').value = di.note || '';
+  }
+
+  function rowHtml(scopeType, r){
+    const m = r.mapping || {};
+    return `
+      <tr>
+        <td>
+          <div class="fw-semibold">${esc(r.name)}</div>
+          <div class="small text-muted">${r.mapped ? 'Regel vorhanden' : 'Noch keine Regel'}</div>
+        </td>
+        <td>
+          <div>${r.entry_count} Buchungen</div>
+          <div class="small text-muted">${fmtMoney(r.amount_total || 0)}</div>
+        </td>
+        <td>
+          <div class="row g-1">
+            <div class="col-md-4"><input class="form-control form-control-sm" data-scope="${scopeType}" data-name="${esc(r.name)}" data-field="konto" value="${esc(m.konto || '')}" list="fcAccountList" placeholder="Konto"></div>
+            <div class="col-md-4"><input class="form-control form-control-sm" data-scope="${scopeType}" data-name="${esc(r.name)}" data-field="gegenkonto" value="${esc(m.gegenkonto || '')}" list="fcAccountList" placeholder="Gegenkonto"></div>
+            <div class="col-md-4"><input class="form-control form-control-sm" data-scope="${scopeType}" data-name="${esc(r.name)}" data-field="tax_key" value="${esc(m.tax_key || '')}" placeholder="Tax Key"></div>
+            <div class="col-12"><input class="form-control form-control-sm" data-scope="${scopeType}" data-name="${esc(r.name)}" data-field="note" value="${esc(m.note || '')}" placeholder="Notiz / Regelbeschreibung"></div>
+          </div>
+        </td>
+        <td>
+          <div class="d-flex flex-column gap-1">
+            <button class="btn btn-outline-primary btn-sm" type="button" data-save-scope="${scopeType}" data-save-name="${esc(r.name)}">Speichern</button>
+            ${m.id ? `<button class="btn btn-outline-danger btn-sm" type="button" data-delete-id="${m.id}">Löschen</button>` : ''}
+          </div>
+        </td>
+      </tr>`;
+  }
+
+  async function saveRule(scopeType, scopeValue){
+    const fields = [...document.querySelectorAll('[data-scope][data-name][data-field]')].filter(f => f.dataset.scope === scopeType && f.dataset.name === scopeValue);
+    const fd = new FormData();
+    fd.set('csrf_token', csrf);
+    fd.set('scope_type', scopeType);
+    fd.set('scope_value', scopeValue);
+    fd.set('skr', state.skr);
+    fields.forEach(f => fd.set(f.dataset.field, f.value || ''));
+    await apiPost('/api/finance/account_mapping/upsert', fd);
+  }
+
+  async function deleteRule(id){
+    const fd = new FormData(); fd.set('csrf_token', csrf); fd.set('id', String(id));
+    await apiPost('/api/finance/account_mapping/delete', fd);
+  }
+
+  function wireTableActions(){
+    document.querySelectorAll('[data-save-scope]').forEach(btn => btn.addEventListener('click', async () => {
+      try {
+        await saveRule(btn.dataset.saveScope, btn.dataset.saveName);
+        setMsg('#fcExpenseMsg', 'Regel gespeichert.');
+        setMsg('#fcIncomeMsg', 'Regel gespeichert.');
+        await loadData();
+      } catch (err) {
+        setMsg('#fcExpenseMsg', err.message || String(err), false);
+        setMsg('#fcIncomeMsg', err.message || String(err), false);
+      }
+    }));
+    document.querySelectorAll('[data-delete-id]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Diese Regel löschen?')) return;
+      try {
+        await deleteRule(btn.dataset.deleteId);
+        setMsg('#fcExpenseMsg', 'Regel gelöscht.');
+        setMsg('#fcIncomeMsg', 'Regel gelöscht.');
+        await loadData();
+      } catch (err) {
+        setMsg('#fcExpenseMsg', err.message || String(err), false);
+        setMsg('#fcIncomeMsg', err.message || String(err), false);
+      }
+    }));
+  }
+
+  function renderTables(){
+    const exp = filterRows(state.expenseCategories);
+    const inc = filterRows(state.incomeTypes);
+    $('#fcExpenseTable tbody').innerHTML = exp.length ? exp.map(r => rowHtml('expense_category', r)).join('') : '<tr><td colspan="4" class="text-muted">Keine Kategorien gefunden.</td></tr>';
+    $('#fcIncomeTable tbody').innerHTML = inc.length ? inc.map(r => rowHtml('income_type', r)).join('') : '<tr><td colspan="4" class="text-muted">Keine Typen gefunden.</td></tr>';
+    wireTableActions();
+  }
+
+  async function loadData(){
+    state.skr = $('#fcSkr').value || 'SKR03';
+    const j = await apiGet(`/api/finance/categories/center?skr=${encodeURIComponent(state.skr)}`);
+    state.accounts = j.accounts || [];
+    state.expenseCategories = j.expense_categories || [];
+    state.incomeTypes = j.income_types || [];
+    state.defaults = j.defaults || {};
+    renderKpis(j.kpis || {});
+    renderAccountHelp();
+    setDefaultForms();
+    renderTables();
+  }
+
+  async function submitDefaultForm(form, scopeType){
+    const fd = new FormData(form);
+    fd.set('skr', state.skr);
+    fd.set('scope_type', scopeType);
+    fd.set('scope_value', '*');
+    await apiPost('/api/finance/account_mapping/upsert', fd);
+  }
+
+  $('#fcSkr').addEventListener('change', loadData);
+  $('#fcSearch').addEventListener('input', renderTables);
+  $('#fcView').addEventListener('change', renderTables);
+  $('#fcResetBtn').addEventListener('click', () => { $('#fcSearch').value=''; $('#fcView').value='all'; renderTables(); });
+  $('#fcReloadBtn').addEventListener('click', loadData);
+  $('#fcDefaultExpenseForm').addEventListener('submit', async (e) => { e.preventDefault(); try { await submitDefaultForm(e.currentTarget, 'default_expense'); setMsg('#fcDefaultMsg', 'Default für Ausgaben gespeichert.'); await loadData(); } catch (err) { setMsg('#fcDefaultMsg', err.message || String(err), false); } });
+  $('#fcDefaultIncomeForm').addEventListener('submit', async (e) => { e.preventDefault(); try { await submitDefaultForm(e.currentTarget, 'default_income'); setMsg('#fcDefaultMsg', 'Default für Einnahmen gespeichert.'); await loadData(); } catch (err) { setMsg('#fcDefaultMsg', err.message || String(err), false); } });
+
+  loadData().catch(err => { setMsg('#fcExpenseMsg', err.message || String(err), false); setMsg('#fcIncomeMsg', err.message || String(err), false); });
+})();
+</script>
+{% endblock %}

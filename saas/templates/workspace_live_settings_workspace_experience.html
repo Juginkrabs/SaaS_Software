@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Workspace Experience{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4">
+  <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-3">
+    <div>
+      <div class="small text-muted">Schritt 7 · UX / Performance / Final Polish</div>
+      <h1 class="h3 mb-1">Workspace Experience</h1>
+      <div class="text-muted">Persönliche UX-, Performance- und Mobile-Einstellungen pro Mandant.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap"><a class="btn btn-neo-outline" href="{{ url_for('main.workspace_live_settings_control_center') }}"><i class="bi bi-stars me-1"></i>Control Center</a><a class="btn btn-neo-outline" href="{{ url_for('main.workspace_os') }}"><i class="bi bi-grid me-1"></i>Workspace Hub</a></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-12 col-xl-8">
+      <div class="card rounded-4 border-0 shadow-sm">
+        <div class="card-body p-3 p-xl-4">
+          <form method="post" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="col-md-6">
+              <label class="form-label">UI-Dichte</label>
+              <select class="form-select" name="density">
+                <option value="comfortable" {% if (pref.density or '') == 'comfortable' %}selected{% endif %}>Comfortable</option>
+                <option value="compact" {% if (pref.density or '') == 'compact' %}selected{% endif %}>Compact</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Tabellen-Dichte</label>
+              <select class="form-select" name="table_density">
+                <option value="comfortable" {% if (pref.table_density or '') == 'comfortable' %}selected{% endif %}>Comfortable</option>
+                <option value="compact" {% if (pref.table_density or '') == 'compact' %}selected{% endif %}>Compact</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Navigation</label>
+              <select class="form-select" name="nav_mode">
+                <option value="expanded" {% if (pref.nav_mode or '') == 'expanded' %}selected{% endif %}>Expanded</option>
+                <option value="compact" {% if (pref.nav_mode or '') == 'compact' %}selected{% endif %}>Compact</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Standard-Startmodul</label>
+              <select class="form-select" name="default_start_code">
+                {% for mod in module_choices %}
+                <option value="{{ mod.code }}" {% if (pref.default_start_code or 'dashboard/overview') == mod.code %}selected{% endif %}>{{ mod.section_key|upper }} · {{ mod.title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Standard pro Seite</label>
+              <input class="form-control" type="number" min="10" max="200" name="default_per_page" value="{{ pref.default_per_page or 25 }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Split-Verhältnis</label>
+              <input class="form-control" type="number" min="30" max="70" name="split_ratio" value="{{ pref.split_ratio or 50 }}">
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+              <div class="small text-muted">30–70 = links/rechts. 50 = balanced.</div>
+            </div>
+            <div class="col-12">
+              <div class="row g-2">
+                <div class="col-md-6"><label class="form-check w-100 border rounded-4 p-3"><input class="form-check-input me-2" type="checkbox" name="reduce_motion" {% if pref.reduce_motion %}checked{% endif %}>Animationen reduzieren</label></div>
+                <div class="col-md-6"><label class="form-check w-100 border rounded-4 p-3"><input class="form-check-input me-2" type="checkbox" name="sticky_filters" {% if pref.sticky_filters %}checked{% endif %}>Sticky Filterleisten bevorzugen</label></div>
+                <div class="col-md-6"><label class="form-check w-100 border rounded-4 p-3"><input class="form-check-input me-2" type="checkbox" name="remember_split" {% if pref.remember_split %}checked{% endif %}>Split-Layout merken</label></div>
+                <div class="col-md-6"><label class="form-check w-100 border rounded-4 p-3"><input class="form-check-input me-2" type="checkbox" name="show_empty_tips" {% if pref.show_empty_tips %}checked{% endif %}>Empty-State Tipps anzeigen</label></div>
+                <div class="col-md-6"><label class="form-check w-100 border rounded-4 p-3"><input class="form-check-input me-2" type="checkbox" name="mobile_action_bar" {% if pref.mobile_action_bar %}checked{% endif %}>Mobile Action Bar</label></div>
+              </div>
+            </div>
+            <div class="col-12 d-flex justify-content-end">
+              <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Workspace Experience speichern</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-xl-4">
+      <div class="card rounded-4 border-0 shadow-sm h-100">
+        <div class="card-body p-3 p-xl-4">
+          <div class="fw-semibold mb-2">Was Schritt 7 jetzt verbessert</div>
+          <div class="small text-muted mb-3">Nicht nur Design, sondern tägliche Nutzung, Tempo und weniger Klicks.</div>
+          <div class="d-flex flex-column gap-2 small">
+            <div class="p-2 rounded-3 border">Gespeicherte Views pro Modul</div>
+            <div class="p-2 rounded-3 border">Favoriten im Hub + Command Palette</div>
+            <div class="p-2 rounded-3 border">Default-Startmodul pro Mandant</div>
+            <div class="p-2 rounded-3 border">Compact/Comfortable Dichte</div>
+            <div class="p-2 rounded-3 border">Motion-Reduktion + mobile Toolbar</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

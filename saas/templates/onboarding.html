@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Onboarding{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-10">
+    <div class="card rounded-4 shadow-sm border-0 overflow-hidden">
+      <div class="card-body p-4 p-lg-5">
+        <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start mb-4">
+          <div>
+            <h1 class="h3 mb-1">Willkommen 👋</h1>
+            <div class="text-muted">Sag uns kurz, was für einen Betrieb du hast. Danach richten wir Firma, Steuer-Defaults, Nummernkreise, Zahlungsarten und ein passendes Starter-Kit für deine Branche vor.</div>
+          </div>
+          <div class="small text-muted text-lg-end">
+            <div>Aktiver Plan: <span class="badge text-bg-secondary text-uppercase">{{ user.plan }}</span></div>
+            {% if not user.plan_active %}
+              <div class="mt-1">Noch kein Plan aktiv – du kannst trotzdem mit dem Basic-Flow starten.</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <form method="post" id="onboardingForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="preset_code" id="presetCodeInput" value="{{ suggested_preset or '' }}">
+
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label class="form-label">Firmenname</label>
+              <input class="form-control form-control-lg" name="company_name" value="{{ user.company_name }}" placeholder="z.B. Nick GmbH" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Betriebsart / Branche</label>
+              <input class="form-control form-control-lg" name="business_type" value="{{ user.business_type }}" placeholder="z.B. Gastronomie, Handwerk, Online-Shop" required>
+              <div class="form-text">Das hilft uns, ein sinnvolles Branchenprofil vorzuschlagen.</div>
+            </div>
+          </div>
+
+          <div class="card rounded-4 border-0 mb-4" style="background:rgba(255,255,255,.03)">
+            <div class="card-body">
+              <div class="d-flex justify-content-between flex-wrap gap-2 align-items-start mb-3">
+                <div>
+                  <div class="fw-semibold">Starter-Kit für deine Branche</div>
+                  <div class="text-muted small">Ein Profil aktiviert empfohlene Module, Nummernkreise, Workflows, Felder, Steuerregeln, Zahlungsarten, Vorlagen und Terminarten.</div>
+                </div>
+                <div class="small text-muted">Empfehlung: <span class="badge text-bg-primary text-uppercase">{{ suggested_preset or 'auto' }}</span></div>
+              </div>
+
+              <div class="row g-3">
+                {% for preset in preset_summaries %}
+                  <div class="col-md-6 col-xl-4">
+                    <button
+                      type="button"
+                      class="btn btn-neo-outline w-100 text-start h-100 preset-card {% if (suggested_preset or '') == preset.code %}is-selected{% endif %}"
+                      data-code="{{ preset.code }}"
+                      style="border-radius:18px; min-height: 210px;"
+                    >
+                      <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                          <div class="fw-semibold">{{ preset.label }}</div>
+                          <div class="small text-muted">{{ preset.business_type }}</div>
+                        </div>
+                        {% if (suggested_preset or '') == preset.code %}
+                          <span class="badge text-bg-primary">Empfohlen</span>
+                        {% endif %}
+                      </div>
+                      <div class="small text-muted mb-3">{{ preset.description }}</div>
+                      <div class="d-flex flex-wrap gap-1 mb-2">
+                        {% for mod in preset.enabled_modules[:4] %}
+                          <span class="badge text-bg-light border">{{ mod }}</span>
+                        {% endfor %}
+                      </div>
+                      <div class="small text-muted">
+                        <div>{{ preset.custom_fields_counts.invoice }} Rechnungsfelder · {{ preset.custom_fields_counts.expense }} Ausgabenfelder</div>
+                        <div>{{ preset.stats.document_templates }} Dokumentvorlagen · {{ preset.stats.email_templates }} E-Mail-Vorlagen</div>
+                        <div>{{ preset.stats.payment_methods }} Zahlungsarten · {{ preset.stats.booking_types }} Terminarten</div>
+                      </div>
+                    </button>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-lg-4">
+              <div class="card rounded-4 h-100 border-0" style="background:rgba(255,255,255,.03)">
+                <div class="card-body">
+                  <div class="fw-semibold mb-2"><i class="bi bi-gear-wide-connected me-1"></i>Automatisch vorbereitet</div>
+                  <ul class="small text-muted mb-0">
+                    <li>Module & Workspace-Favoriten</li>
+                    <li>Nummernkreise & Zahlungsarten</li>
+                    <li>Custom Fields & Kontierungsregeln</li>
+                    <li>Dokument- und E-Mail-Vorlagen</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card rounded-4 h-100 border-0" style="background:rgba(255,255,255,.03)">
+                <div class="card-body">
+                  <div class="fw-semibold mb-2"><i class="bi bi-diagram-3 me-1"></i>Kompatibel mit allen Modulen</div>
+                  <div class="small text-muted">Das Starter-Kit ergänzt bestehende Einstellungen sauber. Vorhandene Funktionen bleiben erhalten; fehlende Defaults werden ergänzt.</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card rounded-4 h-100 border-0" style="background:rgba(255,255,255,.03)">
+                <div class="card-body">
+                  <div class="fw-semibold mb-2"><i class="bi bi-lightning-charge me-1"></i>Danach geht’s direkt weiter</div>
+                  <div class="small text-muted">Im Setup-Wizard ergänzt du noch Firma, Steuer, Zahlungen und Ziele. Danach ist dein Workspace sofort produktiv nutzbar.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary btn-lg" type="submit">Setup starten</button>
+            <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('main.pricing') }}">Paket wählen</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .preset-card.is-selected{
+    border-color: rgba(87, 126, 255, .55) !important;
+    box-shadow: 0 0 0 1px rgba(87,126,255,.25), 0 15px 30px rgba(0,0,0,.18);
+    background: rgba(87,126,255,.08);
+  }
+</style>
+<script>
+(() => {
+  const cards = Array.from(document.querySelectorAll('.preset-card'));
+  const input = document.getElementById('presetCodeInput');
+  function select(code){
+    input.value = code || '';
+    cards.forEach(card => card.classList.toggle('is-selected', card.dataset.code === code));
+  }
+  cards.forEach(card => card.addEventListener('click', () => select(card.dataset.code)));
+  if (input.value) select(input.value);
+})();
+</script>
+{% endblock %}

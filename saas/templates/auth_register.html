@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Registrieren{% endblock %}
+{% block content %}
+
+<div class="auth-shell auth-scene stage-3d intro-3d reveal">
+  <div class="auth-bg" aria-hidden="true">
+    <canvas class="auth-canvas" id="authCanvas" data-starfield="auth"></canvas>
+    <div class="beam"></div>
+  </div>
+  <div class="row g-3 align-items-stretch">
+    <div class="col-lg-6">
+      <div class="card h-100 p-4 p-lg-5 tilt-card depth-md" data-tilt data-tilt-max="7">
+        <div class="d-flex align-items-center gap-2">
+          <span class="brand-mark"></span>
+          <div class="fw-semibold">KMU SaaS</div>
+        </div>
+
+        <h1 class="display-6 fw-bold mt-4 mb-2">Starte in Minuten</h1>
+        <p class="muted mb-4">
+          Erstelle deinen Workspace, wähle ein Paket und arbeite sofort im Dashboard.
+        </p>
+
+        <div class="feature-card p-3 tilt-hover">
+          <div class="d-flex align-items-center gap-2">
+            <div class="feature-icon"><i class="bi bi-speedometer2"></i></div>
+            <div class="fw-semibold">Tesla Dashboard Mode</div>
+          </div>
+          <div class="muted mt-2 small">Minimal, schnell, professionell – optional Cyber‑Neon.</div>
+        </div>
+
+        <div class="mt-4 d-flex flex-wrap gap-2">
+          <span class="logo-pill">CSV Export</span>
+          <span class="logo-pill">Bank‑Import</span>
+          <span class="logo-pill">Onboarding</span>
+          <span class="logo-pill">KI‑Board</span>
+        </div>
+
+        <div class="mt-4 small muted">
+          Du kannst das Design später jederzeit umstellen.
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card h-100 p-4 p-lg-5 auth-card-primary neon-frame tilt-card depth-lg" data-tilt data-tilt-max="10" data-vt="auth">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <div class="small muted">Account</div>
+            <div class="h4 mb-0 fw-bold">Registrieren</div>
+          </div>
+          <span class="badge plan-badge">Free</span>
+        </div>
+
+        <form class="mt-4" method="post" action="{{ url_for('auth.register_post') }}{{ embed_query or '' }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+          <div class="form-floating mb-3">
+            <input id="regEmail" class="form-control" type="email" name="email" placeholder="name@firma.de" required>
+            <label for="regEmail">E‑Mail</label>
+          </div>
+
+          <div class="pw-wrap mb-2">
+            <div class="form-floating">
+              <input id="regPw" class="form-control" type="password" name="password" minlength="6" placeholder="mindestens 6 Zeichen" required autocomplete="new-password">
+              <label for="regPw">Passwort</label>
+            </div>
+            <button class="pw-btn" type="button" data-pw-toggle="#regPw" aria-label="Passwort anzeigen"><i class="bi bi-eye"></i></button>
+            <div class="caps-hint small muted mt-1" data-caps-hint="#regPw" hidden><i class="bi bi-capslock me-1"></i>Caps‑Lock ist aktiv</div>
+          </div>
+          <div class="form-text muted mb-3">Mindestens 6 Zeichen.</div>
+
+          <div class="pw-wrap mb-3">
+            <div class="form-floating">
+              <input id="regPw2" class="form-control" type="password" name="password2" minlength="6" placeholder="Passwort wiederholen" required autocomplete="new-password">
+              <label for="regPw2">Passwort wiederholen</label>
+            </div>
+            <button class="pw-btn" type="button" data-pw-toggle="#regPw2" aria-label="Passwort anzeigen"><i class="bi bi-eye"></i></button>
+            <div class="caps-hint small muted mt-1" data-caps-hint="#regPw2" hidden><i class="bi bi-capslock me-1"></i>Caps‑Lock ist aktiv</div>
+          </div>
+
+          <button class="btn btn-primary w-100" type="submit">
+            Account erstellen <i class="bi bi-arrow-right ms-1"></i>
+          </button>
+        </form>
+
+        <div class="mt-3 small muted">
+          Schon registriert? <a href="{{ url_for('auth.login') }}{{ embed_query or '' }}">Zum Login</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,249 @@
+/* Dashboard page styles */
+/* ============================================
+   Dashboard — KPI Strip / Health / Actions
+   ============================================ */
+
+.kpi-strip{
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1200px){
+  .kpi-strip{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 768px){
+  .kpi-strip{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.kpi-tile{
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 14px 14px 12px;
+  box-shadow: 0 20px 70px rgba(0,0,0,.25);
+  position: relative;
+  overflow: hidden;
+  --heat: 0;
+  --heat-color: var(--accent);
+}
+
+.kpi-tile::before{
+  content:"";
+  position:absolute; inset:-60px;
+  background:
+    radial-gradient(520px circle at 22% 12%, var(--heat-color), transparent 60%),
+    radial-gradient(540px circle at 78% 0%, var(--heat-color), transparent 62%);
+  opacity: calc(.10 + var(--heat) * .70);
+  pointer-events:none;
+  filter: blur(calc(18px + var(--heat) * 26px));
+  transform: translate3d(0,0,0);
+  mix-blend-mode: screen;
+  transition: opacity 320ms ease, filter 420ms ease;
+}
+body[data-power="low"] .kpi-tile::before{ opacity: .12; filter: blur(18px); }
+
+.kpi-tile::after{
+  content:"";
+  position:absolute; inset:-40px;
+  background: radial-gradient(380px circle at 10% 10%, var(--glow), transparent 52%),
+              radial-gradient(360px circle at 90% 0%, var(--glow2), transparent 50%);
+  opacity: .55;
+  pointer-events:none;
+  transform: translate3d(0,0,0);
+}
+
+.kpi-tile > *{ position: relative; z-index: 1; }
+
+/* Tiny sparklines in KPI tiles */
+.kpi-sparkline{
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 96px;
+  height: 32px;
+  opacity: .72;
+  pointer-events: none;
+  filter: drop-shadow(0 0 20px var(--glow2));
+}
+body[data-power="low"] .kpi-sparkline{
+  opacity: .40;
+  filter: none;
+}
+
+.kpi-tile:hover{
+  transform: translateY(-2px);
+  border-color: var(--border2);
+  box-shadow: 0 26px 90px rgba(0,0,0,.42);
+}
+
+.kpi-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.kpi-label{ font-size: .85rem; color: var(--muted); display:flex; align-items:center; gap:8px; }
+.kpi-label i{ color: var(--muted); }
+.kpi-chip{
+  font-size: .75rem;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.03);
+}
+.kpi-value{
+  margin-top: 10px;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+.kpi-sub{ margin-top: 6px; font-size: .82rem; color: var(--muted2); }
+
+.dq-bar{
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.10);
+  overflow: hidden;
+  --heat: 0;
+  --heat-color: var(--accent);
+}
+.dq-bar span{
+  display:block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 24px var(--glow);
+  transition: width var(--t-slow) ease;
+}
+
+.supplier-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+  padding: 10px 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 14px;
+  background: rgba(255,255,255,.03);
+  margin-bottom: 10px;
+}
+.supplier-name{ font-weight: 600; font-size: .9rem; }
+.supplier-meta{ display:flex; gap: 8px; align-items:center; }
+.supplier-amt{ font-weight: 700; }
+
+.health-item{
+  display:flex;
+  align-items:flex-start;
+  gap: 12px;
+  padding: 12px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.03);
+  margin-bottom: 12px;
+}
+.health-ico{
+  width: 34px; height: 34px;
+  border-radius: 14px;
+  display:flex; align-items:center; justify-content:center;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.04);
+  flex: 0 0 auto;
+}
+.health-title{ font-weight: 700; }
+.health-msg{ color: var(--muted); font-size: .9rem; margin-top: 2px; }
+.health-cta{ margin-left:auto; flex: 0 0 auto; }
+
+.health-danger .health-ico{ box-shadow: 0 0 26px var(--glow); }
+.health-warning .health-ico{ box-shadow: 0 0 26px rgba(255,255,255,.12); }
+.health-success .health-ico{ box-shadow: 0 0 26px rgba(120,255,180,.12); }
+
+.quick-actions{
+  display:grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 10px;
+}
+@media (max-width: 992px){
+  .quick-actions{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
+.qa{
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  padding: 12px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.03);
+  text-decoration:none;
+  color: var(--text);
+}
+.qa i{ color: var(--muted); }
+.qa:hover{
+  background: rgba(255,255,255,.07);
+  border-color: var(--border2);
+  transform: translateY(-1px);
+}
+
+.kbd{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.04);
+  font-size: .75rem;
+}
+
+/* KPI Rings */
+.dash-rings{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 992px){
+  .dash-rings{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px){
+  .dash-rings{ grid-template-columns: 1fr; }
+}
+.ring-card{
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.04);
+  padding: 14px;
+  box-shadow: 0 18px 55px rgba(0,0,0,.35);
+}
+.ring-card:before{
+  content:"";
+  position:absolute; inset:-1px;
+  background: radial-gradient(600px 240px at 20% 0%, rgba(255,255,255,.08), transparent 55%),
+              radial-gradient(520px 260px at 80% 120%, rgba(120,180,255,.10), transparent 55%);
+  opacity:.9;
+  pointer-events:none;
+}
+.ring-card:hover{ transform: translateY(-1px); box-shadow: 0 22px 70px rgba(0,0,0,.45); }
+.ring-row{
+  display:flex; gap: 14px; align-items:center;
+  position: relative;
+}
+.ring{
+  width: 62px; height: 62px; flex: 0 0 62px;
+  position: relative;
+  filter: drop-shadow(0 10px 24px rgba(0,0,0,.35));
+}
+.ring svg{ width:100%; height:100%; transform: rotate(-90deg); }
+.ring .ring-bg{ stroke: rgba(255,255,255,.16); }
+.ring .ring-fg{ stroke: var(--accent); filter: drop-shadow(0 0 16px var(--glow)); }
+.ring circle{ fill:none; stroke-width: 8; stroke-linecap: round; }
+.ring-center{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  transform: rotate(90deg);
+}
+.ring-pct{ font-weight: 800; font-size: 12px; letter-spacing: .2px; }
+.ring-caption{ font-size: 10px; color: var(--muted); margin-top:-2px; }
+.ring-meta{ min-width: 0; }
+.ring-title{ font-size: 12px; color: var(--muted); display:flex; gap:8px; align-items:center; }
+.ring-value{ font-size: 18px; font-weight: 800; line-height: 1.1; margin-top: 4px; }
+.ring-sub{ font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

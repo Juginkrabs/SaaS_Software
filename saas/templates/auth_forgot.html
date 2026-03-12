@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Passwort zurücksetzen{% endblock %}
+{% block content %}
+<div class="container py-5" style="max-width:520px;">
+  <div class="card shadow-sm border-0">
+    <div class="card-body p-4">
+      <h2 class="h4 mb-2">Passwort zurücksetzen</h2>
+      <p class="text-muted small mb-4">Gib deine E‑Mail ein. Wenn ein Account existiert, schicken wir dir einen Link zum Zurücksetzen.</p>
+
+      <form method="post" action="{{ url_for('auth.forgot_password_post') }}{{ embed_query }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="mb-3">
+          <label class="form-label">E‑Mail</label>
+          <input type="email" class="form-control" name="email" required autocomplete="email" placeholder="name@domain.de">
+        </div>
+        <div class="d-grid gap-2">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-envelope"></i> Link anfordern</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('auth.login') }}{{ embed_query }}">Zurück zum Login</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

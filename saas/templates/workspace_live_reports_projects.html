@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Projektprofitabilität{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Reporting · Projekte</div>
+    <h1 class="h3 mb-1">Projektprofitabilität</h1>
+    <div class="text-muted">Profit-, Budget- und Watchlist-Sicht über alle Projekte – kompatibel mit Dienstleistung, Handel, Agentur, Handwerk und Mischmodellen.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_reports_profit', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end','')) }}"><i class="bi bi-bar-chart me-1"></i>Gewinn / Marge</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_work_project_reports') }}"><i class="bi bi-grid me-1"></i>Portfolio</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_export_reports_projects_csv', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end',''), q=filters.q, status=filters.status, overhead_pct=filters.overhead_pct) }}"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+  </div>
+</div>
+
+<form class="card rounded-4 mb-4" method="get">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-md-2"><label class="form-label small text-muted">Zeitraum</label><select class="form-select" name="preset">{% for value,label in [('month','Monat'),('quarter','Quartal'),('ytd','YTD'),('12m','Letzte 12 Monate'),('year','Kalenderjahr'),('custom','Benutzerdefiniert')] %}<option value="{{ value }}" {% if period.preset==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Start</label><input class="form-control" type="date" name="start" value="{{ request.args.get('start','') }}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Ende</label><input class="form-control" type="date" name="end" value="{{ request.args.get('end','') }}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Projekt / Code</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Suche"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Status</label><select class="form-select" name="status"><option value="all" {% if filters.status=='all' %}selected{% endif %}>Alle</option><option value="active" {% if filters.status=='active' %}selected{% endif %}>Aktiv</option><option value="archived" {% if filters.status=='archived' %}selected{% endif %}>Archiv</option></select></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Overhead %</label><input class="form-control" type="number" step="0.1" min="0" name="overhead_pct" value="{{ filters.overhead_pct }}"></div>
+    <div class="col-12 d-grid d-md-flex justify-content-md-end"><button class="btn btn-neo" type="submit"><i class="bi bi-funnel me-1"></i>Aktualisieren</button></div>
+  </div>
+  <div class="card-footer bg-transparent text-muted small">Zeitraum: {{ period.label }} · Overhead wird als pauschale Management-/Gemeinkosten-Sicht zusätzlich auf Projekte verteilt.</div>
+</form>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Projekte</div><div class="display-6">{{ data.summary.projects }}</div></div></div></div>
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Umsatz</div><div class="display-6">{{ '%.2f'|format(data.summary.revenue_net) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Direkte Kosten</div><div class="display-6">{{ '%.2f'|format(data.summary.direct_cost_net) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Profit</div><div class="display-6 {% if data.summary.profit_net < 0 %}text-danger{% endif %}">{{ '%.2f'|format(data.summary.profit_net) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Unbilled</div><div class="display-6">{{ '%.2f'|format(data.summary.unbilled_net) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-2"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Watchlist</div><div class="display-6">{{ data.summary.watchlist_count }}</div><div class="small text-muted">Negativ: {{ data.summary.negative_margin_count }}</div></div></div></div>
+</div>
+
+<div class="card rounded-4">
+  <div class="card-body">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h2 class="h5 mb-0">Projektliste</h2>
+      <span class="text-muted small">Direkter Profit = Umsatz − direkte Kosten − optionaler Overhead</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Projekt</th>
+            <th class="text-end">Stunden</th>
+            <th class="text-end">Umsatz</th>
+            <th class="text-end">Direkte Kosten</th>
+            <th class="text-end">Overhead</th>
+            <th class="text-end">Profit</th>
+            <th class="text-end">Marge</th>
+            <th class="text-end">Unbilled</th>
+            <th class="text-end">Budget</th>
+            <th class="text-end">Risiken</th>
+            <th class="text-end">Aktion</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in data.rows %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ row.label }}</div>
+              <div class="text-muted small">{{ row.code or 'ohne Code' }} · {% if row.active %}Aktiv{% else %}Archiv{% endif %}</div>
+            </td>
+            <td class="text-end">{{ '%.2f'|format(row.hours_total) }}</td>
+            <td class="text-end">{{ '%.2f'|format(row.revenue_net) }} {{ row.currency }}</td>
+            <td class="text-end">{{ '%.2f'|format(row.direct_cost_net) }} {{ row.currency }}</td>
+            <td class="text-end">{{ '%.2f'|format(row.overhead_alloc_net) }} {{ row.currency }}</td>
+            <td class="text-end {% if row.profit_net < 0 %}text-danger{% endif %}">{{ '%.2f'|format(row.profit_net) }} {{ row.currency }}</td>
+            <td class="text-end {% if row.margin_pct < 0 %}text-danger{% endif %}">{{ '%.1f'|format(row.margin_pct) }}%</td>
+            <td class="text-end">{{ '%.2f'|format(row.unbilled_net) }} {{ row.currency }}</td>
+            <td class="text-end"><div class="small">h {{ '%.0f'|format(row.pct_hours) }}%</div><div class="small">net {{ '%.0f'|format(row.pct_budget) }}%</div></td>
+            <td class="text-end">
+              {% if row.alerts %}
+                {% for alert in row.alerts[:2] %}<span class="badge text-bg-warning d-inline-block mb-1">{{ alert }}</span>{% endfor %}
+                {% if row.alerts|length > 2 %}<div class="text-muted small">+{{ row.alerts|length - 2 }} weitere</div>{% endif %}
+              {% else %}
+                <span class="badge text-bg-success">On track</span>
+              {% endif %}
+            </td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-info" href="{{ url_for('main.workspace_live_project_detail', project_id=row.project_id) }}"><i class="bi bi-eye"></i></a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="11" class="text-center text-muted py-5">Keine Projekte im gewählten Zeitraum gefunden.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

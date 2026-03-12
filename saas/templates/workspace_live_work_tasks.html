@@ -1,0 +1,498 @@
+{% extends 'base.html' %}
+{% block title %}Aufgaben · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-check2-square"></i>Aufgaben</h2>
+      <div class="text-muted small">Kanban, Filter, Projekt/Kunde-Verknüpfung – branchenneutral (To-dos, Erinnerungen, Follow-ups).</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.dashboard_tasks_reminders') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard Queue</a>
+      <button class="btn btn-outline-secondary btn-sm" id="tReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-neo btn-sm" id="tAdd"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-3">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Filter</div>
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input class="form-control" id="tQ" placeholder="Suchen…" autocomplete="off">
+            <button class="btn btn-outline-secondary" type="button" id="tClear"><i class="bi bi-x-lg"></i></button>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select form-select-sm" id="tStatus">
+              <option value="active">Aktiv</option>
+              <option value="all">Alle</option>
+              <option value="open">Open</option>
+              <option value="planned">Planned</option>
+              <option value="in_progress">In Progress</option>
+              <option value="waiting">Waiting</option>
+              <option value="done">Done</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select form-select-sm" id="tType">
+              <option value="all">Alle</option>
+              <option value="todo">To-do</option>
+              <option value="reminder">Reminder</option>
+              <option value="followup">Follow-up</option>
+              <option value="dunning">Dunning</option>
+              <option value="due">Due</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Priorität</label>
+            <select class="form-select form-select-sm" id="tPrio">
+              <option value="all">Alle</option>
+              <option value="niedrig">Niedrig</option>
+              <option value="normal">Normal</option>
+              <option value="mittel">Mittel</option>
+              <option value="hoch">Hoch</option>
+              <option value="kritisch">Kritisch</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Projekt</label>
+            <select class="form-select form-select-sm" id="tProject"><option value="0">Alle</option></select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Kunde</label>
+            <select class="form-select form-select-sm" id="tCustomer"><option value="0">Alle</option></select>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            <span class="badge text-bg-secondary" id="tCount">0</span>
+            <span class="badge text-bg-success" id="tCountActive">0 aktiv</span>
+            <span class="badge text-bg-warning text-dark" id="tCountDue">0 fällig</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Shortcuts</div>
+          <div class="d-grid gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/time-tracking') }}"><i class="bi bi-stopwatch me-1"></i>Zeiterfassung</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/calendar') }}"><i class="bi bi-calendar3 me-1"></i>Kalender</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/projects') }}"><i class="bi bi-kanban me-1"></i>Projekte</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-9">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="fw-semibold">Board</div>
+            <div class="small text-muted">Drag & drop → Status ändern</div>
+          </div>
+
+          <div class="kanban" id="tBoard"></div>
+
+          <div class="small text-muted mt-3">
+            API: <code>/api/work/tasks/*</code> · Meta (Projekt/Kunde) wird in JSON gespeichert (ohne DB-Migration).
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .kanban{display:flex;gap:12px;overflow:auto;padding-bottom:10px;scrollbar-width:thin}
+  .kan-col{min-width:260px;max-width:260px;border:1px solid var(--border);border-radius:16px;background:rgba(255,255,255,0.03)}
+  .kan-head{padding:10px 10px 6px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .kan-title{font-weight:700;font-size:.95rem;display:flex;align-items:center;gap:8px}
+  .kan-body{padding:8px;min-height:420px}
+  .kan-drop{border:1px dashed rgba(255,255,255,0.10);border-radius:14px;padding:8px}
+  .task-card{border:1px solid rgba(255,255,255,0.10);border-radius:16px;padding:10px;background:rgba(0,0,0,0.18);box-shadow:0 10px 26px rgba(0,0,0,0.22);cursor:grab}
+  .task-card:active{cursor:grabbing}
+  .task-title{font-weight:700;line-height:1.1}
+  .task-meta{font-size:.78rem;color:rgba(255,255,255,0.70)}
+  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,0.10);border-radius:999px;padding:2px 8px;font-size:.75rem;color:rgba(255,255,255,0.85)}
+</style>
+
+<!-- Modal create/edit -->
+<div class="modal fade" id="tModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title" id="tModalTitle">Neu</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Titel</label>
+            <input class="form-control" id="tTitle" maxlength="200" placeholder="z.B. Angebot nachfassen">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Fällig am</label>
+            <input class="form-control" id="tDue" type="date">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" id="tEditStatus">
+              <option value="open">Open</option>
+              <option value="planned">Planned</option>
+              <option value="in_progress">In Progress</option>
+              <option value="waiting">Waiting</option>
+              <option value="done">Done</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select" id="tEditType">
+              <option value="todo">To-do</option>
+              <option value="reminder">Reminder</option>
+              <option value="followup">Follow-up</option>
+              <option value="dunning">Dunning</option>
+              <option value="due">Due</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Priorität</label>
+            <select class="form-select" id="tEditPrio">
+              <option value="niedrig">Niedrig</option>
+              <option value="normal" selected>Normal</option>
+              <option value="mittel">Mittel</option>
+              <option value="hoch">Hoch</option>
+              <option value="kritisch">Kritisch</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Projekt (optional)</label>
+            <select class="form-select" id="tEditProject"><option value="0">—</option></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" id="tEditCustomer"><option value="0">—</option></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Owner/Rolle (optional)</label>
+            <input class="form-control" id="tOwner" maxlength="120" placeholder="z.B. Backoffice / Vertrieb">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Label/Entität (optional)</label>
+            <input class="form-control" id="tEntity" maxlength="180" placeholder="z.B. Kunde · RE-2026-001">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" id="tNotes" rows="4" placeholder="Kontext, nächste Schritte…"></textarea>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="tErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="tSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const board = document.getElementById('tBoard');
+  const qEl = document.getElementById('tQ');
+  const stEl = document.getElementById('tStatus');
+  const tyEl = document.getElementById('tType');
+  const prEl = document.getElementById('tPrio');
+  const prjEl = document.getElementById('tProject');
+  const cusEl = document.getElementById('tCustomer');
+  const countEl = document.getElementById('tCount');
+  const countAct = document.getElementById('tCountActive');
+  const countDue = document.getElementById('tCountDue');
+
+  const modalEl = document.getElementById('tModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+  const mt = document.getElementById('tModalTitle');
+  const inTitle = document.getElementById('tTitle');
+  const inDue = document.getElementById('tDue');
+  const inStatus = document.getElementById('tEditStatus');
+  const inType = document.getElementById('tEditType');
+  const inPrio = document.getElementById('tEditPrio');
+  const inProject = document.getElementById('tEditProject');
+  const inCustomer = document.getElementById('tEditCustomer');
+  const inOwner = document.getElementById('tOwner');
+  const inEntity = document.getElementById('tEntity');
+  const inNotes = document.getElementById('tNotes');
+  const err = document.getElementById('tErr');
+
+  let all = [];
+  let editId = 0;
+
+  // Deep link preselect (from project detail / workspace)
+  const urlParams = new URLSearchParams(window.location.search || '');
+  const preProjectId = parseInt(urlParams.get('project_id') || '0');
+  const preCustomerId = parseInt(urlParams.get('customer_id') || '0');
+
+  const lanes = [
+    {key:'open', label:'Inbox', tone:'secondary', icon:'bi-inbox'},
+    {key:'planned', label:'Planned', tone:'info', icon:'bi-calendar2-check'},
+    {key:'in_progress', label:'In Progress', tone:'primary', icon:'bi-play-circle'},
+    {key:'waiting', label:'Waiting', tone:'dark', icon:'bi-hourglass-split'},
+    {key:'done', label:'Done', tone:'success', icon:'bi-check2-circle'},
+    {key:'archived', label:'Archived', tone:'warning', icon:'bi-archive'}
+  ];
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function toDate(s){ try{ return s ? new Date(s+'T00:00:00') : null; }catch(e){return null;} }
+  function fmtDue(s){
+    if(!s) return 'ohne Datum';
+    const d = toDate(s);
+    if(!d) return s;
+    const now = new Date(); now.setHours(0,0,0,0);
+    const diff = Math.round((d-now)/(1000*60*60*24));
+    if(diff<0) return 'überfällig';
+    if(diff===0) return 'heute';
+    if(diff===1) return 'morgen';
+    return 'in '+diff+' Tagen';
+  }
+
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function loadProjects(){
+    const r = await fetch('/api/finance/projects/list', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    const prows = (j.projects||[]).filter(x=>x.active);
+    // sidebar
+    prjEl.innerHTML = '<option value="0">Alle</option>' + prows.map(p=>`<option value="${p.id}">${esc((p.code? (p.code+' · '):'') + p.name)}</option>`).join('');
+    // modal
+    inProject.innerHTML = '<option value="0">—</option>' + prows.map(p=>`<option value="${p.id}">${esc((p.code? (p.code+' · '):'') + p.name)}</option>`).join('');
+
+    // Apply deep link once options exist
+    if(preProjectId > 0){
+      try{ prjEl.value = String(preProjectId); }catch(e){}
+      try{ inProject.value = String(preProjectId); }catch(e){}
+    }
+  }
+
+  async function loadCustomers(){
+    const r = await fetch('/api/customers/mini', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    const rows = (j.customers||[]);
+    cusEl.innerHTML = '<option value="0">Alle</option>' + rows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    inCustomer.innerHTML = '<option value="0">—</option>' + rows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+
+    if(preCustomerId > 0){
+      try{ cusEl.value = String(preCustomerId); }catch(e){}
+      try{ inCustomer.value = String(preCustomerId); }catch(e){}
+    }
+  }
+
+  async function load(){
+    const qs = new URLSearchParams();
+    if(qEl.value.trim()) qs.set('q', qEl.value.trim());
+    qs.set('status', stEl.value);
+    if(tyEl.value!=='all') qs.set('type', tyEl.value);
+    if(prEl.value!=='all') qs.set('priority', prEl.value);
+    if(parseInt(prjEl.value||'0')>0) qs.set('project_id', prjEl.value);
+    if(parseInt(cusEl.value||'0')>0) qs.set('customer_id', cusEl.value);
+
+    board.innerHTML = '<div class="text-muted small">Lade…</div>';
+    const r = await fetch('/api/work/tasks/list?'+qs.toString(), {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok){ board.innerHTML = '<div class="text-danger small">Fehler beim Laden</div>'; return; }
+    all = j.tasks || [];
+    render();
+  }
+
+  function render(){
+    const today = new Date(); today.setHours(0,0,0,0);
+    const activeCount = all.filter(t=>['open','planned','in_progress','waiting'].includes((t.status||''))).length;
+    const dueCount = all.filter(t=>{ const d = toDate(t.due_date); return d && d <= today && ['open','planned','in_progress','waiting'].includes(t.status); }).length;
+    countEl.textContent = String(all.length);
+    countAct.textContent = activeCount + ' aktiv';
+    countDue.textContent = dueCount + ' fällig';
+
+    board.innerHTML = lanes.map(l=>{
+      const rows = all.filter(t => (t.status||'open') === l.key);
+      const cards = rows.map(t=>{
+        const meta = t.meta || {};
+        const due = t.due_date || '';
+        const duePill = `<span class="pill"><i class="bi bi-calendar3"></i>${esc(fmtDue(due))}</span>`;
+        const pr = `<span class="pill"><i class="bi bi-flag"></i>${esc(t.priority||'normal')}</span>`;
+        const proj = meta.project_label ? `<div class="task-meta"><i class="bi bi-kanban me-1"></i>${esc(meta.project_label)}</div>` : '';
+        const cust = meta.customer_label ? `<div class="task-meta"><i class="bi bi-building me-1"></i>${esc(meta.customer_label)}</div>` : '';
+        return `
+          <div class="task-card mb-2" draggable="true" data-id="${t.id}" data-status="${esc(t.status)}">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div class="task-title">${esc(t.title||'')}</div>
+              <div class="dropdown">
+                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end glass-menu">
+                  <li><button class="dropdown-item" data-act="edit" data-id="${t.id}"><i class="bi bi-pencil me-2"></i>Bearbeiten</button></li>
+                  <li><button class="dropdown-item" data-act="done" data-id="${t.id}"><i class="bi bi-check2-circle me-2"></i>Done</button></li>
+                  <li><button class="dropdown-item" data-act="archive" data-id="${t.id}"><i class="bi bi-archive me-2"></i>Archiv</button></li>
+                </ul>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              ${duePill}${pr}
+              <span class="pill"><i class="bi bi-tag"></i>${esc(t.task_type||'todo')}</span>
+            </div>
+            ${proj}${cust}
+            ${(t.entity_label||'') ? `<div class="task-meta mt-1"><i class="bi bi-link-45deg me-1"></i>${esc(t.entity_label)}</div>`:''}
+          </div>`;
+      }).join('');
+      return `
+        <div class="kan-col" data-lane="${l.key}">
+          <div class="kan-head">
+            <div class="kan-title"><i class="bi ${l.icon}"></i>${esc(l.label)}</div>
+            <span class="badge text-bg-${l.tone}">${rows.length}</span>
+          </div>
+          <div class="kan-body">
+            <div class="kan-drop" data-drop="${l.key}">${cards || '<div class="text-muted small">—</div>'}</div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function openCreate(){
+    editId = 0;
+    mt.textContent = 'Neue Aufgabe';
+    inTitle.value = '';
+    inDue.value = '';
+    inStatus.value = 'open';
+    inType.value = 'todo';
+    inPrio.value = 'normal';
+    // Default to current filters for faster project workflows
+    inProject.value = String(parseInt(prjEl.value||'0')>0 ? prjEl.value : '0');
+    inCustomer.value = String(parseInt(cusEl.value||'0')>0 ? cusEl.value : '0');
+    inOwner.value = '';
+    inEntity.value = '';
+    inNotes.value = '';
+    err.classList.add('d-none');
+    modal?.show();
+    setTimeout(()=>inTitle.focus(), 60);
+  }
+
+  function openEdit(id){
+    const t = all.find(x=>String(x.id)===String(id));
+    if(!t) return;
+    editId = t.id;
+    mt.textContent = 'Bearbeiten';
+    inTitle.value = t.title||'';
+    inDue.value = (t.due_date||'');
+    inStatus.value = t.status||'open';
+    inType.value = t.task_type||'todo';
+    inPrio.value = t.priority||'normal';
+    inOwner.value = t.owner_role||'';
+    inEntity.value = t.entity_label||'';
+    inNotes.value = t.notes||'';
+    inProject.value = String((t.meta||{}).project_id||0);
+    inCustomer.value = String((t.meta||{}).customer_id||0);
+    err.classList.add('d-none');
+    modal?.show();
+  }
+
+  async function save(){
+    err.classList.add('d-none');
+    const payload = {
+      title: inTitle.value.trim(),
+      due_date: inDue.value || '',
+      status: inStatus.value,
+      task_type: inType.value,
+      priority: inPrio.value,
+      owner_role: inOwner.value.trim(),
+      entity_label: inEntity.value.trim(),
+      notes: inNotes.value.trim(),
+      project_id: String(parseInt(inProject.value||'0')),
+      customer_id: String(parseInt(inCustomer.value||'0')),
+    };
+    try{
+      if(!payload.title) throw new Error('Titel fehlt');
+      if(!editId){
+        await api('/api/work/tasks/create', payload);
+      } else {
+        await api('/api/work/tasks/update', {id:String(editId), ...payload});
+      }
+      modal?.hide();
+      await load();
+    }catch(e){
+      err.textContent = e.message || 'Fehler';
+      err.classList.remove('d-none');
+    }
+  }
+
+  async function setStatus(id, status){
+    try{
+      await api('/api/work/tasks/set_status', {id:String(id), status});
+      await load();
+    }catch(e){
+      alert(e.message||'Fehler');
+    }
+  }
+
+  // drag & drop
+  board.addEventListener('dragstart', (ev)=>{
+    const card = ev.target.closest('.task-card');
+    if(!card) return;
+    ev.dataTransfer.setData('text/plain', card.getAttribute('data-id'));
+    ev.dataTransfer.effectAllowed = 'move';
+  });
+  board.addEventListener('dragover', (ev)=>{
+    const drop = ev.target.closest('[data-drop]');
+    if(!drop) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+  });
+  board.addEventListener('drop', async (ev)=>{
+    const drop = ev.target.closest('[data-drop]');
+    if(!drop) return;
+    ev.preventDefault();
+    const id = ev.dataTransfer.getData('text/plain');
+    const lane = drop.getAttribute('data-drop');
+    if(id && lane) await setStatus(id, lane);
+  });
+
+  board.addEventListener('click', (ev)=>{
+    const btn = ev.target.closest('button');
+    if(!btn) return;
+    const act = btn.getAttribute('data-act');
+    const id = btn.getAttribute('data-id');
+    if(act==='edit') return openEdit(id);
+    if(act==='done') return setStatus(id, 'done');
+    if(act==='archive') return setStatus(id, 'archived');
+  });
+
+  document.getElementById('tReload')?.addEventListener('click', load);
+  document.getElementById('tAdd')?.addEventListener('click', openCreate);
+  document.getElementById('tSave')?.addEventListener('click', save);
+  document.getElementById('tClear')?.addEventListener('click', ()=>{ qEl.value=''; stEl.value='active'; tyEl.value='all'; prEl.value='all'; prjEl.value='0'; cusEl.value='0'; load(); qEl.focus(); });
+
+  [qEl, stEl, tyEl, prEl, prjEl, cusEl].forEach(el=>{
+    el?.addEventListener('change', load);
+    if(el===qEl) el.addEventListener('input', ()=>{ clearTimeout(window.__tq); window.__tq=setTimeout(load, 160); });
+  });
+
+  (async function boot(){
+    try{ await loadProjects(); }catch(e){}
+    try{ await loadCustomers(); }catch(e){}
+    await load();
+  })();
+})();
+</script>
+{% endblock %}

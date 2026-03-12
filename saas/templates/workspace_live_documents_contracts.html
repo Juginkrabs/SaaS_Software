@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Verträge & Dateien{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Verträge / Dateien pro Kunde, Projekt oder Lieferant</h1>
+    <div class="text-muted">Zentrales Register für Vertragslaufzeiten, Fristen, Verlängerungen und verknüpfte Dokumente.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_upload_inbox') }}"><i class="bi bi-inbox me-1"></i>Upload Inbox</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_email_templates') }}"><i class="bi bi-envelope-paper me-1"></i>E-Mail-Vorlagen</a>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Register gesamt</div><div class="display-6">{{ counts.total }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Aktiv</div><div class="display-6">{{ counts.active }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Endet in 30 Tagen</div><div class="display-6">{{ counts.expiring_30 }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Renewal in 60 Tagen</div><div class="display-6">{{ counts.renewal_60 }}</div></div></div></div>
+</div>
+<form class="card rounded-4 mb-3" method="get">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-8"><label class="form-label small text-muted">Suche</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Titel, Typ, Tags, Verantwortlicher"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Status</label><select class="form-select" name="status">{% for value,label in [('all','Alle'),('draft','Entwurf'),('active','Aktiv'),('terminated','Beendet'),('expired','Abgelaufen'),('archived','Archiviert')] %}<option value="{{ value }}" {% if filters.status==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2 d-grid"><button class="btn btn-neo" type="submit"><i class="bi bi-search me-1"></i>Filtern</button></div>
+  </div>
+</form>
+<div class="row g-3">
+  <div class="col-xl-5">
+    <form class="card rounded-4" method="post" enctype="multipart/form-data" action="{{ url_for('main.workspace_live_documents_contracts_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="contract_id" value="{{ edit_row.id if edit_row else '' }}">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h5 mb-0">{% if edit_row %}Vertrag / Datei bearbeiten{% else %}Neu anlegen{% endif %}</h2>
+          {% if edit_row %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_contracts') }}">Neu beginnen</a>{% endif %}
+        </div>
+        <div class="row g-3">
+          <div class="col-md-8"><label class="form-label">Titel</label><input class="form-control" name="title" value="{{ edit_row.title if edit_row else '' }}" required></div>
+          <div class="col-md-4"><label class="form-label">Typ</label><input class="form-control" name="contract_type" value="{{ edit_row.contract_type if edit_row else 'vertrag' }}"></div>
+          <div class="col-md-6"><label class="form-label">Vorhandenes Dokument</label><select class="form-select" name="document_id"><option value="">—</option>{% for d in all_docs %}<option value="{{ d.id }}" {% if edit_row and edit_row.document_id==d.id %}selected{% endif %}>{{ d.title }} · {{ d.doc_type }}</option>{% endfor %}</select></div>
+          <div class="col-md-6"><label class="form-label">Oder Datei hochladen</label><input class="form-control" type="file" name="file"></div>
+          <div class="col-md-4"><label class="form-label">Kunde</label><select class="form-select" name="customer_id"><option value="">—</option>{% for c in customers %}<option value="{{ c.id }}" {% if edit_row and edit_row.customer_id==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Projekt</label><select class="form-select" name="project_id"><option value="">—</option>{% for p in projects %}<option value="{{ p.id }}" {% if edit_row and edit_row.project_id==p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Lieferant</label><select class="form-select" name="supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}" {% if edit_row and edit_row.supplier_id==s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-6"><label class="form-label">Entity-Typ</label><input class="form-control" name="entity_type" value="{{ edit_row.entity_type if edit_row else '' }}" placeholder="customer / project / supplier / company"></div>
+          <div class="col-md-6"><label class="form-label">Entity-ID</label><input class="form-control" type="number" name="entity_id" value="{{ edit_row.entity_id if edit_row else '' }}"></div>
+          <div class="col-md-4"><label class="form-label">Status</label><select class="form-select" name="status">{% for value,label in [('draft','Entwurf'),('active','Aktiv'),('terminated','Beendet'),('expired','Abgelaufen'),('archived','Archiviert')] %}<option value="{{ value }}" {% if edit_row and edit_row.status==value %}selected{% elif not edit_row and value=='draft' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Start</label><input class="form-control" type="date" name="starts_on" value="{{ edit_row.starts_on.isoformat() if edit_row and edit_row.starts_on else '' }}"></div>
+          <div class="col-md-4"><label class="form-label">Ende</label><input class="form-control" type="date" name="ends_on" value="{{ edit_row.ends_on.isoformat() if edit_row and edit_row.ends_on else '' }}"></div>
+          <div class="col-md-4"><label class="form-label">Renewal</label><input class="form-control" type="date" name="renews_on" value="{{ edit_row.renews_on.isoformat() if edit_row and edit_row.renews_on else '' }}"></div>
+          <div class="col-md-4"><label class="form-label">Kündigungsfrist (Tage)</label><input class="form-control" type="number" name="notice_days" value="{{ edit_row.notice_days if edit_row else 30 }}"></div>
+          <div class="col-md-4"><label class="form-label">Reminder (Tage)</label><input class="form-control" type="number" name="reminder_days" value="{{ edit_row.reminder_days if edit_row else 14 }}"></div>
+          <div class="col-md-6"><label class="form-label">Verantwortliche E-Mail</label><input class="form-control" name="owner_email" value="{{ edit_row.owner_email if edit_row else '' }}"></div>
+          <div class="col-md-3"><label class="form-label">Wert netto</label><input class="form-control" type="number" step="0.01" name="value_net" value="{{ edit_row.value_net if edit_row else 0 }}"></div>
+          <div class="col-md-3"><label class="form-label">Währung</label><input class="form-control" name="currency" value="{{ edit_row.currency if edit_row else 'EUR' }}"></div>
+          <div class="col-md-6"><label class="form-label">Tags</label><input class="form-control" name="tags" value="{{ edit_row.tags if edit_row else '' }}"></div>
+          <div class="col-md-6 d-flex align-items-center"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" name="auto_renew" value="1" {% if edit_row and edit_row.auto_renew %}checked{% endif %}><label class="form-check-label">Automatische Verlängerung</label></div></div>
+          <div class="col-12"><label class="form-label">Notizen</label><textarea class="form-control" name="notes" rows="4">{{ edit_row.notes if edit_row else '' }}</textarea></div>
+        </div>
+      </div>
+      <div class="card-footer bg-transparent d-flex justify-content-end"><button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button></div>
+    </form>
+  </div>
+  <div class="col-xl-7">
+    <div class="card rounded-4 mb-3">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark table-hover align-middle mb-0">
+            <thead><tr><th>Vertrag / Datei</th><th>Zuordnung</th><th>Fristen</th><th></th></tr></thead>
+            <tbody>
+              {% for row in rows %}
+              {% set doc = doc_map.get(row.document_id) %}
+              {% set ver = ver_map.get(row.document_id) %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ row.title }}</div>
+                  <div class="text-muted small">{{ row.contract_type }}{% if row.tags %} · {{ row.tags }}{% endif %}</div>
+                  <div class="mt-1"><span class="badge text-bg-info">{{ row.status }}</span>{% if row.auto_renew %}<span class="badge text-bg-secondary ms-1">Auto-Renew</span>{% endif %}</div>
+                </td>
+                <td>
+                  {% if row.customer_id and customer_by.get(row.customer_id) %}<div><span class="badge text-bg-secondary">Kunde</span> {{ customer_by.get(row.customer_id).name }}</div>{% endif %}
+                  {% if row.project_id and project_by.get(row.project_id) %}<div><span class="badge text-bg-secondary">Projekt</span> {{ project_by.get(row.project_id).name }}</div>{% endif %}
+                  {% if row.supplier_id and supplier_by.get(row.supplier_id) %}<div><span class="badge text-bg-secondary">Lieferant</span> {{ supplier_by.get(row.supplier_id).name }}</div>{% endif %}
+                  {% if doc %}<div class="text-muted small">{{ doc.doc_type }} · {{ doc.title }}</div>{% endif %}
+                </td>
+                <td>
+                  <div class="small">Start: {{ row.starts_on.strftime('%d.%m.%Y') if row.starts_on else '—' }}</div>
+                  <div class="small">Ende: {{ row.ends_on.strftime('%d.%m.%Y') if row.ends_on else '—' }}</div>
+                  <div class="small">Renewal: {{ row.renews_on.strftime('%d.%m.%Y') if row.renews_on else '—' }}</div>
+                </td>
+                <td class="text-end">
+                  <div class="btn-group">
+                    {% if ver %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.document_version_download', version_id=ver.id) }}">Download</a>{% endif %}
+                    <a class="btn btn-sm btn-outline-info" href="{{ url_for('main.workspace_live_documents_contracts', edit=row.id, q=filters.q, status=filters.status) }}">Bearbeiten</a>
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted py-5">Noch keine Verträge oder Dateien im Register.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-4">
+      <div class="card-body">
+        <h2 class="h5">Zuletzt verknüpfte Dateien nach Entität</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="text-muted small mb-2">Kunden</div>
+            {% for link in customer_links[:6] %}
+            {% set doc = recent_doc_map.get(link.document_id) %}
+            <div class="border rounded-3 p-2 mb-2">
+              <div class="fw-semibold">{{ doc.title if doc else 'Dokument' }}</div>
+              <div class="text-muted small">{{ link.label or 'Kunden-Dokument' }}</div>
+            </div>
+            {% else %}<div class="text-muted small">Noch keine Kunden-Dateien.</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <div class="text-muted small mb-2">Projekte</div>
+            {% for link in project_links[:6] %}
+            {% set doc = recent_doc_map.get(link.document_id) %}
+            <div class="border rounded-3 p-2 mb-2">
+              <div class="fw-semibold">{{ doc.title if doc else 'Dokument' }}</div>
+              <div class="text-muted small">{{ link.label or 'Projekt-Datei' }}</div>
+            </div>
+            {% else %}<div class="text-muted small">Noch keine Projekt-Dateien.</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <div class="text-muted small mb-2">Lieferanten</div>
+            {% for link in supplier_links[:6] %}
+            {% set doc = recent_doc_map.get(link.document_id) %}
+            <div class="border rounded-3 p-2 mb-2">
+              <div class="fw-semibold">{{ doc.title if doc else 'Dokument' }}</div>
+              <div class="text-muted small">{{ link.label or 'Lieferanten-Datei' }}</div>
+            </div>
+            {% else %}<div class="text-muted small">Noch keine Lieferanten-Dateien.</div>{% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

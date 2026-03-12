@@ -1,0 +1,1206 @@
+{% extends "base.html" %}
+{% block title %}Ops Center{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3" data-vt="hero">
+  <div>
+    <h1 class="h3 mb-1">Ops Center</h1>
+    <div class="text-muted">Production‑Checklist, Worker/Jobs‑Status, Logs &amp; Datenbank‑Health.</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
+    <button class="btn btn-sm btn-primary" type="button" id="opsRefreshAll"><i class="bi bi-arrow-repeat me-1"></i>Alles refreshen</button>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between gap-2">
+          <div>
+            <div class="fw-semibold">Workspace</div>
+            <div class="small text-muted">Aktiver Mandant</div>
+          </div>
+          {% if ops_admin %}
+            <span class="badge text-bg-success">Ops Admin</span>
+          {% else %}
+            <span class="badge text-bg-secondary">Read‑Only</span>
+          {% endif %}
+        </div>
+
+        <div class="mt-3">
+          <div class="fw-semibold">{{ active_company.name if active_company else (user.company_name or '—') }}</div>
+          <div class="small text-muted">Company ID: <span class="font-monospace">{{ active_company_id }}</span></div>
+        </div>
+
+        <hr class="opacity-25">
+
+        <div class="d-flex flex-column gap-2">
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small text-muted">DB</div>
+            <div class="small" id="opsDbBadge">…</div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small text-muted">Worker online</div>
+            <div class="small" id="opsWorkerBadge">…</div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small text-muted">Jobs queued</div>
+            <div class="small" id="opsJobsQueued">…</div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small text-muted">Stripe</div>
+            <div class="small" id="opsStripeBadge">…</div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="small text-muted">SMTP</div>
+            <div class="small" id="opsSmtpBadge">…</div>
+          </div>
+        </div>
+
+        <div class="alert alert-secondary mt-3 mb-0" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+          <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>Quick‑Tip</div>
+          <div class="small text-muted">Wenn Logs auf <span class="font-monospace">stdout</span> laufen (Docker), nutze <span class="font-monospace">docker compose logs -f web</span>.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="fw-semibold">Production‑Shortcuts</div>
+        <div class="small text-muted">Copy‑Paste Commands</div>
+        <div class="mt-3 d-grid gap-2">
+          <button class="btn btn-neo-outline btn-sm" type="button" data-copy="docker compose up --build"><i class="bi bi-clipboard me-1"></i>Start (Docker)</button>
+          <button class="btn btn-neo-outline btn-sm" type="button" data-copy="docker compose logs -f web"><i class="bi bi-clipboard me-1"></i>Logs tail (web)</button>
+          <button class="btn btn-neo-outline btn-sm" type="button" data-copy="docker compose logs -f worker"><i class="bi bi-clipboard me-1"></i>Logs tail (worker)</button>
+          <button class="btn btn-neo-outline btn-sm" type="button" data-copy="python manage.py db upgrade"><i class="bi bi-clipboard me-1"></i>Migrations (upgrade)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <ul class="nav nav-pills gap-2" id="opsTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-check" data-bs-toggle="pill" data-bs-target="#pane-check" type="button" role="tab"><i class="bi bi-list-check me-1"></i>Checklist</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-jobs" data-bs-toggle="pill" data-bs-target="#pane-jobs" type="button" role="tab"><i class="bi bi-stack me-1"></i>Jobs</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-workers" data-bs-toggle="pill" data-bs-target="#pane-workers" type="button" role="tab"><i class="bi bi-cpu me-1"></i>Worker</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-logs" data-bs-toggle="pill" data-bs-target="#pane-logs" type="button" role="tab"><i class="bi bi-journal-text me-1"></i>Logs</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-db" data-bs-toggle="pill" data-bs-target="#pane-db" type="button" role="tab"><i class="bi bi-database me-1"></i>DB</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-health" data-bs-toggle="pill" data-bs-target="#pane-health" type="button" role="tab"><i class="bi bi-activity me-1"></i>Health</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-queries" data-bs-toggle="pill" data-bs-target="#pane-queries" type="button" role="tab"><i class="bi bi-lightning-charge me-1"></i>Queries</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-alerts" data-bs-toggle="pill" data-bs-target="#pane-alerts" type="button" role="tab"><i class="bi bi-bell me-1"></i>Alerts</button>
+          </li>
+        </ul>
+
+        <div class="tab-content mt-3">
+          <div class="tab-pane fade show active" id="pane-check" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">One‑Click Production Checklist</div>
+                <div class="small text-muted">Ampel‑Status für Setup, Sicherheit &amp; Integrationen.</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsExportReport"><i class="bi bi-file-earmark-zip me-1"></i>Report ZIP</button>
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsExportReportPdf"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+                <button class="btn btn-sm btn-primary" type="button" id="opsRunChecklist"><i class="bi bi-play-circle me-1"></i>Checks laufen lassen</button>
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1" id="opsChecklistCards">
+              <!-- injected -->
+            </div>
+
+            <div class="mt-3">
+              <div class="fw-semibold">Empfehlungen</div>
+              <div class="small text-muted">Diese Hinweise sind bewusst „actionable“ (copy‑paste).</div>
+              <ul class="small mt-2 mb-0" id="opsChecklistHints"></ul>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-jobs" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Background Jobs</div>
+                <div class="small text-muted">Queue pro Mandant (OCR/Inbox Analyse, etc.).</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsJobsRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+                {% if ops_admin %}
+                  <button class="btn btn-sm btn-outline-danger" type="button" id="opsJobsPurge"><i class="bi bi-trash3 me-1"></i>Purge succeeded (14d)</button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="table-responsive mt-3">
+              <table class="table table-sm align-middle" id="opsJobsTable">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Kind</th>
+                    <th>Status</th>
+                    <th>Progress</th>
+                    <th>Message</th>
+                    <th class="text-end">Aktion</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="text-muted small" id="opsJobsEmpty" style="display:none">Keine Jobs gefunden.</div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-workers" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Worker Status</div>
+                <div class="small text-muted">Heartbeat zeigt, ob dein Worker läuft.</div>
+              </div>
+              <button class="btn btn-sm btn-neo-outline" type="button" id="opsWorkersRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+            </div>
+
+            <div class="table-responsive mt-3">
+              <table class="table table-sm align-middle" id="opsWorkersTable">
+                <thead>
+                  <tr>
+                    <th>Worker</th>
+                    <th>Host</th>
+                    <th>PID</th>
+                    <th>Last Seen</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="text-muted small" id="opsWorkersEmpty" style="display:none">Noch kein Worker‑Heartbeat. Starte den Worker (Docker: <span class="font-monospace">worker</span> Container).</div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-logs" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Logs (Tail)</div>
+                <div class="small text-muted">Wenn <span class="font-monospace">LOG_FILE</span> gesetzt ist, wird hier getailed. Sonst: Docker logs.</div>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsLogsRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+              </div>
+            </div>
+
+            <pre class="mt-3 p-3 rounded-4" style="background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.08); min-height: 320px; max-height: 520px; overflow:auto" id="opsLogsPre">…</pre>
+          </div>
+
+          <div class="tab-pane fade" id="pane-db" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Database</div>
+                <div class="small text-muted">Dialekt, Version, Alembic Status.</div>
+              </div>
+              <button class="btn btn-sm btn-neo-outline" type="button" id="opsDbRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-md-6">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="text-muted small">Dialekt</div>
+                    <div class="fw-semibold" id="opsDbDialect">…</div>
+                    <div class="text-muted small mt-2">Alembic Version</div>
+                    <div class="fw-semibold" id="opsDbAlembic">…</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="text-muted small">DB Version</div>
+                    <div class="fw-semibold" id="opsDbVersion">…</div>
+                    <div class="small text-muted mt-2">Index‑Tuning wird beim App‑Start automatisch angewendet (Postgres).</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-health" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Postgres Health Dashboard</div>
+                <div class="small text-muted">Live‑Snapshot aus <span class="font-monospace">pg_stat_*</span> (Connections, Locks, Vacuum, Sizes).</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsHealthRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1" id="opsHealthCards">
+              <!-- injected -->
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-lg-7">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="fw-semibold">Long Running Queries</div>
+                    <div class="small text-muted">Nur <span class="font-monospace">state != idle</span>. Query wird gekürzt.</div>
+                    <div class="table-responsive mt-3">
+                      <table class="table table-sm align-middle" id="opsLongQueriesTable">
+                        <thead><tr><th>PID</th><th>User</th><th>State</th><th>Age</th><th>Query</th></tr></thead>
+                        <tbody></tbody>
+                      </table>
+                    </div>
+                    <div class="text-muted small" id="opsLongQueriesEmpty" style="display:none">Keine laufenden Queries gefunden.</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="fw-semibold">Vacuum Hinweise</div>
+                    <div class="small text-muted">Top Tabellen nach Dead Tuples.</div>
+                    <div class="table-responsive mt-3">
+                      <table class="table table-sm align-middle" id="opsVacuumTable">
+                        <thead><tr><th>Tabelle</th><th class="text-end">Dead</th><th class="text-end">Ratio</th></tr></thead>
+                        <tbody></tbody>
+                      </table>
+                    </div>
+                    <div class="text-muted small" id="opsVacuumEmpty" style="display:none">Keine Vacuum‑Daten verfügbar.</div>
+                    <div class="alert alert-secondary mt-3 mb-0" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                      <div class="small"><span class="fw-semibold">Quick‑Fix:</span> Kopiere eine Empfehlung aus dem Report (VACUUM ANALYZE).</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <div class="fw-semibold">Empfehlungen</div>
+              <ul class="small mt-2 mb-0" id="opsHealthRecs"></ul>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-queries" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Query Observability</div>
+                <div class="small text-muted">pg_stat_statements (wenn aktiv) + Slow Query Log (App‑intern).</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsQueriesRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+              </div>
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                  <div>
+                    <div class="fw-semibold">Observability Presets</div>
+                    <div class="small text-muted">Setzt tenant‑scoped Thresholds für das Slow Query Logging (ohne Deploy). Defaults bleiben env‑kompatibel.</div>
+                  </div>
+                  <div class="d-flex gap-2 flex-wrap align-items-center">
+                    <div class="small text-muted">Current: <span class="font-monospace" id="opsObsCurrentThr">…</span>ms</div>
+                    <select class="form-select form-select-sm" id="opsObsPresetSelect" style="width:auto"></select>
+                    {% if ops_admin %}
+                      <button class="btn btn-sm btn-primary" type="button" id="opsObsApplyPreset"><i class="bi bi-magic me-1"></i>Apply</button>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="small text-muted mt-2" id="opsObsPresetHint"></div>
+              </div>
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                  <div>
+                    <div class="fw-semibold">pg_stat_statements</div>
+                    <div class="small text-muted">Top SQL Queries nach Gesamtzeit (requires Postgres + Extension).</div>
+                  </div>
+                  <div class="d-flex gap-2 align-items-center">
+                    <div id="opsPgssBadge">…</div>
+                    {% if ops_admin %}
+                      <button class="btn btn-sm btn-outline-danger" type="button" id="opsPgssReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="small text-muted mt-2" id="opsPgssHint"></div>
+                <div class="table-responsive mt-3">
+                  <table class="table table-sm align-middle" id="opsPgssTable">
+                    <thead><tr><th>Calls</th><th class="text-end">Total ms</th><th class="text-end">Mean ms</th><th class="text-end">Rows</th><th>Query</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="text-muted small" id="opsPgssEmpty" style="display:none">Keine Daten verfügbar.</div>
+              </div>
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                  <div>
+                    <div class="fw-semibold">Slow Query Log</div>
+                    <div class="small text-muted">App‑internes Slowlog (Threshold via <span class="font-monospace">SLOW_QUERY_THRESHOLD_MS</span>).</div>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-neo-outline" type="button" id="opsSlowlogRefresh"><i class="bi bi-arrow-repeat"></i></button>
+                    {% if ops_admin %}
+                      <button class="btn btn-sm btn-outline-danger" type="button" id="opsSlowlogPurge"><i class="bi bi-trash3 me-1"></i>Purge</button>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="table-responsive mt-3">
+                  <table class="table table-sm align-middle" id="opsSlowlogTable">
+                    <thead><tr><th>Zeit</th><th class="text-end">ms</th><th>Path</th><th>Query</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="text-muted small" id="opsSlowlogEmpty" style="display:none">Noch keine Slow Queries aufgezeichnet.</div>
+                <div class="alert alert-secondary mt-3 mb-0" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+                  <div class="small"><span class="fw-semibold">Tipp:</span> Setze <span class="font-monospace">SLOW_QUERY_LOG=1</span> und z.B. <span class="font-monospace">SLOW_QUERY_THRESHOLD_MS=800</span>. Worker + Web schreiben dann Events in die DB.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="pane-alerts" role="tabpanel">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Alerts</div>
+                <div class="small text-muted">Regeln + aktuelle Trigger + Event‑Log. Optional E‑Mail‑Benachrichtigung.</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-neo-outline" type="button" id="opsAlertsRefresh"><i class="bi bi-arrow-repeat me-1"></i>Refresh</button>
+                {% if ops_admin %}
+                  <button class="btn btn-sm btn-primary" type="button" id="opsAlertsAddRule"><i class="bi bi-plus-lg me-1"></i>Neue Regel</button>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                  <div>
+                    <div class="fw-semibold">Alert Templates (Branchen‑Profile)</div>
+                    <div class="small text-muted">One‑click Defaults für Regeln + Observability Preset (ohne Custom Rules zu löschen).</div>
+                  </div>
+                  <div class="d-flex gap-2 flex-wrap align-items-center">
+                    <select class="form-select form-select-sm" id="opsAlertTplSelect" style="width:auto"></select>
+                    {% if ops_admin %}
+                      <button class="btn btn-sm btn-primary" type="button" id="opsAlertTplApply"><i class="bi bi-check2-circle me-1"></i>Apply</button>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="small text-muted mt-2" id="opsAlertTplDesc"></div>
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1" id="opsActiveAlerts">
+              <!-- injected -->
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="fw-semibold">Alert Rules</div>
+                <div class="small text-muted">Thresholds pro Mandant (Company). Regeln werden vom Worker periodisch geprüft.</div>
+
+                <div class="table-responsive mt-3">
+                  <table class="table table-sm align-middle" id="opsRulesTable">
+                    <thead><tr>
+                      <th>On</th><th>Name</th><th>Type</th><th class="text-end">Threshold</th><th class="text-end">Window (m)</th><th class="text-end">Cooldown (m)</th><th>Severity</th><th>Notify</th><th>Emails</th><th class="text-end">Aktion</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="text-muted small" id="opsRulesEmpty" style="display:none">Keine Regeln vorhanden (Defaults werden automatisch erstellt).</div>
+              </div>
+            </div>
+
+            <div class="card rounded-4 mt-3" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+              <div class="card-body">
+                <div class="fw-semibold">Alert Events</div>
+                <div class="small text-muted">Append‑only Log (mit Acknowledge).</div>
+                <div class="table-responsive mt-3">
+                  <table class="table table-sm align-middle" id="opsEventsTable">
+                    <thead><tr><th>Zeit</th><th>Severity</th><th>Title</th><th>Message</th><th class="text-end">Ack</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="text-muted small" id="opsEventsEmpty" style="display:none">Keine Events.</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const csrfToken = "{{ csrf_token }}";
+  const opsAdmin = {{ 'true' if ops_admin else 'false' }};
+  const currentUserId = {{ user.id }};
+
+  function qs(sel){ return document.querySelector(sel); }
+  function esc(s){ return (s||'').toString().replace(/[&<>\"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+  async function apiGet(url){
+    const r = await fetch(url, {headers:{"Accept":"application/json"}});
+    return await r.json();
+  }
+  async function apiPost(url, body){
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {"Accept":"application/json", "Content-Type":"application/json", "X-CSRF-Token": csrfToken},
+      body: JSON.stringify(body || {})
+    });
+    return await r.json();
+  }
+
+  function badge(ok){
+    if(ok===true) return '<span class="badge text-bg-success">OK</span>';
+    if(ok===false) return '<span class="badge text-bg-danger">Fehler</span>';
+    return '<span class="badge text-bg-secondary">—</span>';
+  }
+
+  function checklistCard(title, ok, lines){
+    return `
+      <div class="col-md-6">
+        <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div class="fw-semibold">${esc(title)}</div>
+              ${badge(ok)}
+            </div>
+            <div class="small text-muted mt-2">${lines}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function loadChecklist(){
+    const out = await apiGet('/api/ops/checklist');
+    if(!out || !out.ok){
+      qs('#opsChecklistCards').innerHTML = checklistCard('Checklist', false, 'API Fehler');
+      return;
+    }
+    const c = out.checklist || {};
+    const cards = [];
+
+    cards.push(checklistCard('Database', !!(c.db&&c.db.ok), `Dialekt: <span class="font-monospace">${esc(c.db?.dialect||'')}</span>${c.db?.error?`<br><span class="text-danger">${esc(c.db.error)}</span>`:''}`));
+    cards.push(checklistCard('Migrations', !!(c.migrations&&c.migrations.ok), `Alembic: <span class="font-monospace">${esc(c.migrations?.version||'—')}</span>`));
+
+    const sec = c.security || {};
+    const secOk = !!sec.secret_key_set && !!sec.session_cookie_secure;
+    cards.push(checklistCard('Security', secOk, `SECRET_KEY: ${badge(!!sec.secret_key_set)}<br>SESSION_COOKIE_SECURE: ${badge(!!sec.session_cookie_secure)}<br>Proxy Headers: ${badge(!!sec.trust_proxy_headers)}<br>CSP: ${badge(!!sec.csp_enabled)}`));
+
+    const as = c.async || {};
+    const asOk = !!as.enabled ? (as.worker_online > 0) : true;
+    cards.push(checklistCard('Async/Worker', asOk, `Async: ${badge(!!as.enabled)}<br>Worker online: <span class="fw-semibold">${esc(as.worker_online||0)}</span> / ${esc(as.workers_seen||0)} (stale ${esc(as.stale_seconds||60)}s)`));
+
+    const jobs = c.jobs || {};
+    const jobsOk = (jobs.failed||0) === 0;
+    cards.push(checklistCard('Jobs', jobsOk, `Queued: <span class="fw-semibold">${esc(jobs.queued||0)}</span> · Running: ${esc(jobs.running||0)} · Failed: ${esc(jobs.failed||0)}`));
+
+    const integ = c.integrations || {};
+    const integOk = !!integ.stripe_configured;
+    cards.push(checklistCard('Integrationen', integOk, `Stripe: ${badge(!!integ.stripe_configured)}<br>SMTP: ${badge(!!integ.smtp_configured)}`));
+
+    const log = c.logging || {};
+    cards.push(checklistCard('Logging', true, `Format: <span class="font-monospace">${esc(log.format||'')}</span><br>LOG_FILE: <span class="font-monospace">${esc(log.file||'stdout')}</span>`));
+
+    const st = c.storage || {};
+    cards.push(checklistCard('Storage', !!st.uploads_writable, `Uploads writable: ${badge(!!st.uploads_writable)}${st.error?`<br><span class="text-danger">${esc(st.error)}</span>`:''}`));
+
+        const obs = c.observability || {};
+    const pgss = obs.pg_stat_statements_enabled;
+    const obsOk = (pgss === true) || (pgss === null) || (pgss === undefined);
+    cards.push(checklistCard('Observability', obsOk, `Slowlog: <span class="font-monospace">${esc(obs.slow_query_log||'auto')}</span> · Threshold: <span class="font-monospace">${esc(obs.slow_query_threshold_ms||800)}ms</span><br>pg_stat_statements: ${badge(pgss===true ? true : (pgss===false ? false : null))} <span class="text-muted">(Details: Queries Tab)</span>`));
+
+    const al = c.alerting || {};
+    cards.push(checklistCard('Alerting', true, `Rules: <span class="fw-semibold">${esc(al.rules_count||0)}</span> · Events (24h): <span class="fw-semibold">${esc(al.events_24h||0)}</span><br><span class="text-muted">Regeln/Events verwalten: Alerts Tab</span>`));
+
+    qs('#opsChecklistCards').innerHTML = cards.join('');
+
+    // Sidebar badges
+    qs('#opsDbBadge').innerHTML = badge(!!c.db?.ok) + ` <span class="text-muted">${esc(c.db?.dialect||'')}</span>`;
+    qs('#opsWorkerBadge').innerHTML = `<span class="fw-semibold">${esc(c.async?.worker_online||0)}</span>/${esc(c.async?.workers_seen||0)}`;
+    qs('#opsJobsQueued').textContent = (c.jobs?.queued||0);
+    qs('#opsStripeBadge').innerHTML = badge(!!c.integrations?.stripe_configured);
+    qs('#opsSmtpBadge').innerHTML = badge(!!c.integrations?.smtp_configured);
+
+    // Hints
+    const hints = [];
+    if(!sec.secret_key_set) hints.push('Setze <span class="font-monospace">SECRET_KEY</span> auf einen langen, zufälligen Wert.');
+    if(!sec.session_cookie_secure) hints.push('In HTTPS‑Production: <span class="font-monospace">SESSION_COOKIE_SECURE=1</span> setzen.');
+    if(!sec.trust_proxy_headers) hints.push('Hinter Reverse Proxy: <span class="font-monospace">TRUST_PROXY_HEADERS=1</span>.');
+    if(c.async?.enabled && (c.async?.worker_online||0) === 0) hints.push('Async aktiv – aber kein Worker online. Docker: <span class="font-monospace">docker compose up</span> (worker Container).');
+    if((c.jobs?.failed||0) > 0) hints.push('Es gibt failed Jobs – öffne den Jobs Tab und klicke „Retry“.');
+    if(!c.integrations?.stripe_configured) hints.push('Stripe nicht konfiguriert: <span class="font-monospace">STRIPE_SECRET_KEY</span> + Price IDs setzen.');
+    if(!c.integrations?.smtp_configured) hints.push('SMTP nicht konfiguriert: <span class="font-monospace">SMTP_HOST</span> etc. setzen (Password Reset + Verify).');
+
+    // Postgres autovacuum/vacuum hints
+    try{
+      const vac = c.vacuum || {};
+      if(vac.supported && (vac.needs_attention||0) > 0){
+        hints.push(`<span class="fw-semibold">DB Vacuum:</span> ${vac.needs_attention} Tabelle(n) mit vielen Dead Tuples. Öffne den Health Tab oder lade den Report ZIP.`);
+      }
+      if(vac.supported && vac.autovacuum && String(vac.autovacuum).toLowerCase() === 'off'){
+        hints.push('<span class="fw-semibold">DB Autovacuum:</span> ist deaktiviert. Das ist in Production fast immer falsch.');
+      }
+    }catch(_){ }
+    qs('#opsChecklistHints').innerHTML = hints.length ? hints.map(h=>`<li>${h}</li>`).join('') : '<li>Alles sieht gut aus ✅</li>';
+  }
+
+  function fmtBytes(n){
+    n = Number(n||0);
+    if(!isFinite(n)) return '—';
+    const u = ['B','KB','MB','GB','TB'];
+    let i=0;
+    while(n>=1024 && i<u.length-1){ n/=1024; i++; }
+    return `${n.toFixed(i===0?0:1)} ${u[i]}`;
+  }
+  function fmtAge(seconds){
+    const s = parseInt(seconds||0);
+    if(!s) return '0s';
+    const m = Math.floor(s/60);
+    const h = Math.floor(m/60);
+    if(h>0) return `${h}h ${m%60}m`;
+    if(m>0) return `${m}m ${s%60}s`;
+    return `${s}s`;
+  }
+
+  function healthCard(title, bodyHtml){
+    return `
+      <div class="col-md-6">
+        <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+          <div class="card-body">
+            <div class="fw-semibold">${esc(title)}</div>
+            <div class="small text-muted mt-2">${bodyHtml}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function loadHealth(){
+    const cardsEl = qs('#opsHealthCards');
+    if(!cardsEl) return;
+    cardsEl.innerHTML = '';
+    qs('#opsHealthRecs').innerHTML = '';
+
+    let out;
+    try{
+      const r = await fetch('/api/ops/health?limit=15', {headers:{"Accept":"application/json"}});
+      out = await r.json();
+      if(!r.ok || !out.ok) throw new Error(out?.error || 'forbidden');
+    }catch(e){
+      cardsEl.innerHTML = healthCard('Health', `Keine Berechtigung oder nicht verfügbar. (Nur Owner/Admin)`) ;
+      qs('#opsLongQueriesTable tbody').innerHTML = '';
+      qs('#opsLongQueriesEmpty').style.display = 'block';
+      qs('#opsVacuumTable tbody').innerHTML = '';
+      qs('#opsVacuumEmpty').style.display = 'block';
+      return;
+    }
+
+    const h = out.health || {};
+    if(!h.supported){
+      cardsEl.innerHTML = healthCard('Health', esc(h.message || 'Nur Postgres wird unterstützt.'));
+      return;
+    }
+
+    const con = h.connections || {};
+    const states = con.by_state || {};
+    const stLines = Object.keys(states).sort().map(k => `${esc(k)}: <span class="fw-semibold">${esc(states[k])}</span>`).join('<br>') || '—';
+    cardsEl.innerHTML += healthCard('Connections', `Total: <span class="fw-semibold">${esc(con.total||0)}</span><br>${stLines}<br><span class="text-muted">max_connections:</span> <span class="font-monospace">${esc(h.max_connections||'—')}</span>`);
+
+    const locks = (h.locks||[]);
+    const lockLines = locks.length ? locks.map(x => `${esc(x.mode)}: <span class="fw-semibold">${esc(x.count)}</span>`).join('<br>') : 'Keine wartenden Locks.';
+    cardsEl.innerHTML += healthCard('Locks (waiting)', lockLines);
+
+    const vac = (h.vacuum||{});
+    const vacLine = vac.supported ? `Autovacuum: <span class="font-monospace">${esc(vac.autovacuum||'—')}</span><br>Needs attention: <span class="fw-semibold">${esc(vac.needs_attention||0)}</span>` : '—';
+    cardsEl.innerHTML += healthCard('Vacuum', vacLine);
+
+    const top = (h.top_tables||[]).slice(0,5);
+    const topLines = top.length ? top.map(x => `${esc(x.table)}<span class="float-end font-monospace">${fmtBytes(x.bytes)}</span>`).join('<br>') : '—';
+    cardsEl.innerHTML += healthCard('Top Tables (Size)', topLines);
+
+    // long queries
+    const qtbody = qs('#opsLongQueriesTable tbody');
+    qtbody.innerHTML='';
+    const lq = h.long_queries||[];
+    qs('#opsLongQueriesEmpty').style.display = lq.length ? 'none' : 'block';
+    for(const r of lq){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="font-monospace">${esc(r.pid)}</td><td>${esc(r.user)}</td><td>${esc(r.state)}</td><td class="font-monospace">${esc(fmtAge(r.age_seconds))}</td><td class="small text-muted">${esc(r.query)}</td>`;
+      qtbody.appendChild(tr);
+    }
+
+    // vacuum table
+    const vtbody = qs('#opsVacuumTable tbody');
+    vtbody.innerHTML='';
+    const vrows = (vac.tables||[]).slice(0,10);
+    qs('#opsVacuumEmpty').style.display = vrows.length ? 'none' : 'block';
+    for(const r of vrows){
+      const sev = r.severity;
+      const b = sev==='high' ? '<span class="badge text-bg-danger">high</span>' : (sev==='medium' ? '<span class="badge text-bg-warning">med</span>' : (sev==='low' ? '<span class="badge text-bg-info">low</span>' : '<span class="badge text-bg-secondary">ok</span>'));
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="small">${b} <span class="font-monospace">${esc(r.fqn)}</span></td><td class="text-end font-monospace">${esc(r.dead_tuples)}</td><td class="text-end font-monospace">${esc((r.dead_ratio||0).toFixed(3))}</td>`;
+      vtbody.appendChild(tr);
+    }
+
+    // recommendations
+    const recs = (h.recommendations||[]);
+    qs('#opsHealthRecs').innerHTML = recs.length ? recs.map(x=>`<li>${esc(x)}</li>`).join('') : '<li>Keine besonderen Hinweise ✅</li>';
+  }
+
+  async function loadJobs(){
+    const out = await apiGet('/api/ops/jobs?limit=200');
+    const tbody = qs('#opsJobsTable tbody');
+    tbody.innerHTML = '';
+    const jobs = (out && out.ok) ? (out.jobs || []) : [];
+    qs('#opsJobsEmpty').style.display = jobs.length ? 'none' : 'block';
+    for(const j of jobs){
+      const st = (j.status||'').toLowerCase();
+      const stBadge = st==='succeeded' ? '<span class="badge text-bg-success">succeeded</span>' : (st==='running' ? '<span class="badge text-bg-primary">running</span>' : (st==='failed' ? '<span class="badge text-bg-danger">failed</span>' : '<span class="badge text-bg-secondary">queued</span>'));
+      const canAct = opsAdmin || (parseInt(j.user_id||0) === parseInt(currentUserId||0));
+      const act = canAct ? `
+        <div class="d-flex justify-content-end gap-2">
+          <button class="btn btn-sm btn-neo-outline" data-job-retry="${j.id}"><i class="bi bi-arrow-clockwise"></i></button>
+          <button class="btn btn-sm btn-outline-danger" data-job-cancel="${j.id}"><i class="bi bi-x-lg"></i></button>
+        </div>` : '<span class="text-muted small">—</span>';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="font-monospace">${j.id}</td>
+        <td>${esc(j.kind||'')}</td>
+        <td>${stBadge}</td>
+        <td><div class="progress" style="height:8px"><div class="progress-bar" role="progressbar" style="width:${Math.max(0,Math.min(100,parseInt(j.progress||0)))}%"></div></div></td>
+        <td class="text-muted small">${esc(j.message||'')}</td>
+        <td class="text-end">${act}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function loadWorkers(){
+    let out;
+    try{ out = await apiGet('/api/ops/workers'); }catch(_){ out = {ok:false}; }
+    const tbody = qs('#opsWorkersTable tbody');
+    tbody.innerHTML = '';
+    const rows = (out && out.ok) ? (out.workers || []) : [];
+    qs('#opsWorkersEmpty').style.display = rows.length ? 'none' : 'block';
+    for(const w of rows){
+      const st = w.online ? '<span class="badge text-bg-success">online</span>' : '<span class="badge text-bg-secondary">offline</span>';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="font-monospace">${esc(w.worker_id||'')}</td>
+        <td>${esc(w.hostname||'')}</td>
+        <td class="font-monospace">${esc(w.pid||0)}</td>
+        <td class="small text-muted">${esc(w.last_seen_at||'')}</td>
+        <td>${st}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function loadLogs(){
+    let out;
+    try{ out = await apiGet('/api/ops/logs/tail?lines=300'); }catch(_){ out = {ok:false}; }
+    if(!out || !out.ok){
+      qs('#opsLogsPre').textContent = 'Logs konnten nicht geladen werden (keine Berechtigung oder LOG_FILE nicht gesetzt).';
+      return;
+    }
+    if(out.mode === 'stdout'){
+      qs('#opsLogsPre').textContent = 'LOG_FILE ist nicht gesetzt. Nutze Docker Logs:\n\n  docker compose logs -f web\n  docker compose logs -f worker\n';
+      return;
+    }
+    qs('#opsLogsPre').textContent = out.content || '(leer)';
+  }
+
+  async function loadDb(){
+    const out = await apiGet('/api/ops/db');
+    if(!out || !out.ok){
+      qs('#opsDbDialect').textContent = '—';
+      qs('#opsDbVersion').textContent = '—';
+      qs('#opsDbAlembic').textContent = '—';
+      return;
+    }
+    qs('#opsDbDialect').textContent = out.db?.dialect || '—';
+    qs('#opsDbVersion').textContent = out.db?.version || '—';
+    qs('#opsDbAlembic').textContent = out.db?.alembic_version || '—';
+  }
+
+  function sevBadge(sev){
+    const s = (sev||'').toLowerCase();
+    if(s==='danger' || s==='critical') return '<span class="badge text-bg-danger">danger</span>';
+    if(s==='warning' || s==='warn') return '<span class="badge text-bg-warning">warning</span>';
+    if(s==='info') return '<span class="badge text-bg-info">info</span>';
+    return '<span class="badge text-bg-secondary">—</span>';
+  }
+
+  async function loadObsSettings(){
+    const sel = qs('#opsObsPresetSelect');
+    if(!sel) return;
+    sel.innerHTML = '';
+    qs('#opsObsCurrentThr') && (qs('#opsObsCurrentThr').textContent = '…');
+    qs('#opsObsPresetHint') && (qs('#opsObsPresetHint').textContent = '');
+
+    let out;
+    try{ out = await apiGet('/api/ops/observability/settings'); }catch(_){ out = {ok:false}; }
+    if(!out || !out.ok){
+      qs('#opsObsPresetHint') && (qs('#opsObsPresetHint').textContent = 'Konnte Observability Settings nicht laden.');
+      return;
+    }
+
+    const settings = out.settings || {};
+    const presets = out.presets || [];
+    const currentPreset = (settings.preset||'').toLowerCase();
+    const currentThr = settings.slow_query_threshold_ms || 800;
+
+    qs('#opsObsCurrentThr') && (qs('#opsObsCurrentThr').textContent = String(currentThr));
+
+    for(const p of presets){
+      const opt = document.createElement('option');
+      opt.value = p.code;
+      opt.textContent = `${p.label} (${p.slow_query_threshold_ms}ms)`;
+      if(currentPreset && p.code === currentPreset) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    if(!currentPreset && sel.options.length){
+      // pick balanced by default
+      for(const o of sel.options){ if(o.value === 'balanced'){ o.selected = true; break; } }
+    }
+
+    qs('#opsObsPresetHint') && (qs('#opsObsPresetHint').innerHTML = `Tenant‑scoped Override: <span class="font-monospace">ops_observability</span>. Capture nutzt weiterhin env als Fallback.`);
+  }
+
+  async function applyObsPreset(){
+    const sel = qs('#opsObsPresetSelect');
+    if(!sel) return;
+    const code = (sel.value||'').trim();
+    if(!code) return;
+    const out = await apiPost('/api/ops/observability/preset', {preset: code, sync_alert_slow_ms: true});
+    if(!out || !out.ok){
+      alert('Preset konnte nicht angewendet werden: ' + (out.error||'error'));
+      return;
+    }
+    await loadObsSettings();
+    await loadChecklist();
+    await loadSlowlog();
+  }
+
+  async function resetPgss(){
+    if(!opsAdmin) return;
+    const ok = confirm('pg_stat_statements wirklich resetten? (Statistiken gehen verloren)');
+    if(!ok) return;
+    const out = await apiPost('/api/ops/pg_stat_statements/reset', {});
+    if(!out || !out.ok){
+      alert('Reset fehlgeschlagen: ' + (out.error||out.result?.message||'error'));
+      return;
+    }
+    await loadPgss();
+  }
+
+  async function loadAlertTemplates(){
+    const sel = qs('#opsAlertTplSelect');
+    if(!sel) return;
+    sel.innerHTML = '';
+    qs('#opsAlertTplDesc') && (qs('#opsAlertTplDesc').textContent='');
+
+    let out;
+    try{ out = await apiGet('/api/ops/alerts/templates'); }catch(_){ out = {ok:false}; }
+    if(!out || !out.ok){
+      qs('#opsAlertTplDesc') && (qs('#opsAlertTplDesc').textContent = 'Templates konnten nicht geladen werden.');
+      return;
+    }
+    const templates = out.templates || [];
+    const bt = (out.company_business_type||'').toLowerCase();
+
+    // Suggest based on business_type
+    let suggested = '';
+    if(bt.includes('ecom') || bt.includes('shop') || bt.includes('handel')) suggested = 'ecommerce';
+    else if(bt.includes('agentur') || bt.includes('marketing') || bt.includes('dienst')) suggested = 'agency';
+    else if(bt.includes('gastro') || bt.includes('restaurant')) suggested = 'gastro';
+    else if(bt.includes('freel') || bt.includes('solo') || bt.includes('beratung')) suggested = 'freelancer';
+
+    for(const t of templates){
+      const opt = document.createElement('option');
+      opt.value = t.code;
+      opt.textContent = t.label;
+      if(suggested && t.code === suggested) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    if(sel.options.length && !sel.value){ sel.selectedIndex = 0; }
+
+    function updateDesc(){
+      const code = sel.value;
+      const t = templates.find(x=>x.code===code);
+      if(!t) return;
+      qs('#opsAlertTplDesc') && (qs('#opsAlertTplDesc').innerHTML = `${esc(t.description||'')} <span class="text-muted">· Observability preset: <span class="font-monospace">${esc(t.observability_preset||'balanced')}</span></span>`);
+    }
+    sel.onchange = updateDesc;
+    updateDesc();
+  }
+
+  async function applyAlertTemplate(){
+    const sel = qs('#opsAlertTplSelect');
+    if(!sel) return;
+    const code = (sel.value||'').trim();
+    if(!code) return;
+    const ok = confirm('Template anwenden? (Custom Rules bleiben erhalten; Default Rules werden angepasst)');
+    if(!ok) return;
+    const out = await apiPost('/api/ops/alerts/templates/apply', {template: code});
+    if(!out || !out.ok){
+      alert('Template konnte nicht angewendet werden: ' + (out.error||'error'));
+      return;
+    }
+    await loadObsSettings();
+    await loadAlerts();
+    await loadChecklist();
+  }
+
+  async function loadPgss(){
+    const tbody = qs('#opsPgssTable tbody');
+    if(!tbody) return;
+    tbody.innerHTML = '';
+    qs('#opsPgssEmpty') && (qs('#opsPgssEmpty').style.display='none');
+    qs('#opsPgssBadge') && (qs('#opsPgssBadge').innerHTML='…');
+    qs('#opsPgssHint') && (qs('#opsPgssHint').innerHTML='');
+
+    let out;
+    try{ out = await apiGet('/api/ops/pg_stat_statements?limit=25'); }catch(_){ out = {ok:false}; }
+    const data = (out && out.ok) ? (out.pg_stat_statements || {}) : {};
+
+    const enabled = !!data.enabled;
+    if(qs('#opsPgssBadge')){
+      qs('#opsPgssBadge').innerHTML = enabled ? '<span class="badge text-bg-success">enabled</span>' : '<span class="badge text-bg-secondary">disabled</span>';
+    }
+    if(qs('#opsPgssHint')){
+      if(!data.supported){
+        qs('#opsPgssHint').innerHTML = 'Nur Postgres unterstützt.';
+      } else if(!enabled){
+        const msg = data.message || 'Nicht aktiv.';
+        qs('#opsPgssHint').innerHTML = `${esc(msg)}<div class="mt-2 small">Docker: db service startet mit <span class="font-monospace">shared_preload_libraries=pg_stat_statements</span>. Bei bestehendem Volume ggf. einmalig <span class="font-monospace">CREATE EXTENSION pg_stat_statements;</span> ausführen.</div>`;
+      } else {
+        qs('#opsPgssHint').innerHTML = '<span class="text-muted">Top Queries nach total_time.</span>';
+      }
+    }
+
+    const rows = data.rows || [];
+    if(!rows.length){
+      qs('#opsPgssEmpty') && (qs('#opsPgssEmpty').style.display='block');
+      return;
+    }
+
+    for(const r of rows){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="font-monospace">${esc(r.calls||0)}</td>
+        <td class="text-end font-monospace">${esc((r.total_time_ms||0).toFixed ? (r.total_time_ms||0).toFixed(1) : r.total_time_ms)}</td>
+        <td class="text-end font-monospace">${esc((r.mean_time_ms||0).toFixed ? (r.mean_time_ms||0).toFixed(1) : r.mean_time_ms)}</td>
+        <td class="text-end font-monospace">${esc(r.rows||0)}</td>
+        <td class="small text-muted">${esc(r.query||'')}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function loadSlowlog(){
+    const tbody = qs('#opsSlowlogTable tbody');
+    if(!tbody) return;
+    tbody.innerHTML = '';
+    qs('#opsSlowlogEmpty') && (qs('#opsSlowlogEmpty').style.display='none');
+
+    let out;
+    try{ out = await apiGet('/api/ops/slowlog?limit=120'); }catch(_){ out = {ok:false}; }
+    const rows = (out && out.ok) ? (out.events || []) : [];
+    qs('#opsSlowlogEmpty') && (qs('#opsSlowlogEmpty').style.display = rows.length ? 'none' : 'block');
+
+    for(const e of rows){
+      const tr = document.createElement('tr');
+      const stmt = (e.statement||'').replace(/\s+/g,' ').slice(0,160);
+      tr.innerHTML = `
+        <td class="small text-muted">${esc(e.created_at||'')}</td>
+        <td class="text-end font-monospace">${esc(e.duration_ms||0)}</td>
+        <td class="small">${esc(e.path||'')}</td>
+        <td class="small text-muted">${esc(stmt)}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function _ruleTypeOptions(sel){
+    const types = [
+      ['failed_jobs','failed_jobs'],
+      ['queued_jobs','queued_jobs'],
+      ['worker_offline','worker_offline'],
+      ['slow_queries','slow_queries'],
+      ['locks_waiting','locks_waiting'],
+    ];
+    return types.map(([v,l])=>`<option value="${v}" ${sel===v?'selected':''}>${l}</option>`).join('');
+  }
+
+  function _severityOptions(sel){
+    const s = (sel||'warning').toLowerCase();
+    const opts = ['info','warning','danger'];
+    return opts.map(v=>`<option value="${v}" ${s===v?'selected':''}>${v}</option>`).join('');
+  }
+
+  function _renderRuleRow(r){
+    const rt = (r.rule_type||'failed_jobs');
+    const slowMs = (r.settings && r.settings.slow_ms) ? parseInt(r.settings.slow_ms) : 800;
+    const enabled = !!r.enabled;
+    const notify = !!r.notify_email;
+    const id = r.id || '';
+
+    const typeHtml = `
+      <select class="form-select form-select-sm rule-type">
+        ${_ruleTypeOptions(rt)}
+      </select>
+      <input class="form-control form-control-sm mt-1 rule-slowms" placeholder="slow_ms" value="${esc(slowMs)}" style="display:${rt==='slow_queries'?'block':'none'}">`;
+
+    const actBtns = opsAdmin ? `
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn btn-sm btn-primary" data-rule-save="${esc(id)}"><i class="bi bi-check2"></i></button>
+        ${id ? `<button class="btn btn-sm btn-outline-danger" data-rule-del="${esc(id)}"><i class="bi bi-trash3"></i></button>` : ''}
+      </div>` : '<span class="text-muted small">read-only</span>';
+
+    return `
+      <tr data-rule-id="${esc(id)}">
+        <td><input class="form-check-input rule-enabled" type="checkbox" ${enabled?'checked':''} ${opsAdmin?'':'disabled'}></td>
+        <td><input class="form-control form-control-sm rule-name" value="${esc(r.name||'')}"></td>
+        <td>${typeHtml}</td>
+        <td class="text-end"><input class="form-control form-control-sm text-end rule-threshold" value="${esc(r.threshold||0)}"></td>
+        <td class="text-end"><input class="form-control form-control-sm text-end rule-window" value="${esc(r.window_minutes||60)}"></td>
+        <td class="text-end"><input class="form-control form-control-sm text-end rule-cooldown" value="${esc(r.cooldown_minutes||30)}"></td>
+        <td>
+          <select class="form-select form-select-sm rule-severity">
+            ${_severityOptions(r.severity)}
+          </select>
+        </td>
+        <td class="text-center"><input class="form-check-input rule-notify" type="checkbox" ${notify?'checked':''} ${opsAdmin?'':'disabled'}></td>
+        <td><input class="form-control form-control-sm rule-emails" value="${esc(r.notify_emails||'')}"></td>
+        <td class="text-end">${actBtns}</td>
+      </tr>`;
+  }
+
+  function _renderActiveAlertCard(a){
+    const sev = (a.severity||'warning').toLowerCase();
+    const cls = sev==='danger' ? 'text-bg-danger' : (sev==='warning' ? 'text-bg-warning' : 'text-bg-info');
+    return `
+      <div class="col-md-6">
+        <div class="card rounded-4" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div class="fw-semibold">${esc(a.name||'Alert')}</div>
+              <span class="badge ${cls}">${esc(sev)}</span>
+            </div>
+            <div class="small text-muted mt-2">metric: <span class="font-monospace">${esc(a.metric||0)}</span> · threshold: <span class="font-monospace">${esc(a.threshold||0)}</span></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function loadAlerts(){
+    const rulesTbody = qs('#opsRulesTable tbody');
+    const eventsTbody = qs('#opsEventsTable tbody');
+    const activeEl = qs('#opsActiveAlerts');
+    if(!rulesTbody || !eventsTbody || !activeEl) return;
+
+    rulesTbody.innerHTML = '';
+    eventsTbody.innerHTML = '';
+    activeEl.innerHTML = '';
+
+    let out;
+    try{ out = await apiGet('/api/ops/alerts/status'); }catch(_){ out = {ok:false}; }
+    const a = (out && out.ok) ? (out.alerts || {}) : {};
+
+    const active = a.active || [];
+    activeEl.innerHTML = active.length ? active.map(_renderActiveAlertCard).join('') : '<div class="col-12"><div class="alert alert-secondary" style="background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08)">Keine aktiven Alerts ✅</div></div>';
+
+    const rules = a.rules || [];
+    qs('#opsRulesEmpty') && (qs('#opsRulesEmpty').style.display = rules.length ? 'none' : 'block');
+    rulesTbody.innerHTML = rules.map(_renderRuleRow).join('');
+
+    const events = a.events || [];
+    qs('#opsEventsEmpty') && (qs('#opsEventsEmpty').style.display = events.length ? 'none' : 'block');
+
+    for(const ev of events){
+      const acked = !!ev.acknowledged_at;
+      const ackBtn = opsAdmin ? (acked ? '<span class="badge text-bg-success">acked</span>' : `<button class="btn btn-sm btn-neo-outline" data-event-ack="${ev.id}">Ack</button>`) : (acked ? '<span class="badge text-bg-success">acked</span>' : '<span class="text-muted small">—</span>');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="small text-muted">${esc(ev.created_at||'')}</td>
+        <td>${sevBadge(ev.severity)}</td>
+        <td class="fw-semibold">${esc(ev.title||'')}</td>
+        <td class="small text-muted">${esc(ev.message||'')}</td>
+        <td class="text-end">${ackBtn}</td>`;
+      eventsTbody.appendChild(tr);
+    }
+
+    // rule type change -> toggle slowms input
+    rulesTbody.querySelectorAll('select.rule-type').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        const tr = e.target.closest('tr');
+        const slow = tr?.querySelector('.rule-slowms');
+        if(!slow) return;
+        slow.style.display = (sel.value === 'slow_queries') ? 'block' : 'none';
+      });
+    });
+  }
+
+  async function saveRuleFromRow(tr){
+    if(!opsAdmin){ alert('Nur Owner/Admin.'); return; }
+    const id = tr.getAttribute('data-rule-id') || '';
+    const body = {
+      id: id || null,
+      enabled: tr.querySelector('.rule-enabled')?.checked ? 1 : 0,
+      name: tr.querySelector('.rule-name')?.value || '',
+      rule_type: tr.querySelector('.rule-type')?.value || 'failed_jobs',
+      threshold: parseInt(tr.querySelector('.rule-threshold')?.value || '0'),
+      window_minutes: parseInt(tr.querySelector('.rule-window')?.value || '60'),
+      cooldown_minutes: parseInt(tr.querySelector('.rule-cooldown')?.value || '30'),
+      severity: tr.querySelector('.rule-severity')?.value || 'warning',
+      notify_email: tr.querySelector('.rule-notify')?.checked ? 1 : 0,
+      notify_emails: tr.querySelector('.rule-emails')?.value || '',
+    };
+    const slowMsEl = tr.querySelector('.rule-slowms');
+    if(slowMsEl && (body.rule_type === 'slow_queries')){
+      body.slow_ms = parseInt(slowMsEl.value || '800');
+    }
+
+    const res = await apiPost('/api/ops/alerts/rules/save', body);
+    if(!res || !res.ok){ alert('Speichern fehlgeschlagen.'); }
+    await loadAlerts();
+  }
+
+
+
+  function bindActions(){
+    document.addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-copy]');
+      if(t){
+        const txt = t.getAttribute('data-copy') || '';
+        try{ await navigator.clipboard.writeText(txt); t.innerHTML = '<i class="bi bi-check2 me-1"></i>Kopiert'; setTimeout(()=>{t.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy';}, 900); }catch(_){ }
+      }
+      const r = e.target.closest('[data-job-retry]');
+      if(r){
+        const id = parseInt(r.getAttribute('data-job-retry')||'0');
+        if(!id) return;
+        await apiPost(`/api/ops/jobs/${id}/retry`, {});
+        await loadJobs();
+        await loadChecklist();
+      }
+      const c = e.target.closest('[data-job-cancel]');
+      if(c){
+        const id = parseInt(c.getAttribute('data-job-cancel')||'0');
+        if(!id) return;
+        await apiPost(`/api/ops/jobs/${id}/cancel`, {});
+        await loadJobs();
+        await loadChecklist();
+      }
+
+      const rs = e.target.closest('[data-rule-save]');
+      if(rs){
+        const tr = rs.closest('tr');
+        if(tr) await saveRuleFromRow(tr);
+      }
+      const rd = e.target.closest('[data-rule-del]');
+      if(rd){
+        if(!opsAdmin){ alert('Nur Owner/Admin.'); return; }
+        const id = parseInt(rd.getAttribute('data-rule-del')||'0');
+        if(!id) return;
+        await apiPost(`/api/ops/alerts/rules/${id}/delete`, {});
+        await loadAlerts();
+      }
+      const ea = e.target.closest('[data-event-ack]');
+      if(ea){
+        if(!opsAdmin){ alert('Nur Owner/Admin.'); return; }
+        const id = parseInt(ea.getAttribute('data-event-ack')||'0');
+        if(!id) return;
+        await apiPost(`/api/ops/alerts/events/${id}/ack`, {});
+        await loadAlerts();
+      }
+
+    });
+
+    qs('#opsRunChecklist')?.addEventListener('click', loadChecklist);
+    qs('#opsExportReport')?.addEventListener('click', ()=>{ window.location = '/api/ops/report.zip?log_lines=800&jobs=500&limit=20&window_minutes=60'; });
+    qs('#opsExportReportPdf')?.addEventListener('click', ()=>{ window.location = '/api/ops/report.pdf?limit=20&window_minutes=60'; });
+    qs('#opsRefreshAll')?.addEventListener('click', async ()=>{ await loadChecklist(); await loadJobs(); await loadWorkers(); await loadLogs(); await loadDb(); await loadHealth(); await loadObsSettings(); await loadPgss(); await loadSlowlog(); await loadAlertTemplates(); await loadAlerts(); });
+    qs('#opsJobsRefresh')?.addEventListener('click', loadJobs);
+    qs('#opsWorkersRefresh')?.addEventListener('click', loadWorkers);
+    qs('#opsLogsRefresh')?.addEventListener('click', loadLogs);
+    qs('#opsDbRefresh')?.addEventListener('click', loadDb);
+    qs('#opsHealthRefresh')?.addEventListener('click', loadHealth);
+    qs('#opsQueriesRefresh')?.addEventListener('click', async ()=>{ await loadObsSettings(); await loadPgss(); await loadSlowlog(); });
+    qs('#opsObsApplyPreset')?.addEventListener('click', applyObsPreset);
+    qs('#opsPgssReset')?.addEventListener('click', resetPgss);
+    qs('#opsSlowlogRefresh')?.addEventListener('click', loadSlowlog);
+    qs('#opsSlowlogPurge')?.addEventListener('click', async ()=>{
+      if(!opsAdmin){ alert('Nur Owner/Admin.'); return; }
+      await apiPost('/api/ops/slowlog/purge', {days: 30, keep: 2000});
+      await loadSlowlog();
+    });
+    qs('#opsAlertsRefresh')?.addEventListener('click', async ()=>{ await loadAlertTemplates(); await loadAlerts(); });
+    qs('#opsAlertTplApply')?.addEventListener('click', applyAlertTemplate);
+    qs('#opsAlertsAddRule')?.addEventListener('click', async ()=>{
+      if(!opsAdmin){ alert('Nur Owner/Admin.'); return; }
+      const tbody = qs('#opsRulesTable tbody');
+      if(!tbody) return;
+      const html = _renderRuleRow({id:'', enabled:true, name:'New Rule', rule_type:'failed_jobs', severity:'warning', threshold:1, window_minutes:60, cooldown_minutes:30, notify_email:false, notify_emails:'', settings:{slow_ms:800}});
+      tbody.insertAdjacentHTML('afterbegin', html);
+      // ensure slowms toggle works
+      tbody.querySelectorAll('select.rule-type').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const tr = e.target.closest('tr');
+          const slow = tr?.querySelector('.rule-slowms');
+          if(!slow) return;
+          slow.style.display = (sel.value === 'slow_queries') ? 'block' : 'none';
+        });
+      });
+    });
+    qs('#opsJobsPurge')?.addEventListener('click', async ()=>{
+      if(!opsAdmin){ alert('Nur Owner/Admin dürfen purge ausführen.'); return; }
+      await apiPost('/api/ops/jobs/purge', {days: 14});
+      await loadJobs();
+      await loadChecklist();
+    });
+  }
+
+  // Lazy load per tab
+  function bindTabs(){
+    const tabEl = qs('#opsTabs');
+    if(!tabEl) return;
+    tabEl.addEventListener('shown.bs.tab', async (ev) => {
+      const id = ev.target?.id || '';
+      if(id === 'tab-jobs') await loadJobs();
+      if(id === 'tab-workers') await loadWorkers();
+      if(id === 'tab-logs') await loadLogs();
+      if(id === 'tab-db') await loadDb();
+      if(id === 'tab-health') await loadHealth();
+      if(id === 'tab-queries'){ await loadObsSettings(); await loadPgss(); await loadSlowlog(); }
+      if(id === 'tab-alerts'){ await loadAlertTemplates(); await loadAlerts(); }
+    });
+  }
+
+  bindActions();
+  bindTabs();
+  loadChecklist();
+})();
+</script>
+{% endblock %}

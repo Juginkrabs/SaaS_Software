@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Integrationen{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Einstellungen · Connectors</div>
+    <h1 class="h3 mb-1">Integrationen</h1>
+    <div class="text-muted">Stripe, Bank, E-Mail, API/Webhooks sowie vorbereitete Accounting- und Shop-Connectoren mit zentralem Firmenprofil.</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap"><a class="btn btn-neo-outline" href="{{ url_for('main.workspace_live_settings_control_center') }}"><i class="bi bi-stars me-1"></i>Control Center</a><a class="btn btn-neo-outline" href="{{ url_for('main.workspace_live_settings_billing_control') }}"><i class="bi bi-credit-card me-1"></i>Billing</a></div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Stripe Customer</div><div class="fs-4">{{ 'verbunden' if status_cards.stripe_customer_id else 'offen' }}</div><div class="small text-muted">Abo-ID: {{ 'ja' if status_cards.stripe_subscription_id else 'nein' }}</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Bank-Verbindungen</div><div class="fs-4">{{ status_cards.bank_connections }}</div><div class="small text-muted">PSD2 / Matching</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">E-Mail Sender</div><div class="fs-4">{{ status_cards.email_sender or 'offen' }}</div><div class="small text-muted">Versand / Inbox</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Receipt Inbox Token</div><div class="fs-6 text-break">{{ status_cards.receipt_email_token or 'nicht aktiv' }}</div><div class="small text-muted">Dokumenten-Inbox</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card rounded-4"><div class="card-body">
+      <div class="d-flex align-items-center justify-content-between mb-3"><h2 class="h5 mb-0">Integrationsregister</h2><span class="text-muted small">{{ rows|length }} Profile</span></div>
+      <div class="table-responsive mb-4"><table class="table table-dark align-middle"><thead><tr><th>Slug</th><th>Provider</th><th>Kategorie</th><th>Status</th><th>Modus</th><th class="text-end">Aktion</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.slug }}</td><td>{{ row.provider_name }}</td><td>{{ row.category }}</td><td>{% if row.enabled %}<span class="badge text-bg-success">{{ row.status }}</span>{% else %}<span class="badge text-bg-secondary">{{ row.status }}</span>{% endif %}</td><td>{{ row.mode }}</td><td class="text-end d-flex justify-content-end gap-2"><a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_integrations', edit=row.id) }}">Bearbeiten</a><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="integration_id" value="{{ row.id }}"><button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="ping">Ping</button></form></td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">Keine Integrationen vorhanden.</td></tr>{% endfor %}</tbody></table></div>
+      {% if bank_connections %}
+      <h3 class="h6">Aktive Bank-Connections</h3>
+      <div class="table-responsive"><table class="table table-dark table-sm align-middle mb-0"><thead><tr><th>Provider</th><th>Status</th><th>Letzter Sync</th></tr></thead><tbody>{% for row in bank_connections %}<tr><td>{{ row.provider }}</td><td>{{ row.status }}</td><td>{{ row.last_sync_at or '-' }}</td></tr>{% endfor %}</tbody></table></div>
+      {% endif %}
+    </div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card rounded-4"><div class="card-body">
+      {% set i = edit_row %}
+      <h2 class="h5 mb-3">{{ 'Integration bearbeiten' if i else 'Neue Integration' }}</h2>
+      <form method="post" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="integration_id" value="{{ i.id if i else 0 }}">
+        <div class="col-md-6"><label class="form-label">Slug</label><input class="form-control" name="slug" value="{{ i.slug if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Provider</label><input class="form-control" name="provider_name" value="{{ i.provider_name if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Kategorie</label><select class="form-select" name="category"><option value="payment" {% if i and i.category=='payment' %}selected{% endif %}>payment</option><option value="bank" {% if i and i.category=='bank' %}selected{% endif %}>bank</option><option value="email" {% if i and i.category=='email' %}selected{% endif %}>email</option><option value="api" {% if i and i.category=='api' %}selected{% endif %}>api</option><option value="accounting" {% if i and i.category=='accounting' %}selected{% endif %}>accounting</option><option value="shop" {% if i and i.category=='shop' %}selected{% endif %}>shop</option><option value="other" {% if not i or i.category=='other' %}selected{% endif %}>other</option></select></div>
+        <div class="col-md-6"><label class="form-label">Status</label><select class="form-select" name="status"><option value="planned" {% if not i or i.status=='planned' %}selected{% endif %}>planned</option><option value="configured" {% if i and i.status=='configured' %}selected{% endif %}>configured</option><option value="connected" {% if i and i.status=='connected' %}selected{% endif %}>connected</option><option value="error" {% if i and i.status=='error' %}selected{% endif %}>error</option><option value="disabled" {% if i and i.status=='disabled' %}selected{% endif %}>disabled</option></select></div>
+        <div class="col-md-6"><label class="form-label">Modus</label><select class="form-select" name="mode"><option value="sandbox" {% if not i or i.mode=='sandbox' %}selected{% endif %}>sandbox</option><option value="live" {% if i and i.mode=='live' %}selected{% endif %}>live</option><option value="manual" {% if i and i.mode=='manual' %}selected{% endif %}>manual</option></select></div>
+        <div class="col-md-6"><label class="form-label">Sort</label><input class="form-control" name="sort_order" value="{{ i.sort_order if i else '0' }}"></div>
+        <div class="col-md-6"><label class="form-label">External ID</label><input class="form-control" name="external_id" value="{{ i.external_id if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">API Endpoint</label><input class="form-control" name="endpoint_url" value="{{ i.endpoint_url if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Webhook URL</label><input class="form-control" name="webhook_url" value="{{ i.webhook_url if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Webhook Secret Hint</label><input class="form-control" name="webhook_secret_hint" value="{{ i.webhook_secret_hint if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">API Key Hint</label><input class="form-control" name="api_key_hint" value="{{ i.api_key_hint if i else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Inbound Adresse</label><input class="form-control" name="inbound_address" value="{{ i.inbound_address if i else '' }}"></div>
+        <div class="col-12"><label class="form-label">Notizen</label><textarea class="form-control" name="notes" rows="4">{{ i.notes if i else '' }}</textarea></div>
+        <div class="col-12 d-flex align-items-center gap-3 flex-wrap"><div class="form-check"><input class="form-check-input" type="checkbox" name="enabled" id="integration_enabled" {% if i and i.enabled %}checked{% endif %}><label class="form-check-label" for="integration_enabled">Aktiv</label></div></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-neo" type="submit" name="action" value="save_integration">Integration speichern</button>{% if i %}<button class="btn btn-outline-danger" type="submit" name="action" value="delete_integration">Löschen</button>{% endif %}</div>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

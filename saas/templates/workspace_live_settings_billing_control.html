@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from 'partials/_premium_ui.html' import page_hero, kpi_grid, section_intro, info_bar %}
+{% block title %}Billing Control{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4 premium-page-shell">
+  {{ page_hero(
+    'Billing Control',
+    'Premium-Cockpit für Planstatus, Stripe/Billing-Bereitschaft, Zahlungsarten, Integrationen und Mandanten-Reife.',
+    [
+      {'label':'Pricing','href': url_for('main.pricing'),'icon':'bi-gem','variant':'soft'},
+      {'label':'Integrationen','href': url_for('main.workspace_live_settings_integrations'),'icon':'bi-hdd-network','variant':'outline'},
+      {'label':'Zahlungsarten','href': url_for('main.workspace_live_settings_payment_methods'),'icon':'bi-cash-stack','variant':'outline'}
+    ],
+    eyebrow='Settings · Plan & Monetization',
+    badge=snapshot.plan_tier if snapshot else 'Billing'
+  ) }}
+
+  {{ info_bar([
+    {'icon':'bi-building','text': snapshot.company.name if snapshot.company else 'Firma'},
+    {'icon':'bi-credit-card','text':'Plan aktiv: ' ~ ('Ja' if snapshot.plan_active else 'Nein'), 'tone': snapshot.health_tone},
+    {'icon':'bi-plug','text': (snapshot.connected_integrations|length if snapshot.connected_integrations else 0)|string ~ ' aktive Connectoren'},
+    {'icon':'bi-cash-coin','text': (snapshot.payment_methods|length if snapshot.payment_methods else 0)|string ~ ' aktive Zahlungsarten', 'tone':'info'}
+  ]) }}
+
+  {{ kpi_grid([
+    {'label':'Billing Health','value': snapshot.health_score, 'sub':'Plan, Stripe, Methoden, Issuer, Defaults', 'icon':'bi-heart-pulse', 'tone': snapshot.health_tone},
+    {'label':'Stripe Ready','value': 'Ja' if snapshot.stripe_ready else 'Nein', 'sub':'Kunden-/Abo-Verknüpfung', 'icon':'bi-stripe'},
+    {'label':'Zahlungsarten','value': snapshot.payment_methods|length if snapshot.payment_methods else 0, 'sub': (snapshot.payment_method_labels|join(', ') if snapshot.payment_method_labels else 'keine aktiv'), 'icon':'bi-wallet2'},
+    {'label':'Produktive Daten','value': (snapshot.counts.invoices or 0)|string ~ ' / ' ~ (snapshot.counts.expenses or 0)|string, 'sub':'Rechnungen / Ausgaben im Mandanten', 'icon':'bi-graph-up-arrow'}
+  ], cols='4') }}
+
+  <div class="row g-3">
+    <div class="col-12 col-xl-7 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Plan & Abrechnung', 'Aktueller Nutzerplan mit Stripe-/Lifecycle-Hinweisen.') }}
+        <div class="row g-3">
+          <div class="col-md-6"><div class="border rounded-4 p-3 h-100"><div class="small text-muted">Plan</div><div class="h4 mb-1">{{ snapshot.plan_tier }}</div><div class="small">Aktiv: {{ 'Ja' if snapshot.plan_active else 'Nein' }}</div>{% if snapshot.renewal_known %}<div class="small text-muted mt-2">Periode bis {{ snapshot.renewal_known.strftime('%d.%m.%Y') }}</div>{% endif %}</div></div>
+          <div class="col-md-6"><div class="border rounded-4 p-3 h-100"><div class="small text-muted">Stripe Kunde</div><div class="h5 mb-1">{{ snapshot.user.stripe_customer_id or 'nicht verbunden' }}</div><div class="small">Subscription {{ snapshot.user.stripe_subscription_id or '—' }}</div></div></div>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <a class="btn btn-neo" href="{{ url_for('main.pricing') }}">Pakete ansehen</a>
+          {% if snapshot.stripe_ready %}<a class="btn btn-outline-secondary" href="{{ url_for('main.billing_portal') }}">Stripe Billing Portal</a>{% endif %}
+        </div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Integrationen & Zahlungsstack', 'Welche Connectoren schon produktionsreif sind und wo noch Lücken bestehen.') }}
+        <div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Connector</th><th>Kategorie</th><th>Status</th><th>Mode</th><th>Enabled</th></tr></thead><tbody>
+          {% for row in snapshot.integrations %}
+          <tr>
+            <td><div class="fw-semibold">{{ row.provider_name or row.slug }}</div><div class="small text-muted">{{ row.slug }}</div></td>
+            <td>{{ row.category }}</td>
+            <td><span class="badge text-bg-{{ 'success' if row.status in ['connected','configured'] else 'warning' if row.status=='planned' else 'danger' if row.status=='error' else 'secondary' }}">{{ row.status }}</span></td>
+            <td>{{ row.mode }}</td>
+            <td>{{ 'Ja' if row.enabled else 'Nein' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="text-center text-muted py-4">Keine Integrationen vorhanden.</td></tr>
+          {% endfor %}
+        </tbody></table></div>
+      </div></div>
+    </div>
+
+    <div class="col-12 col-xl-5 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Usage / Mandanten-Footprint', 'Billing-relevante Größen und Aktivitätsindikatoren.') }}
+        <div class="d-grid gap-2 small">
+          <div class="d-flex justify-content-between"><span>Kunden</span><strong>{{ snapshot.counts.customers or 0 }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Lieferanten</span><strong>{{ snapshot.counts.suppliers or 0 }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Angebote</span><strong>{{ snapshot.counts.quotes or 0 }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Rechnungen</span><strong>{{ snapshot.counts.invoices or 0 }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Ausgaben</span><strong>{{ snapshot.counts.expenses or 0 }}</strong></div>
+        </div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Aktive Zahlungsarten', 'Verfügbar für Rechnungen, Checkout, wiederkehrende Modelle und Matching.') }}
+        <div class="d-grid gap-2">
+          {% for row in snapshot.payment_methods %}
+          <div class="border rounded-4 p-3 d-flex justify-content-between gap-3">
+            <div>
+              <div class="fw-semibold">{{ row.label or row.method_key }}</div>
+              <div class="small text-muted">{{ row.category }} · {{ row.provider_name or 'intern' }}</div>
+              <div class="small">{{ row.instructions or row.checkout_hint or '—' }}</div>
+            </div>
+            <div class="text-end small">
+              <div>{{ row.due_days or 0 }} Tage</div>
+              <div class="text-muted">{{ row.fee_percent or 0 }}% + {{ row.fee_fixed or 0 }} €</div>
+            </div>
+          </div>
+          {% else %}
+          <div class="text-muted">Keine aktiven Zahlungsarten hinterlegt.</div>
+          {% endfor %}
+        </div>
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

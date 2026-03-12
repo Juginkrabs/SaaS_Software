@@ -1,0 +1,489 @@
+{% extends 'base.html' %}
+{% block title %}Account & Sicherheit{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:1100px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Account & Sicherheit</h2>
+      <div class="text-muted small">E‑Mail verifizieren, Passwort ändern, Datenexport, Account‑Löschung (anonymisiert).</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.billing') }}">Billing</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.settings') }}">Einstellungen</a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">E‑Mail Verifikation</div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <div class="text-muted small">E‑Mail</div>
+              <div class="fw-semibold">{{ user.email }}</div>
+            </div>
+            <div class="text-end">
+              {% if user.email_verified %}
+                <span class="badge text-bg-success">bestätigt</span>
+              {% else %}
+                <span class="badge text-bg-warning">nicht bestätigt</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if not user.email_verified %}
+            <div class="small text-muted mt-2">Wir empfehlen die Bestätigung, damit wichtige Hinweise (z.B. Passwort‑Reset) zuverlässig ankommen.</div>
+            <form class="mt-3" method="post" action="{{ url_for('auth.resend_verification') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-outline-primary" type="submit"><i class="bi bi-envelope"></i> Bestätigungslink erneut senden</button>
+            </form>
+          {% else %}
+            <div class="small text-muted mt-2">Alles gut – deine E‑Mail ist verifiziert.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mt-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Passwort</div>
+        <div class="card-body">
+          <div class="small text-muted mb-2">Passwort ändern (sicher, serverseitig geprüft).</div>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Aktuelles Passwort</label>
+              <input class="form-control" type="password" id="pwOld" autocomplete="current-password">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Neues Passwort</label>
+              <input class="form-control" type="password" id="pwNew" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-primary" id="pwSave"><i class="bi bi-shield-check"></i> Passwort ändern</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('auth.forgot_password') }}">Passwort vergessen?</a>
+          </div>
+          <div class="small mt-2" id="pwMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Datenexport</div>
+        <div class="card-body">
+          <div class="small text-muted">Exportiert deine Daten als ZIP (JSON/CSV + optional Belege), damit du sie archivieren oder migrieren kannst.</div>
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <a class="btn btn-outline-primary" href="{{ url_for('api.account_export_zip') }}"><i class="bi bi-download"></i> Export ZIP herunterladen</a>
+          </div>
+          <div class="small text-muted mt-2">Hinweis: Bei vielen Belegen kann der Export größer sein.</div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mt-3">
+        <div class="card-header bg-body-tertiary fw-semibold text-danger">Account löschen</div>
+        <div class="card-body">
+          <div class="small text-muted">Aus Compliance‑Gründen (GoBD) werden Finanzdatensätze i.d.R. aufbewahrt. Wir anonymisieren deinen Account (E‑Mail/PII) und deaktivieren den Login.</div>
+          <div class="alert alert-warning small mt-3 mb-3">
+            <b>Achtung:</b> Dieser Schritt ist nicht rückgängig.
+          </div>
+          <button class="btn btn-danger" id="accDelete"><i class="bi bi-trash"></i> Account anonymisiert löschen</button>
+          <div class="small mt-2" id="delMsg"></div>
+        </div>
+      </div>
+    </div>
+  
+
+  <hr class="my-4">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h3 class="h5 mb-1">Login‑Sicherheit (Enterprise)</h3>
+      <div class="text-muted small">Sessions widerrufen, Geräte vertrauen, Magic‑Link & Passkeys (optional).</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-warning btn-sm" type="button" id="secRevokeOthers"><i class="bi bi-x-circle"></i> Andere Sessions beenden</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Security‑Einstellungen</div>
+        <div class="card-body">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="secRequireTrusted">
+            <label class="form-check-label" for="secRequireTrusted"><b>Nur vertrauenswürdige Geräte</b></label>
+          </div>
+          <div class="small text-muted mt-1">Neue Geräte brauchen dann einen E‑Mail‑Code (OTP). Perfekt für "Premium"‑Feeling.</div>
+
+          <div class="form-check form-switch mt-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="secAllowMagic" checked>
+            <label class="form-check-label" for="secAllowMagic"><b>Magic Link Login erlauben</b></label>
+          </div>
+          <div class="small text-muted mt-1">Optionaler Passwortlos‑Login per E‑Mail‑Link.</div>
+
+          <div class="form-check form-switch mt-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="secAllowPasskeys">
+            <label class="form-check-label" for="secAllowPasskeys"><b>Passkeys (Beta)</b></label>
+          </div>
+          <div class="small text-muted mt-1">UI‑bereit. Für echte WebAuthn‑Verifikation braucht es zusätzliche Kryptologie‑Libs.</div>
+
+          <div class="d-flex gap-2 flex-wrap mt-3">
+            <button class="btn btn-primary" type="button" id="secSave"><i class="bi bi-check2"></i> Speichern</button>
+            <span class="small" id="secSaveMsg"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mt-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Vertrauenswürdige Geräte</div>
+        <div class="card-body">
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <button class="btn btn-outline-primary" type="button" id="secTrustCurrent"><i class="bi bi-check-circle"></i> Dieses Gerät vertrauen</button>
+            <button class="btn btn-outline-secondary" type="button" id="secReloadDevices"><i class="bi bi-arrow-clockwise"></i> Aktualisieren</button>
+          </div>
+          <div class="small text-muted mt-2">Tipp: Benenne Geräte wie "Laptop Arbeit" oder "iPhone".</div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle mb-0">
+              <thead>
+                <tr class="text-muted small">
+                  <th>Gerät</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="secDevices" data-sec-devices>
+                <tr><td colspan="2" class="text-muted">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mt-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Passkeys (Beta)</div>
+        <div class="card-body">
+          <div class="small text-muted">Das UI ist da. Für echte Passkey‑Login‑Flows kannst du später WebAuthn aktivieren.</div>
+          <div class="d-flex gap-2 flex-wrap mt-3">
+            <button class="btn btn-outline-primary" type="button" id="secAddPasskey"><i class="bi bi-key"></i> Passkey hinzufügen (Demo)</button>
+            <button class="btn btn-outline-secondary" type="button" id="secReloadPasskeys"><i class="bi bi-arrow-clockwise"></i> Aktualisieren</button>
+          </div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle mb-0">
+              <thead>
+                <tr class="text-muted small">
+                  <th>Passkey</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="secPasskeys" data-sec-passkeys>
+                <tr><td colspan="2" class="text-muted">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Aktive Sessions</div>
+        <div class="card-body">
+          <div class="small text-muted">Hier siehst du, wo du eingeloggt bist (Device/IP/Browser). Du kannst Sessions einzeln widerrufen.</div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle mb-0">
+              <thead>
+                <tr class="text-muted small">
+                  <th>Session</th>
+                  <th>Zuletzt aktiv</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="secSessions" data-sec-sessions>
+                <tr><td colspan="3" class="text-muted">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="small text-muted mt-2">Hinweis: Das ist eine serverseitige Session‑Ledger‑Anzeige (Premium‑Security‑Feel).</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+(() => {
+  const csrf = "{{ csrf_token }}";
+  const msg = (id, t, ok=true) => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.textContent = t || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  const post = async (url, data) => {
+    const fd = new FormData();
+    Object.entries(data||{}).forEach(([k,v]) => fd.append(k, v));
+    fd.append('csrf_token', csrf);
+    const r = await fetch(url, { method:'POST', body: fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if(!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+
+  document.getElementById('pwSave')?.addEventListener('click', async () => {
+    const oldPw = document.getElementById('pwOld').value || '';
+    const newPw = document.getElementById('pwNew').value || '';
+    msg('pwMsg','');
+    try{
+      await post('{{ url_for('api.account_change_password') }}', { old_password: oldPw, new_password: newPw });
+      msg('pwMsg','Passwort geändert.');
+      document.getElementById('pwOld').value='';
+      document.getElementById('pwNew').value='';
+    }catch(e){
+      msg('pwMsg', e.message || 'Fehler', false);
+    }
+  });
+
+  document.getElementById('accDelete')?.addEventListener('click', async () => {
+    msg('delMsg','');
+    const ok = confirm('Wirklich löschen/anonymisieren? Das ist endgültig.');
+    if(!ok) return;
+    try{
+      const j = await post('{{ url_for('api.account_delete') }}', { confirm: 'YES' });
+      msg('delMsg','Account deaktiviert. Du wirst ausgeloggt...');
+      setTimeout(() => { window.location.href = j.redirect || '{{ url_for('main.home') }}'; }, 600);
+    }catch(e){
+      msg('delMsg', e.message || 'Fehler', false);
+    }
+  });
+})();
+</script>
+
+
+<script>
+(() => {
+  const csrf = "{{ csrf_token }}";
+
+  const elSessions = document.querySelector('[data-sec-sessions]');
+  const elDevices = document.querySelector('[data-sec-devices]');
+  const elPasskeys = document.querySelector('[data-sec-passkeys]');
+
+  const secGetUrl = "{{ url_for('security_api.settings_get') }}";
+  const secSetUrl = "{{ url_for('security_api.settings_set') }}";
+  const sessListUrl = "{{ url_for('security_api.sessions_list') }}";
+  const sessRevokeUrl = "{{ url_for('security_api.sessions_revoke') }}";
+  const sessRevokeOthersUrl = "{{ url_for('security_api.sessions_revoke_others') }}";
+  const devListUrl = "{{ url_for('security_api.devices_list') }}";
+  const devTrustUrl = "{{ url_for('security_api.devices_trust_current') }}";
+  const devRevokeUrl = "{{ url_for('security_api.devices_revoke') }}";
+  const passListUrl = "{{ url_for('security_api.passkeys_list') }}";
+  const passAddUrl = "{{ url_for('security_api.passkeys_stub_register') }}";
+  const passRevokeUrl = "{{ url_for('security_api.passkeys_revoke') }}";
+
+  const $ = (sel) => document.querySelector(sel);
+
+  const fmt = (iso) => {
+    if(!iso) return '—';
+    try{
+      const d = new Date(iso);
+      return d.toLocaleString();
+    }catch(e){ return String(iso); }
+  };
+
+  const post = async (url, data) => {
+    const fd = new FormData();
+    Object.entries(data||{}).forEach(([k,v]) => fd.append(k, v));
+    fd.append('csrf_token', csrf);
+    const r = await fetch(url, { method:'POST', body: fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if(!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+
+  const get = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if(!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+
+  function setMsg(el, t, ok=true){
+    if(!el) return;
+    el.textContent = t || '';
+    el.className = 'small ' + (ok ? 'text-success' : 'text-danger');
+  }
+
+  async function loadSettings(){
+    try{
+      const j = await get(secGetUrl);
+      $('#secRequireTrusted').checked = !!j.settings?.require_trusted_device;
+      $('#secAllowMagic').checked = !!j.settings?.allow_magic_link;
+      $('#secAllowPasskeys').checked = !!j.settings?.allow_passkeys;
+    }catch(e){
+      setMsg($('#secSaveMsg'), e.message || 'Fehler', false);
+    }
+  }
+
+  async function saveSettings(){
+    setMsg($('#secSaveMsg'), '');
+    try{
+      await post(secSetUrl, {
+        require_trusted_device: $('#secRequireTrusted').checked ? '1' : '0',
+        allow_magic_link: $('#secAllowMagic').checked ? '1' : '0',
+        allow_passkeys: $('#secAllowPasskeys').checked ? '1' : '0',
+      });
+      setMsg($('#secSaveMsg'), 'Gespeichert.');
+      await Promise.all([loadSessions(), loadDevices(), loadPasskeys()]);
+    }catch(e){
+      setMsg($('#secSaveMsg'), e.message || 'Fehler', false);
+    }
+  }
+
+  function renderSessions(rows){
+    if(!elSessions) return;
+    if(!rows || !rows.length){
+      elSessions.innerHTML = '<tr><td colspan="3" class="text-muted">Keine Sessions.</td></tr>';
+      return;
+    }
+    elSessions.innerHTML = rows.map(s => {
+      const title = (s.is_current ? 'Diese Session' : 'Session') + (s.is_active ? '' : ' (inaktiv)');
+      const ua = (s.user_agent || '').slice(0, 120);
+      const ip = s.ip || '';
+      const left = `<div class="fw-semibold">${title}</div><div class="text-muted small">${ua}${ip ? ' · ' + ip : ''}</div>`;
+      const last = `<span class="small">${fmt(s.last_seen_at)}</span>`;
+      const btn = s.is_current ? '<span class="badge text-bg-success">aktuell</span>' : `<button class="btn btn-sm btn-outline-danger" data-sess-revoke="${s.id}"><i class="bi bi-x"></i> Widerrufen</button>`;
+      return `<tr><td>${left}</td><td>${last}</td><td class="text-end">${btn}</td></tr>`;
+    }).join('');
+
+    elSessions.querySelectorAll('[data-sess-revoke]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-sess-revoke');
+        if(!confirm('Session wirklich widerrufen?')) return;
+        try{
+          await post(sessRevokeUrl, { session_id: id });
+          await loadSessions();
+        }catch(e){ alert(e.message || 'Fehler'); }
+      });
+    });
+  }
+
+  async function loadSessions(){
+    try{
+      const j = await get(sessListUrl);
+      renderSessions(j.sessions || []);
+    }catch(e){
+      if(elSessions) elSessions.innerHTML = `<tr><td colspan="3" class="text-danger">${e.message || 'Fehler'}</td></tr>`;
+    }
+  }
+
+  function renderDevices(rows){
+    if(!elDevices) return;
+    if(!rows || !rows.length){
+      elDevices.innerHTML = '<tr><td colspan="2" class="text-muted">Noch keine vertrauenswürdigen Geräte.</td></tr>';
+      return;
+    }
+    elDevices.innerHTML = rows.map(d => {
+      const name = (d.nickname || 'Gerät') + (d.is_current ? ' (dieses Gerät)' : '');
+      const meta = `<div class="text-muted small">Zuletzt: ${fmt(d.last_seen_at)}</div>`;
+      const btn = d.is_active ? `<button class="btn btn-sm btn-outline-danger" data-dev-revoke="${d.id}"><i class="bi bi-trash"></i></button>` : '<span class="badge text-bg-secondary">inaktiv</span>';
+      return `<tr><td><div class="fw-semibold">${name}</div>${meta}</td><td class="text-end">${btn}</td></tr>`;
+    }).join('');
+
+    elDevices.querySelectorAll('[data-dev-revoke]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-dev-revoke');
+        if(!confirm('Gerät wirklich entfernen?')) return;
+        try{
+          await post(devRevokeUrl, { device_id: id });
+          await loadDevices();
+        }catch(e){ alert(e.message || 'Fehler'); }
+      });
+    });
+  }
+
+  async function loadDevices(){
+    try{
+      const j = await get(devListUrl);
+      renderDevices(j.devices || []);
+    }catch(e){
+      if(elDevices) elDevices.innerHTML = `<tr><td colspan="2" class="text-danger">${e.message || 'Fehler'}</td></tr>`;
+    }
+  }
+
+  function renderPasskeys(enabled, rows){
+    if(!elPasskeys) return;
+    if(!enabled){
+      elPasskeys.innerHTML = '<tr><td colspan="2" class="text-muted">Passkeys sind deaktiviert.</td></tr>';
+      return;
+    }
+    if(!rows || !rows.length){
+      elPasskeys.innerHTML = '<tr><td colspan="2" class="text-muted">Noch keine Passkeys.</td></tr>';
+      return;
+    }
+    elPasskeys.innerHTML = rows.map(p => {
+      const name = (p.nickname || 'Passkey') + (p.is_active ? '' : ' (inaktiv)');
+      const meta = `<div class="text-muted small">Erstellt: ${fmt(p.created_at)}</div>`;
+      const btn = p.is_active ? `<button class="btn btn-sm btn-outline-danger" data-pass-revoke="${p.id}"><i class="bi bi-x"></i></button>` : '<span class="badge text-bg-secondary">inaktiv</span>';
+      return `<tr><td><div class="fw-semibold">${name}</div>${meta}</td><td class="text-end">${btn}</td></tr>`;
+    }).join('');
+
+    elPasskeys.querySelectorAll('[data-pass-revoke]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-pass-revoke');
+        if(!confirm('Passkey widerrufen?')) return;
+        try{ await post(passRevokeUrl, { passkey_id: id }); await loadPasskeys(); }catch(e){ alert(e.message || 'Fehler'); }
+      });
+    });
+  }
+
+  async function loadPasskeys(){
+    try{
+      const j = await get(passListUrl);
+      renderPasskeys(!!j.enabled, j.passkeys || []);
+    }catch(e){
+      if(elPasskeys) elPasskeys.innerHTML = `<tr><td colspan="2" class="text-danger">${e.message || 'Fehler'}</td></tr>`;
+    }
+  }
+
+  $('#secSave')?.addEventListener('click', saveSettings);
+  $('#secReloadDevices')?.addEventListener('click', loadDevices);
+  $('#secTrustCurrent')?.addEventListener('click', async () => {
+    try{
+      const name = prompt('Name für dieses Gerät (optional):', 'Dieses Gerät') || '';
+      await post(devTrustUrl, { nickname: name });
+      await loadDevices();
+    }catch(e){ alert(e.message || 'Fehler'); }
+  });
+
+  $('#secRevokeOthers')?.addEventListener('click', async () => {
+    if(!confirm('Alle anderen Sessions beenden?')) return;
+    try{ await post(sessRevokeOthersUrl, {}); await loadSessions(); }catch(e){ alert(e.message || 'Fehler'); }
+  });
+
+  $('#secReloadPasskeys')?.addEventListener('click', loadPasskeys);
+  $('#secAddPasskey')?.addEventListener('click', async () => {
+    try{
+      if(!$('#secAllowPasskeys').checked){
+        alert('Aktiviere zuerst Passkeys (Beta) und speichere.');
+        return;
+      }
+      const name = prompt('Name für den Passkey:', 'Passkey') || 'Passkey';
+      await post(passAddUrl, { nickname: name });
+      await loadPasskeys();
+    }catch(e){ alert(e.message || 'Fehler'); }
+  });
+
+  // initial load
+  loadSettings();
+  loadSessions();
+  loadDevices();
+  loadPasskeys();
+})();
+</script>
+{% endblock %}

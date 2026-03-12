@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block title %}Ressourcen · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte / Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-box-seam"></i>Ressourcen</h2>
+      <div class="text-muted small">Räume, Geräte, Fahrzeuge, Personal-Slots und andere reservierbare Kapazitäten.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/appointments') }}"><i class="bi bi-calendar2-week me-1"></i>Buchungen</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_export_work_resources_csv') }}"><i class="bi bi-download me-1"></i>CSV</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ressourcen gesamt</div><div class="display-6 fw-semibold">{{ stats.total }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Aktiv</div><div class="display-6 fw-semibold">{{ stats.active }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Wartung / Blocker</div><div class="display-6 fw-semibold">{{ stats.maintenance }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100 border {% if stats.conflicts %}border-warning{% endif %}"><div class="card-body"><div class="text-muted small">Konflikt-Slots</div><div class="display-6 fw-semibold">{{ stats.conflicts }}</div><div class="small text-muted">in den nächsten 30 Tagen</div></div></div></div>
+  </div>
+
+  <div class="card rounded-4 shadow-sm mb-3">
+    <div class="card-body">
+      <form class="row g-2 align-items-end" method="get">
+        <div class="col-md-4"><label class="form-label small text-muted mb-1">Suche</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Name, Code, Tags, Standort"></div>
+        <div class="col-md-3"><label class="form-label small text-muted mb-1">Status</label><select class="form-select" name="status"><option value="all" {% if filters.status=='all' %}selected{% endif %}>Alle</option>{% for opt in ['active','maintenance','inactive'] %}<option value="{{ opt }}" {% if filters.status==opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label small text-muted mb-1">Typ</label><select class="form-select" name="resource_type"><option value="all" {% if filters.resource_type=='all' %}selected{% endif %}>Alle</option>{% for opt in resource_types %}<option value="{{ opt }}" {% if filters.resource_type==opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+        <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-fill" type="submit">Filtern</button><a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_work_resources') }}">Reset</a></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card rounded-4 shadow-sm h-100">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Ressourcenboard</div>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead><tr><th>Ressource</th><th>Typ / Standort</th><th>Auslastung (30 Tage)</th><th></th></tr></thead>
+              <tbody>
+                {% for row in rows %}
+                {% set m = metrics.get(row.id, {}) %}
+                <tr>
+                  <td>
+                    <div class="fw-semibold d-flex align-items-center gap-2 flex-wrap">{{ row.name }} <span class="badge text-bg-{{ row.color_token or 'secondary' }}">{{ row.status }}</span></div>
+                    <div class="small text-muted">{{ row.code or 'ohne Code' }} · Kapazität {{ row.capacity }} {{ row.unit_label }}</div>
+                    {% if row.tags %}<div class="small">{{ row.tags }}</div>{% endif %}
+                  </td>
+                  <td class="small">{{ row.resource_type }}<br><span class="text-muted">{{ row.location or '—' }}</span></td>
+                  <td class="small">
+                    <div>{{ m.get('bookings', 0) }} Buchungen</div>
+                    <div>{{ '%.1f'|format(m.get('hours', 0.0) or 0.0) }} h reserviert</div>
+                    <div class="text-{% if m.get('conflicts',0) %}warning{% else %}muted{% endif %}">{{ m.get('conflicts', 0) }} Konflikt-Slots</div>
+                  </td>
+                  <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('main.workspace_live_work_resources', edit=row.id) }}"><i class="bi bi-pencil-square"></i></a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="text-center text-muted py-4">Keine Ressourcen gefunden.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-5">
+      <div class="card rounded-4 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div><div class="fw-semibold">{{ 'Ressource bearbeiten' if edit_row else 'Neue Ressource' }}</div><div class="small text-muted">Universal für Service, Studio, Vermietung, Logistik, Handwerk oder Agentur</div></div>
+            {% if edit_row %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_work_resources') }}">Neu</a>{% endif %}
+          </div>
+          <form method="post" action="{{ url_for('main.workspace_live_work_resources_save') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="resource_id" value="{{ edit_row.id if edit_row else 0 }}">
+            <div class="col-md-8"><label class="form-label">Name</label><input class="form-control" name="name" value="{{ edit_row.name if edit_row else '' }}" placeholder="z.B. Beratungsraum A, Transporter 1, Studio-Set 2"></div>
+            <div class="col-md-4"><label class="form-label">Code</label><input class="form-control" name="code" value="{{ edit_row.code if edit_row else '' }}"></div>
+            <div class="col-md-4"><label class="form-label">Typ</label><input class="form-control" name="resource_type" value="{{ edit_row.resource_type if edit_row else 'generic' }}" placeholder="room, vehicle, device, staff"></div>
+            <div class="col-md-4"><label class="form-label">Kapazität</label><input class="form-control" type="number" name="capacity" value="{{ edit_row.capacity if edit_row else 1 }}"></div>
+            <div class="col-md-4"><label class="form-label">Einheit</label><input class="form-control" name="unit_label" value="{{ edit_row.unit_label if edit_row else 'Slot' }}"></div>
+            <div class="col-md-6"><label class="form-label">Standort</label><input class="form-control" name="location" value="{{ edit_row.location if edit_row else '' }}"></div>
+            <div class="col-md-3"><label class="form-label">Status</label><select class="form-select" name="status">{% for opt in ['active','maintenance','inactive'] %}<option value="{{ opt }}" {% if edit_row and edit_row.status==opt %}selected{% elif not edit_row and opt=='active' %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label">CI-Farbe</label><select class="form-select" name="color_token">{% for opt in ['primary','secondary','success','info','warning','danger'] %}<option value="{{ opt }}" {% if edit_row and edit_row.color_token==opt %}selected{% elif not edit_row and opt=='secondary' %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label">Owner / Verantwortlich</label><input class="form-control" name="owner_name" value="{{ edit_row.owner_name if edit_row else '' }}"></div>
+            <div class="col-md-3"><label class="form-label">Kosten / h</label><input class="form-control" type="number" step="0.01" name="hourly_cost" value="{{ edit_row.hourly_cost if edit_row else 0 }}"></div>
+            <div class="col-md-3"><label class="form-label">Währung</label><input class="form-control" name="currency" value="{{ edit_row.currency if edit_row else 'EUR' }}"></div>
+            <div class="col-md-6"><label class="form-label">Skills / Tags</label><input class="form-control" name="skills_tags" value="{{ edit_row.skills_tags if edit_row else '' }}" placeholder="z.B. elektro, foto, senior"></div>
+            <div class="col-md-6"><label class="form-label">Allgemeine Tags</label><input class="form-control" name="tags" value="{{ edit_row.tags if edit_row else '' }}"></div>
+            <div class="col-md-6"><label class="form-label">Industry Scope</label><input class="form-control" name="industry_scope" value="{{ edit_row.industry_scope if edit_row else 'all' }}" placeholder="all, agency, crafts, events ..."></div>
+            <div class="col-md-6"><label class="form-label">Wartungsfenster</label><input class="form-control" name="maintenance_window" value="{{ edit_row.meta_json.maintenance_window if edit_row and edit_row.meta_json else '' }}" placeholder="z.B. jeden Freitag 16–18 Uhr"></div>
+            <div class="col-12 d-flex flex-wrap gap-3">
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="active" id="resActive" {% if not edit_row or edit_row.active %}checked{% endif %}><label class="form-check-label" for="resActive">aktiv buchbar</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="billable" id="resBillable" {% if edit_row and edit_row.billable %}checked{% endif %}><label class="form-check-label" for="resBillable">Kosten-/Leistungsrelevant</label></div>
+            </div>
+            <div class="col-12"><label class="form-label">Notizen</label><textarea class="form-control" name="notes" rows="4">{{ edit_row.notes if edit_row else '' }}</textarea></div>
+            <div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Speichern</button><a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/booking-settings') }}">Regeln öffnen</a></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

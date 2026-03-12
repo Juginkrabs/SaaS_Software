@@ -1,0 +1,1092 @@
+{% extends "base.html" %}
+{% block title %}Ausgaben{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="expenses">
+{{ ui.page_hero(
+  'Ausgaben',
+  'Premium-Ausgaben mit Splits, OPOS, Bank-Matching, Beleg-Inbox, Budgets und Regeln – vereinheitlicht für jede Branche.',
+  actions=[
+    {'label':'CSV Export','href': url_for('api.export_expenses'),'icon':'bi-download','variant':'outline'},
+    {'label':'Positions-CSV','href': url_for('api.export_expense_lines'),'icon':'bi-list-columns','variant':'outline'},
+    {'label':'Money · Bank & Belege','href': url_for('main.money'),'icon':'bi-cash-coin','variant':'outline'},
+    {'label':'CSV Import','icon':'bi-upload','variant':'soft','toggle':'modal','target_id':'#importCsvModal'}
+  ],
+  eyebrow='Payables & Beschaffung',
+  badge=(total_count|string ~ ' sichtbar')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Offene Ausgaben','value': '%.2f €'|format(expense_summary.open_amount or 0), 'sub': expense_summary.overall_count|string ~ ' gesamt', 'icon':'bi-hourglass-split'},
+  {'label':'Überfällig','value': '%.2f €'|format(expense_summary.overdue_amount or 0), 'sub': expense_summary.due7_count|string ~ ' fällig in 7 Tagen', 'icon':'bi-exclamation-triangle','tone':'danger'},
+  {'label':'Belege bereit','value': expense_summary.docs_count, 'sub': expense_summary.bank_unmatched_count|string ~ ' Bankbewegungen ungematcht', 'icon':'bi-receipt','tone':'info'},
+  {'label':'Gefiltert sichtbar','value': total_count, 'sub': overall_count|string ~ ' insgesamt im Mandanten', 'icon':'bi-funnel'}
+], '4') }}
+
+<ul class="nav nav-pills gap-2 mt-1" id="expTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" id="tab-new-btn" data-bs-toggle="tab" data-bs-target="#tab-new" type="button" role="tab">Erfassen</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-work-btn" data-bs-toggle="tab" data-bs-target="#tab-work" type="button" role="tab">Workspace</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-list-btn" data-bs-toggle="tab" data-bs-target="#tab-list" type="button" role="tab">Liste</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-bank-btn" data-bs-toggle="tab" data-bs-target="#tab-bank" type="button" role="tab">Bank Capture</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-inbox-btn" data-bs-toggle="tab" data-bs-target="#tab-inbox" type="button" role="tab">Beleg-Inbox</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-budgets-btn" data-bs-toggle="tab" data-bs-target="#tab-budgets" type="button" role="tab">Budgets</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-rules-btn" data-bs-toggle="tab" data-bs-target="#tab-rules" type="button" role="tab">Regeln</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-rec-btn" data-bs-toggle="tab" data-bs-target="#tab-rec" type="button" role="tab">Wiederkehrend</button>
+  </li>
+</ul>
+
+<div class="tab-content mt-3">
+  <!-- ===== Erfassen ===== -->
+  <div class="tab-pane fade show active" id="tab-new" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <form id="expenseForm" class="row g-2" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="custom_fields_json" id="expenseCreateCustomFieldsJson">
+          <input type="hidden" name="lines_json" id="linesJson">
+
+          <div class="col-12">
+            <div class="form-section-title">Workflow</div>
+            <div class="form-section-sub">Entwurf → Offen/Teilbezahlt → Bezahlt (inkl. OPOS + Zahlungs-Historie).</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="status">
+              <option value="open" selected>Offen</option>
+              <option value="draft">Entwurf</option>
+              <option value="paid">Bezahlt</option>
+              <option value="canceled">Storniert</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Fällig am</label>
+            <input class="form-control" name="due_date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Zahlungsziel (Tage)</label>
+            <input class="form-control" name="payment_terms_days" value="14">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Skonto % / Tage</label>
+            <div class="input-group">
+              <input class="form-control" name="discount_percent" placeholder="0">
+              <span class="input-group-text">%</span>
+              <input class="form-control" name="discount_days" placeholder="Tage">
+            </div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Rechnungsdaten</div>
+            <div class="form-section-sub">Lieferant + Dokumentinfos + GoBD-Link.</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Lieferant *</label>
+            <input class="form-control" name="supplier_name" id="supplierName" required list="supplierDatalist">
+            <datalist id="supplierDatalist"></datalist>
+            <div class="form-text">Auto-Stammdaten: Kategorie/Konto/Tags können per Regel oder Lieferant-Vorlage kommen.</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Lieferant Adresse</label>
+            <input class="form-control" name="supplier_address" id="supplierAddress">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">USt-ID</label>
+            <input class="form-control" name="supplier_vat_id" id="supplierVat">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Rechnungsnr.</label>
+            <input class="form-control" name="invoice_number">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Rechnungsdatum</label>
+            <input class="form-control" name="invoice_date" placeholder="YYYY-MM-DD oder 16.02.2026">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Leistungsdatum</label>
+            <input class="form-control" name="service_date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Rechnungsart</label>
+            <select class="form-select" name="invoice_type">
+              <option>Rechnung</option>
+              <option>Gutschrift</option>
+              <option>Storno</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">GoBD-Beleg verknüpfen (optional)</label>
+            <select class="form-select" name="document_id">
+              <option value="">— Kein Beleg verknüpft —</option>
+              {% for d in docs %}
+                <option value="{{ d.id }}">#{{ d.id }} · {{ d.partner_name or 'Beleg' }} · {{ d.title }} · {{ d.doc_date.isoformat() if d.doc_date else '' }} · {{ "%.2f"|format(d.total_gross or 0) }} {{ d.currency or 'EUR' }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Tipp: Upload unten erzeugt automatisch einen GoBD-Beleg inkl. Version 1.</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" value="EUR">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">FX Rate</label>
+            <input class="form-control" name="fx_rate" value="1.0">
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Steuer</div>
+            <div class="form-section-sub">Netto/USt/Brutto + Sonderfälle + Positionen/Splits.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Nettobetrag</label>
+            <input class="form-control" name="net_amount" id="netAmount" placeholder="0,00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt</label>
+            <input class="form-control" name="vat_amount" id="vatAmount" placeholder="0,00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Bruttobetrag</label>
+            <input class="form-control" name="gross_amount" id="grossAmount" placeholder="0,00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Steuersatz %</label>
+            <input class="form-control" name="vat_rate" id="vatRate" value="19">
+          </div>
+
+          <div class="col-12">
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="input_vat_deductible" checked>
+                <label class="form-check-label">Vorsteuer abzugsfähig</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="reverse_charge">
+                <label class="form-check-label">Reverse Charge</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="intra_community">
+                <label class="form-check-label">Innergemeinschaftlich</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="third_country_customs">
+                <label class="form-check-label">Drittland / Zoll</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Positionen / Splits (optional)</div>
+            <div class="form-section-sub">Mehrere Steuersätze, Konten, Projekte oder Kostenstellen pro Rechnung.</div>
+          </div>
+
+          <div class="col-12">
+            <div class="table-responsive">
+              <table class="table table-sm align-middle" id="linesTable">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Text</th>
+                    <th class="text-end">Menge</th>
+                    <th class="text-end">Netto/Stk</th>
+                    <th class="text-end">Netto</th>
+                    <th class="text-end">USt %</th>
+                    <th class="text-end">Brutto</th>
+                    <th>Kategorie</th>
+                    <th>Konto</th>
+                    <th>Projekt</th>
+                    <th class="text-end">%</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="linesBody"></tbody>
+              </table>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-sm btn-outline-primary" type="button" onclick="addLineRow()">+ Position</button>
+              <button class="btn btn-sm btn-outline-secondary" type="button" onclick="recalcFromLines()">Totals aus Positionen übernehmen</button>
+              <span class="text-muted small">(Wenn keine Positionen: Werte oben bleiben manuell.)</span>
+            </div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Zahlung, Kategorie & Dimensionen</div>
+            <div class="form-section-sub">OPOS + Auswertungen + Forecast.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Zahlungsart</label>
+            <input class="form-control" name="payment_method" placeholder="Überweisung, Karte, Bar...">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Zahlungsdatum</label>
+            <input class="form-control" name="payment_date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Bezahlt</label>
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="paid" id="paidCheck">
+              <label class="form-check-label">Ja</label>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">(Teil-)Zahlung Betrag</label>
+            <input class="form-control" name="payment_amount" placeholder="z.B. 120,00">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <input class="form-control" name="category" placeholder="Miete, Wareneinsatz, Leasing...">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Projekt</label>
+            <input class="form-control" name="project" placeholder="z.B. Kunde X / Baustelle">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kostenstelle</label>
+            <input class="form-control" name="cost_center" placeholder="z.B. Filiale / Team">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <input class="form-control" name="tags" placeholder="z.B. abo,fixkosten,fahrzeug">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Konto (SKR03/04)</label>
+            <input class="form-control" name="account_konto" placeholder="z.B. 4980">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Gegenkonto</label>
+            <input class="form-control" name="counter_account" placeholder="z.B. 1200 (Bank) oder 1600 (VLL)">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">DATEV-Steuerschlüssel</label>
+            <input class="form-control" name="tax_key" placeholder="z.B. 9">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Zahlungsreferenz</label>
+            <input class="form-control" name="payment_reference" placeholder="End-to-End / Verwendungszweck">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Zahlungsnotiz</label>
+            <input class="form-control" name="payment_note" placeholder="optional">
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Details</div>
+            <div class="form-section-sub">Beschreibung/Notizen + optionaler Upload (Premium) + E‑Rechnung (XML) Auto-Fill.</div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" name="description" placeholder="Kurzbeschreibung">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" name="notes" rows="2"></textarea>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div>
+                  <div class="fw-semibold">Custom Fields</div>
+                  <div class="small text-muted">Dynamische Zusatzfelder aus Einstellungen → Custom Fields (Entity: Ausgabe).</div>
+                </div>
+                <span class="badge text-bg-light border" id="expenseCustomFieldsBadge">Lade…</span>
+              </div>
+              <div class="row g-2 mt-2" id="expenseCreateCustomFieldsWrap">
+                <div class="col-12 text-muted small">Lade Felder…</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="alert alert-warning mb-2">
+              <div class="fw-semibold">Beleg Upload (Premium) / GoBD</div>
+              <div class="small">Upload erzeugt automatisch Beleg + Version 1. Ohne Premium bleibt die Ausgabe trotzdem nutzbar.</div>
+              <input class="form-control mt-2" type="file" name="attachment">
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="fw-semibold">E‑Rechnung Auto-Fill (XML)</div>
+              <div class="small text-muted">Liest grob XRechnung/ZUGFeRD XML und schlägt Felder vor (best effort).</div>
+              <div class="d-flex gap-2 mt-2 flex-wrap">
+                <input class="form-control" type="file" id="einvoiceFile" accept=".xml,application/xml,text/xml" style="max-width: 380px;">
+                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="parseEinvoiceToForm()">XML auslesen</button>
+                <div class="small text-muted" id="einvoiceResult"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <button class="btn btn-primary" type="submit">Ausgabe speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Liste ===== -->
+  <!-- ===== Workspace (Split Pane) ===== -->
+  <div class="tab-pane fade" id="tab-work" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold">Workspace</div>
+                <div class="text-muted small">Links Liste + Bulk Actions · Rechts Quick-Details + Matching.</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('api.export_expenses') }}">CSV (alle)</a>
+                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="workspaceExportSelected()">CSV (Auswahl)</button>
+              </div>
+            </div>
+
+            <div class="row g-2 mt-2" id="workspaceKpis">
+              <div class="col-6">
+                <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                  <div class="text-muted small">Offen/Teil</div>
+                  <div class="h5 mb-0" id="wkOpenCount">0</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                  <div class="text-muted small">Offen Summe</div>
+                  <div class="h5 mb-0" id="wkOpenSum">0,00 €</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                  <div class="text-muted small">Fällig ≤ 7 Tage</div>
+                  <div class="h5 mb-0" id="wkDue7">0</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                  <div class="text-muted small">Ohne Beleg</div>
+                  <div class="h5 mb-0" id="wkMissingDoc">0</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap mt-3">
+              <button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceSetSavedFilter('open')">Offen</button>
+              <button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceSetSavedFilter('due7')">Fällig 7T</button>
+              <button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceSetSavedFilter('noDoc')">Ohne Beleg</button>
+              <button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceSetSavedFilter('noKonto')">Ohne Konto</button>
+              <button class="btn btn-sm btn-outline-secondary" type="button" onclick="workspaceSetSavedFilter('all')">Reset</button>
+            </div>
+
+            <div class="row g-2 mt-2">
+              <div class="col-8">
+                <input class="form-control form-control-sm" id="wkText" placeholder="Suche (Lieferant, Rechnung, Text...)">
+              </div>
+              <div class="col-4">
+                <select class="form-select form-select-sm" id="wkStatus">
+                  <option value="">Status: alle</option>
+                  <option value="open">Offen</option>
+                  <option value="partial">Teilbezahlt</option>
+                  <option value="paid">Bezahlt</option>
+                  <option value="draft">Entwurf</option>
+                  <option value="canceled">Storniert</option>
+                </select>
+              </div>
+              <div class="col-12 d-flex align-items-center gap-3 flex-wrap">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="wkOnlyNoDoc">
+                  <label class="form-check-label small">nur ohne Beleg</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="wkOnlyDue7">
+                  <label class="form-check-label small">nur fällig ≤ 7 Tage</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="wkOnlyNoKonto">
+                  <label class="form-check-label small">nur ohne Konto</label>
+                </div>
+              </div>
+            </div>
+
+            <hr class="my-3">
+
+            <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+              <div class="fw-semibold small mb-2">Bulk Actions (Auswahl)</div>
+              <div class="row g-2">
+                <div class="col-6">
+                  <input class="form-control form-control-sm" id="wkBulkCategory" placeholder="Kategorie setzen">
+                </div>
+                <div class="col-6">
+                  <select class="form-select form-select-sm" id="wkBulkStatus">
+                    <option value="">Status setzen…</option>
+                    <option value="open">Offen</option>
+                    <option value="partial">Teilbezahlt</option>
+                    <option value="paid">Bezahlt</option>
+                    <option value="draft">Entwurf</option>
+                    <option value="canceled">Storniert</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <input class="form-control form-control-sm" id="wkBulkTags" placeholder="Tags hinzufügen (komma)">
+                </div>
+                <div class="col-6">
+                  <input class="form-control form-control-sm" id="wkBulkKonto" placeholder="Konto (z.B. 4980)">
+                </div>
+                <div class="col-6">
+                  <input class="form-control form-control-sm" id="wkBulkTaxKey" placeholder="TaxKey (optional)">
+                </div>
+                <div class="col-6">
+                  <input class="form-control form-control-sm" id="wkBulkCounter" placeholder="Gegenkonto (optional)">
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap">
+                  <button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceApplyBulk(false)">Übernehmen</button>
+                  <button class="btn btn-sm btn-outline-success" type="button" onclick="workspaceApplyBulk(true)">Mark Paid (Rest zahlen)</button>
+                  <span class="text-muted small" id="wkSelHint">0 ausgewählt</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-responsive mt-3" style="max-height: 55vh; overflow:auto;">
+              <table class="table table-sm align-middle mb-0" id="wkTable">
+                <thead style="position: sticky; top: 0; background: var(--card);">
+                  <tr>
+                    <th style="width:28px;"><input class="form-check-input" type="checkbox" id="wkAll"></th>
+                    <th>Datum</th>
+                    <th>Lieferant</th>
+                    <th>Status</th>
+                    <th class="text-end">Offen</th>
+                    <th class="text-end"></th>
+                  </tr>
+                </thead>
+                <tbody id="wkRowsBody">
+                  {% include "partials/_expenses_rows_wk.html" %}
+                </tbody>
+              </table>
+              {% if total_count == 0 %}
+                <div class="text-muted small mt-2">Noch keine Ausgaben.</div>
+              {% endif %}
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body" id="wkDetail">
+            <div class="text-muted">Wähle links eine Ausgabe.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="tab-pane fade" id="tab-list" role="tabpanel">
+    <div class="card rounded-4 shadow-sm" id="list">
+      <div class="card-body">
+        <div class="d-flex gap-2 flex-wrap justify-content-between align-items-start" id="expensesListHeader">
+          <div>
+            <div class="fw-semibold">Liste</div>
+            <div class="small text-muted">Geladen: <span id="expenseLoadedCount">{{ rows|length }}</span> / <span id="expenseTotalCount">{{ total_count }}</span> Einträge</div>
+          </div>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm w-auto" id="expStatusFilter" title="Status">
+              <option value="" {% if not status_f %}selected{% endif %}>Alle Status</option>
+              <option value="open" {% if status_f=='open' %}selected{% endif %}>Offen</option>
+              <option value="partial" {% if status_f=='partial' %}selected{% endif %}>Teilweise</option>
+              <option value="paid" {% if status_f=='paid' %}selected{% endif %}>Bezahlt</option>
+              <option value="draft" {% if status_f=='draft' %}selected{% endif %}>Entwurf</option>
+              <option value="canceled" {% if status_f=='canceled' %}selected{% endif %}>Storniert</option>
+            </select>
+
+            <select class="form-select form-select-sm w-auto" id="expDueFilter" title="Fälligkeit">
+              <option value="" {% if not due_f %}selected{% endif %}>Alle Fälligkeiten</option>
+              <option value="overdue" {% if due_f=='overdue' %}selected{% endif %}>Überfällig</option>
+              <option value="due7" {% if due_f=='due7' %}selected{% endif %}>Fällig ≤ 7 Tage</option>
+              <option value="due30" {% if due_f=='due30' %}selected{% endif %}>Fällig ≤ 30 Tage</option>
+              <option value="nodue" {% if due_f=='nodue' %}selected{% endif %}>Ohne Fälligkeitsdatum</option>
+              <option value="hasdue" {% if due_f=='hasdue' %}selected{% endif %}>Mit Fälligkeitsdatum</option>
+            </select>
+
+            <select class="form-select form-select-sm w-auto" id="expSort" title="Sortierung">
+              <option value="created_at:desc" {% if sort=='created_at' and direction=='desc' %}selected{% endif %}>Neueste zuerst</option>
+              <option value="created_at:asc" {% if sort=='created_at' and direction=='asc' %}selected{% endif %}>Älteste zuerst</option>
+              <option value="due_date:asc" {% if sort=='due_date' and direction=='asc' %}selected{% endif %}>Fälligkeit (bald zuerst)</option>
+              <option value="due_date:desc" {% if sort=='due_date' and direction=='desc' %}selected{% endif %}>Fälligkeit (spät zuerst)</option>
+              <option value="invoice_date:desc" {% if sort=='invoice_date' and direction=='desc' %}selected{% endif %}>Rechnungsdatum (neu)</option>
+              <option value="gross_amount:desc" {% if sort=='gross_amount' and direction=='desc' %}selected{% endif %}>Betrag (hoch zuerst)</option>
+              <option value="supplier_name:asc" {% if sort=='supplier_name' and direction=='asc' %}selected{% endif %}>Lieferant A→Z</option>
+            </select>
+
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#expAdvFilters" aria-expanded="false" aria-controls="expAdvFilters">
+              <i class="bi bi-sliders2 me-1"></i>Mehr Filter
+            </button>
+
+            <input class="form-control form-control-sm w-auto" id="tableFilter" placeholder="Filter..." value="{{ q|e }}" data-server-search="1" data-server-anchor="list">
+
+            <select class="form-select form-select-sm w-auto" id="expensesPerPage" title="pro Seite">
+              <option value="25" {% if per_page==25 %}selected{% endif %}>25</option>
+              <option value="50" {% if per_page==50 %}selected{% endif %}>50</option>
+              <option value="100" {% if per_page==100 %}selected{% endif %}>100</option>
+              <option value="200" {% if per_page==200 %}selected{% endif %}>200</option>
+            </select>
+
+            <div class="collapse w-100" id="expAdvFilters">
+              <div class="d-flex gap-2 flex-wrap align-items-end mt-2">
+                <div class="small text-muted me-1">Fälligkeits‑Range</div>
+                <div>
+                  <label class="form-label small text-muted mb-1">von</label>
+                  <input class="form-control form-control-sm" type="date" id="expDueFrom" value="{{ due_from|e }}">
+                </div>
+                <div>
+                  <label class="form-label small text-muted mb-1">bis</label>
+                  <input class="form-control form-control-sm" type="date" id="expDueTo" value="{{ due_to|e }}">
+                </div>
+                <div class="d-flex gap-2">
+                  <button class="btn btn-sm btn-neo" type="button" id="btnApplyExpenseAdv"><i class="bi bi-check2 me-1"></i>Anwenden</button>
+                  <button class="btn btn-sm btn-outline-secondary" type="button" id="btnClearExpenseAdv"><i class="bi bi-x-lg me-1"></i>Reset</button>
+                </div>
+                <div class="small text-muted">Tipp: „Überfällig“ + Range = sehr schnelle Zahlungslisten.</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle" id="dataTable">
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Lieferant</th>
+                <th>Rechnungsnr.</th>
+                <th>Status</th>
+                <th class="text-end">Brutto</th>
+                <th class="text-end">Offen</th>
+                <th>Kategorie</th>
+                <th class="text-end">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="expenseListBody">
+              {% include "partials/_expenses_rows_list.html" %}
+            </tbody>
+          </table>
+          {% if total_count == 0 %}
+            <div class="text-muted small">Noch keine Ausgaben.</div>
+          {% endif %}
+
+          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2" id="expensesPager">
+            <div class="small text-muted">
+              Seite <span id="expensesPage">{{ page }}</span>
+              {% if q %}
+                <span class="ms-2 badge text-bg-light border">Server-Suche: {{ q }}</span>
+              {% endif %}
+            </div>
+            <div class="d-flex gap-2">
+              {% if page > 1 %}
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.expenses', page=page-1, per_page=per_page, q=q, status=status_f, due=due_f, due_from=due_from, due_to=due_to, sort=sort, dir=direction) }}#list"><i class="bi bi-arrow-left"></i> Zurück</a>
+              {% endif %}
+              {% if has_more %}
+                <button class="btn btn-sm btn-neo" type="button" id="btnLoadMoreExpenses"
+                        data-next-page="{{ page+1 }}" data-per-page="{{ per_page }}" data-q="{{ q|e }}" data-status="{{ status_f }}" data-due="{{ due_f }}" data-due-from="{{ due_from|e }}" data-due-to="{{ due_to|e }}" data-sort="{{ sort }}" data-dir="{{ direction }}" data-cursor="">
+                  <i class="bi bi-plus-circle me-1"></i>Mehr laden
+                </button>
+                <noscript>
+                  <a class="btn btn-sm btn-neo" href="{{ url_for('main.expenses', page=page+1, per_page=per_page, q=q, status=status_f, due=due_f, due_from=due_from, due_to=due_to, sort=sort, dir=direction) }}#list">Mehr laden</a>
+                </noscript>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Bank Capture ===== -->
+  <div class="tab-pane fade" id="tab-bank" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Unmatched Bankbewegungen</div>
+            <div class="text-muted small">1 Klick → Ausgabe erzeugen (bezahlt) + automatisch matchen.</div>
+          </div>
+          <div class="text-muted small">Mehr Details / Imports in <a href="{{ url_for('main.money') }}">Money</a>.</div>
+        </div>
+
+        {% if bank_unmatched|length == 0 %}
+          <div class="text-muted small mt-2">Keine offenen Bankbewegungen (oder noch kein Import).</div>
+        {% else %}
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Datum</th>
+                  <th>Text</th>
+                  <th class="text-end">Betrag</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for mv in bank_unmatched %}
+                <tr>
+                  <td class="text-muted">{{ mv.id }}</td>
+                  <td class="text-muted small">{{ mv.booking_date.isoformat() if mv.booking_date else "" }}</td>
+                  <td>
+                    <div class="fw-semibold">{{ mv.counterparty_name or mv.description }}</div>
+                    <div class="small text-muted">{{ mv.reference }}</div>
+                  </td>
+                  <td class="text-end">{{ "%.2f"|format(mv.amount or 0) }} {{ mv.currency or 'EUR' }}</td>
+                  <td class="text-end">
+                    <button class="btn btn-sm btn-outline-primary" onclick="createExpenseFromBank({{ mv.id }})">Als Ausgabe</button>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Beleg Inbox ===== -->
+  <div class="tab-pane fade" id="tab-inbox" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Beleg-Inbox (GoBD)</div>
+            <div class="text-muted small">Aus Beleg direkt eine Ausgabe anlegen (Premium).</div>
+          </div>
+          <div class="text-muted small">Upload/Versionen: <a href="{{ url_for('main.money') }}">Money → Belege</a></div>
+        </div>
+
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Beleg</th>
+                <th>Datum</th>
+                <th class="text-end">Brutto</th>
+                <th class="text-end">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in docs %}
+              <tr>
+                <td class="text-muted">{{ d.id }}</td>
+                <td>
+                  <div class="fw-semibold">{{ d.partner_name or 'Beleg' }}</div>
+                  <div class="small text-muted">{{ d.title }}</div>
+                </td>
+                <td class="text-muted small">{{ d.doc_date.isoformat() if d.doc_date else "" }}</td>
+                <td class="text-end">{{ "%.2f"|format(d.total_gross or 0) }} {{ d.currency or 'EUR' }}</td>
+                <td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="createExpenseFromDoc({{ d.id }})">Als Ausgabe</button></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if docs|length == 0 %}
+            <div class="text-muted small">Noch keine Belege.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Budgets ===== -->
+  <div class="tab-pane fade" id="tab-budgets" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Budgets</div>
+            <div class="text-muted small">Vergleich: Budget vs. Ausgaben (nach Kategorie/Projekt/Kostenstelle).</div>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#budgetModal" onclick="loadBudgets()">Budget anlegen</button>
+        </div>
+
+        <div id="budgetsBox" class="mt-2 text-muted small">Lade Budgets…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Regeln ===== -->
+  <div class="tab-pane fade" id="tab-rules" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Regeln (Auto-Kontierung)</div>
+            <div class="text-muted small">Wenn Lieferant/Text enthält … → Kategorie/Konto/Tags setzen.</div>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ruleModal" onclick="loadRules()">Regel anlegen</button>
+        </div>
+
+        <div id="rulesBox" class="mt-2 text-muted small">Lade Regeln…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Wiederkehrend ===== -->
+  <div class="tab-pane fade" id="tab-rec" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Wiederkehrende Ausgaben</div>
+            <div class="text-muted small">Abos/Fixkosten → erzeugen Drafts (Forecast-ready).</div>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#recModal" onclick="loadRecurring()">Abo anlegen</button>
+        </div>
+
+        <div id="recBox" class="mt-2 text-muted small">Lade Abos…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===== Details Modal (Edit + Payments + Match + Booking) ===== -->
+<div class="modal fade" id="expenseModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Ausgabe Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="expenseEditForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="custom_fields_json" id="expenseEditCustomFieldsJson">
+          <input type="hidden" name="id" id="editId">
+          <input type="hidden" name="lines_json" id="editLinesJson">
+
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+              <div>
+                <div class="fw-semibold" id="editTitle">—</div>
+                <div class="small text-muted" id="editMeta">—</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="bookExpense('draft')">Buchen · Draft</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" onclick="bookExpense('posted')">Buchen · Posted</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="status" id="editStatus">
+              <option value="open">Offen</option>
+              <option value="draft">Entwurf</option>
+              <option value="partial">Teilbezahlt</option>
+              <option value="paid">Bezahlt</option>
+              <option value="canceled">Storniert</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Fällig am</label>
+            <input class="form-control" name="due_date" id="editDueDate" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Ziel (Tage)</label>
+            <input class="form-control" name="payment_terms_days" id="editTerms">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung / FX</label>
+            <div class="input-group">
+              <input class="form-control" name="currency" id="editCurrency">
+              <input class="form-control" name="fx_rate" id="editFx">
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Lieferant</label>
+            <input class="form-control" name="supplier_name" id="editSupplierName" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Rechnungsnr.</label>
+            <input class="form-control" name="invoice_number" id="editInvoiceNo">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Rechnungsdatum</label>
+            <input class="form-control" name="invoice_date" id="editInvoiceDate">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Netto</label>
+            <input class="form-control" name="net_amount" id="editNet">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt</label>
+            <input class="form-control" name="vat_amount" id="editVat">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Brutto</label>
+            <input class="form-control" name="gross_amount" id="editGross">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt %</label>
+            <input class="form-control" name="vat_rate" id="editVatRate">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <input class="form-control" name="category" id="editCategory">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Projekt</label>
+            <input class="form-control" name="project" id="editProject">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kostenstelle</label>
+            <input class="form-control" name="cost_center" id="editCostCenter">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <input class="form-control" name="tags" id="editTags">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Konto / Gegenkonto</label>
+            <div class="input-group">
+              <input class="form-control" name="account_konto" id="editKonto" placeholder="Konto">
+              <input class="form-control" name="counter_account" id="editGegen" placeholder="Gegenkonto">
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">DATEV-Steuerschlüssel</label>
+            <input class="form-control" name="tax_key" id="editTaxKey">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" name="description" id="editDesc">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" name="notes" id="editNotes" rows="2"></textarea>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div>
+                  <div class="fw-semibold">Custom Fields</div>
+                  <div class="small text-muted">Zusatzfelder für diese Ausgabe (aus Einstellungen gepflegt).</div>
+                </div>
+                <span class="badge text-bg-light border" id="expenseEditCustomFieldsBadge">Lade…</span>
+              </div>
+              <div class="row g-2 mt-2" id="expenseEditCustomFieldsWrap">
+                <div class="col-12 text-muted small">Lade Felder…</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div>
+                  <div class="fw-semibold">Positionen</div>
+                  <div class="small text-muted">Bearbeiten → Speichern (Totals werden dann aus Positionen berechnet).</div>
+                </div>
+                <button class="btn btn-sm btn-outline-primary" type="button" onclick="addEditLineRow()">+ Position</button>
+              </div>
+              <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle" id="editLinesTable">
+                  <thead>
+                    <tr>
+                      <th>#</th><th>Text</th><th class="text-end">Menge</th><th class="text-end">Netto/Stk</th><th class="text-end">Netto</th><th class="text-end">USt %</th><th class="text-end">Brutto</th><th>Kategorie</th><th>Konto</th><th>Projekt</th><th class="text-end">%</th><th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="editLinesBody"></tbody>
+                </table>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="editRecalcFromLines()">Totals aus Positionen</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div>
+                  <div class="fw-semibold">Zahlungen</div>
+                  <div class="small text-muted">Teilzahlungen werden automatisch als Cashflow-Transactions erzeugt.</div>
+                </div>
+                <div class="small text-muted" id="paySummary">—</div>
+              </div>
+              <div id="paymentsList" class="mt-2"></div>
+              <div class="row g-2 mt-2">
+                <div class="col-md-3"><input class="form-control form-control-sm" id="payDate" placeholder="YYYY-MM-DD"></div>
+                <div class="col-md-3"><input class="form-control form-control-sm" id="payAmount" placeholder="Betrag"></div>
+                <div class="col-md-3"><input class="form-control form-control-sm" id="payMethod" placeholder="Methode"></div>
+                <div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-primary" type="button" onclick="addPayment()">Zahlung hinzufügen</button></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="border rounded-4 p-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+              <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div>
+                  <div class="fw-semibold">Bank-Matching</div>
+                  <div class="small text-muted">Vorschläge werden nach Betrag gezogen (Money bietet Full-Reconcile).</div>
+                </div>
+                <div class="small text-muted">OPOS: <span id="openItemHint">—</span></div>
+              </div>
+              <div id="bankSuggest" class="mt-2"></div>
+            </div>
+          </div>
+
+          <div class="col-12 d-flex gap-2 justify-content-end mt-2">
+            <button class="btn btn-primary" type="button" onclick="saveExpense()">Speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===== CSV Import Modal ===== -->
+<div class="modal fade" id="importCsvModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Ausgaben CSV Import</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small">Spalten (Beispiele): supplier_name, invoice_number, invoice_date, gross_amount, category …</div>
+        <form id="importCsvForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input class="form-control mt-2" type="file" name="file" accept=".csv,text/csv">
+          <button class="btn btn-primary mt-2" type="submit">Import starten</button>
+          <div class="small text-muted mt-2" id="importCsvResult"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Budget Modal ===== -->
+<div class="modal fade" id="budgetModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Budget anlegen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="budgetForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-12"><input class="form-control" name="name" placeholder="Name (optional)"></div>
+          <div class="col-md-6"><input class="form-control" name="category" placeholder="Kategorie (optional)"></div>
+          <div class="col-md-6"><input class="form-control" name="project" placeholder="Projekt (optional)"></div>
+          <div class="col-12"><input class="form-control" name="cost_center" placeholder="Kostenstelle (optional)"></div>
+          <div class="col-md-4"><input class="form-control" name="year" placeholder="Jahr"></div>
+          <div class="col-md-4"><input class="form-control" name="period" placeholder="Monat (1-12)"></div>
+          <div class="col-md-4"><input class="form-control" name="amount" placeholder="Budget Betrag"></div>
+          <div class="col-12 d-grid"><button class="btn btn-primary" type="submit">Speichern</button></div>
+          <div class="small text-muted" id="budgetResult"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Rule Modal ===== -->
+<div class="modal fade" id="ruleModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Regel anlegen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="ruleForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-12"><input class="form-control" name="name" placeholder="Name"></div>
+          <div class="col-12"><input class="form-control" name="supplier_contains" placeholder="Wenn Lieferant enthält…"></div>
+          <div class="col-12"><input class="form-control" name="text_contains" placeholder="Wenn Text/Beschreibung enthält…"></div>
+          <div class="col-md-4"><input class="form-control" name="set_category" placeholder="Set Kategorie"></div>
+          <div class="col-md-4"><input class="form-control" name="set_account_konto" placeholder="Set Konto"></div>
+          <div class="col-md-4"><input class="form-control" name="set_tax_key" placeholder="Set TaxKey"></div>
+          <div class="col-12"><input class="form-control" name="add_tags" placeholder="Add Tags (comma)"></div>
+          <div class="col-12 d-grid"><button class="btn btn-primary" type="submit">Speichern</button></div>
+          <div class="small text-muted" id="ruleResult"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Recurring Modal ===== -->
+<div class="modal fade" id="recModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Wiederkehrende Ausgabe</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="recForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-12"><input class="form-control" name="name" placeholder="Name"></div>
+          <div class="col-12"><input class="form-control" name="supplier_name" placeholder="Lieferant"></div>
+          <div class="col-md-6"><input class="form-control" name="category" placeholder="Kategorie"></div>
+          <div class="col-md-6"><input class="form-control" name="payment_method" placeholder="Zahlungsmethode"></div>
+          <div class="col-md-6"><input class="form-control" name="amount_gross" placeholder="Brutto"></div>
+          <div class="col-md-6"><input class="form-control" name="vat_rate" placeholder="USt %" value="19"></div>
+          <div class="col-12"><input class="form-control" name="rrule" placeholder="RRULE" value="FREQ=MONTHLY;INTERVAL=1"></div>
+          <div class="col-12"><input class="form-control" name="next_run_date" placeholder="Nächster Lauf (YYYY-MM-DD)"></div>
+          <div class="col-12 d-grid"><button class="btn btn-primary" type="submit">Speichern</button></div>
+          <div class="small text-muted" id="recResult"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.EXPENSES_PAGE_CFG = {
+    pricingUrl: {{ url_for('main.pricing')|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/pages/expenses_page.js', v='20260308_step5') }}"></script>
+{% endblock %}
+

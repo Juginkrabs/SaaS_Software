@@ -1,0 +1,946 @@
+{% extends "base.html" %}
+{% block title %}Preislisten · Katalog{% endblock %}
+
+{% block content %}
+{% set active_tab = 'price_lists' %}
+{% include "_catalog_nav.html" %}
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Preislisten</h1>
+    <div class="text-muted mt-1">Overrides pro Kunde/B2B/B2C/Projekt · Auswahl in Angebot/Rechnung (Modal + Typeahead).</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-neo" type="button" id="btnNewPL"><i class="bi bi-plus-lg me-1"></i>Neue Preisliste</button>
+    <button class="btn btn-neo-outline" type="button" id="btnReload"><i class="bi bi-arrow-clockwise me-1"></i>Reload</button>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-4">
+    <div class="card rounded-4 h-100" style="border:1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold mb-2">Listen</div>
+        <div class="list-group" id="plList"></div>
+        <div class="small text-muted mt-2">Tipp: „Standard“ ist einfach „keine Preisliste“ – die Basispreise aus dem Katalog werden verwendet.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-8">
+    <div class="card rounded-4" style="border:1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Details</div>
+            <div class="text-muted small" id="plSubtitle">Wähle eine Preisliste.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <div class="btn-group">
+              <button class="btn btn-outline-secondary dropdown-toggle" type="button" id="plCsvBtn" data-bs-toggle="dropdown" aria-expanded="false" disabled><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+              <ul class="dropdown-menu dropdown-menu-dark">
+                <li><a class="dropdown-item" id="plCsvTemplate" target="_blank"><i class="bi bi-download me-1"></i>Vorlage</a></li>
+                <li><a class="dropdown-item" id="plCsvExport" target="_blank"><i class="bi bi-box-arrow-down me-1"></i>Export</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><button class="dropdown-item" type="button" id="plCsvImport" disabled><i class="bi bi-upload me-1"></i>Import…</button></li>
+              </ul>
+            </div>
+            <button class="btn btn-outline-secondary" type="button" id="btnAddPLI" disabled><i class="bi bi-plus-circle me-1"></i>Item hinzufügen</button>
+            <button class="btn btn-outline-danger" type="button" id="btnDeletePL" disabled><i class="bi bi-trash me-1"></i>Deaktivieren</button>
+            <button class="btn btn-neo" type="button" id="btnSavePL" disabled><i class="bi bi-save me-1"></i>Speichern</button>
+          </div>
+        </div>
+
+        <hr class="my-3" style="border-color:rgba(255,255,255,.12);">
+
+        <form id="plForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="pl_id">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Name *</label>
+            <input class="form-control" name="name" id="pl_name" required placeholder="z.B. B2B, Retail, Projekt A">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" id="pl_currency" value="EUR">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="active" id="pl_active">
+              <option value="1" selected>aktiv</option>
+              <option value="0">inaktiv</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notiz</label>
+            <input class="form-control" name="note" id="pl_note" placeholder="optional">
+          </div>
+        </form>
+
+        <div class="row g-3 mt-2">
+          <div class="col-12 col-lg-6">
+            <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+              <div class="fw-semibold">Kunden-Zuweisung</div>
+              <div class="text-muted small">Optional: Kunde bekommt automatisch diese Preisliste.</div>
+              <div class="row g-2 mt-2 align-items-end">
+                <div class="col-12">
+                  <label class="form-label small text-muted mb-1">Kunde</label>
+                  <select class="form-select" id="custSel"></select>
+                </div>
+                <div class="col-12 d-flex gap-2">
+                  <button class="btn btn-outline-secondary" type="button" id="btnAssign" disabled><i class="bi bi-person-check me-1"></i>Zuweisen</button>
+                  <button class="btn btn-outline-danger" type="button" id="btnUnassign" disabled><i class="bi bi-person-x me-1"></i>Entfernen</button>
+                </div>
+                <div class="col-12">
+                  <div class="small text-muted" id="custHint">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 col-lg-6">
+            <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+              <div class="fw-semibold">Hinweis</div>
+              <div class="text-muted small">In Angebot/Rechnung kannst du die Preisliste auswählen. Bei Auswahl werden die Preise automatisch als „effective price“ aus Overrides berechnet.</div>
+              <div class="small text-muted mt-2"><i class="bi bi-lightning-charge me-1"></i>Premium: Modal-Picker + Inline-Typeahead.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fw-semibold mt-4">Items</div>
+        <div class="text-muted small">Override pro Katalog-Item. Leere Felder = Basiswert aus Katalog.</div>
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2" id="pliBulkBar" style="display:none;">
+          <div class="small text-muted"><i class="bi bi-check2-square me-1"></i><span id="pliBulkCount">0</span> ausgewählt</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" type="button" id="btnPliBulkEdit"><i class="bi bi-sliders me-1"></i>Bulk bearbeiten</button>
+            <button class="btn btn-sm btn-outline-danger" type="button" id="btnPliBulkDelete"><i class="bi bi-trash me-1"></i>Overrides löschen</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" id="btnPliBulkClear"><i class="bi bi-x-circle me-1"></i>Auswahl löschen</button>
+          </div>
+        </div>
+
+
+        <div class="table-responsive mt-2">
+          <table class="table table-dark table-hover align-middle mb-0" id="pliTbl">
+            <thead>
+              <tr>
+                <th style="width:44px;"><input class="form-check-input" type="checkbox" id="pliSelAll" title="Alle auswählen"></th>
+                <th style="min-width:260px;">Item</th>
+                <th style="min-width:160px;">Kategorie</th>
+                <th style="min-width:140px;">Basis</th>
+                <th style="min-width:160px;">Override</th>
+                <th style="min-width:120px;">MinQty</th>
+                <th style="width:140px;"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="small text-muted mt-2" id="plHint"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CSV Import Modal (Price List Items) -->
+<div class="modal fade" id="plCsvModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-filetype-csv me-2"></i>CSV Import (Preisliste Items)</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small">Erwartete Spalten: <code>sku,name,override_price_net,override_vat_rate,min_qty,note</code>. Trennzeichen: <b>;</b> oder <b>,</b>. SKU wird bevorzugt.</div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <input type="file" id="plCsvFile" accept=".csv,text/csv" hidden>
+          <button class="btn btn-neo" type="button" id="btnPlChooseCsv"><i class="bi bi-upload me-1"></i>Datei auswählen</button>
+          <a class="btn btn-neo-outline" id="plCsvTemplate2" target="_blank"><i class="bi bi-download me-1"></i>Vorlage</a>
+        </div>
+        <div class="mt-3 p-3 rounded-4" style="border:1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.02);">
+          <div class="fw-semibold" id="plCsvStatus">Wähle eine Datei…</div>
+          <div class="text-muted small" id="plCsvStatus2">Import läuft als Upsert (SKU/Name) in die ausgewählte Preisliste.</div>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+  <button class="btn btn-outline-secondary" type="button" id="btnPlCsvPreview"><i class="bi bi-eye me-1"></i>Prüfen (Preview)</button>
+  <button class="btn btn-neo" type="button" id="btnPlCsvApply" disabled><i class="bi bi-cloud-upload me-1"></i>Import anwenden</button>
+</div>
+<div class="mt-3" id="plCsvPreview" style="display:none;"></div>
+<div class="mt-3" id="plCsvResult" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Item Modal -->
+<div class="modal fade" id="pliModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title" id="pliModalTitle">Preisliste Item</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="pliForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="pli_id">
+          <input type="hidden" name="price_list_id" id="pli_pl_id">
+          <input type="hidden" name="catalog_item_id" id="pli_item_id">
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Katalog-Item suchen</label>
+            <input class="form-control" id="pliSearch" placeholder="Name, SKU, Tags …">
+            <div class="small text-muted mt-1">Wähle einen Treffer aus der Liste.</div>
+            <div class="list-group mt-2" id="pliResults" style="max-height: 260px; overflow:auto;"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+              <div class="fw-semibold mb-1">Override</div>
+              <div class="text-muted small">Leer lassen = Basiswert aus Katalog</div>
+
+              <div class="row g-2 mt-2">
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">Override Preis netto</label>
+                  <input class="form-control" name="override_price_net" id="pli_price" type="number" step="0.01" placeholder="leer = Basis">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">Override MwSt %</label>
+                  <input class="form-control" name="override_vat_rate" id="pli_vat" type="number" step="0.01" placeholder="leer = Basis">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">MinQty</label>
+                  <input class="form-control" name="min_qty" id="pli_min" type="number" step="0.01" value="1">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small text-muted mb-1">Notiz</label>
+                  <input class="form-control" name="note" id="pli_note" placeholder="optional">
+                </div>
+              </div>
+
+              <div class="d-flex gap-2 mt-3 justify-content-end">
+                <button class="btn btn-outline-danger" type="button" id="btnPliDelete"><i class="bi bi-trash me-1"></i>Löschen</button>
+                <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+              </div>
+
+              <div class="small text-muted mt-2" id="pliHint"></div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  const plList = document.getElementById('plList');
+  const pliTbody = document.querySelector('#pliTbl tbody');
+
+  const pl_id = document.getElementById('pl_id');
+  const pl_name = document.getElementById('pl_name');
+  const pl_currency = document.getElementById('pl_currency');
+  const pl_active = document.getElementById('pl_active');
+  const pl_note = document.getElementById('pl_note');
+  const plSubtitle = document.getElementById('plSubtitle');
+  const plHint = document.getElementById('plHint');
+
+  const btnSavePL = document.getElementById('btnSavePL');
+  const btnDeletePL = document.getElementById('btnDeletePL');
+  const btnAddPLI = document.getElementById('btnAddPLI');
+
+  // CSV controls (Punkt 1++)
+  const plCsvBtn = document.getElementById('plCsvBtn');
+  const plCsvTemplate = document.getElementById('plCsvTemplate');
+  const plCsvExport = document.getElementById('plCsvExport');
+  const plCsvImport = document.getElementById('plCsvImport');
+  const plCsvModalEl = document.getElementById('plCsvModal');
+  const plCsvModal = plCsvModalEl ? new bootstrap.Modal(plCsvModalEl) : null;
+  const plCsvFile = document.getElementById('plCsvFile');
+  const btnPlChooseCsv = document.getElementById('btnPlChooseCsv');
+  const plCsvTemplate2 = document.getElementById('plCsvTemplate2');
+  const plCsvStatus = document.getElementById('plCsvStatus');
+  const plCsvStatus2 = document.getElementById('plCsvStatus2');
+  const plCsvResult = document.getElementById('plCsvResult');
+
+  const custSel = document.getElementById('custSel');
+  const btnAssign = document.getElementById('btnAssign');
+  const btnUnassign = document.getElementById('btnUnassign');
+  const custHint = document.getElementById('custHint');
+
+  const pliModalEl = document.getElementById('pliModal');
+  const pliModal = pliModalEl ? new bootstrap.Modal(pliModalEl) : null;
+  const pliForm = document.getElementById('pliForm');
+  const pli_id = document.getElementById('pli_id');
+  const pli_pl_id = document.getElementById('pli_pl_id');
+  const pli_item_id = document.getElementById('pli_item_id');
+  const pliSearch = document.getElementById('pliSearch');
+  const pliResults = document.getElementById('pliResults');
+  const pli_price = document.getElementById('pli_price');
+  const pli_vat = document.getElementById('pli_vat');
+  const pli_min = document.getElementById('pli_min');
+  const pli_note = document.getElementById('pli_note');
+  const pliHint = document.getElementById('pliHint');
+
+  let priceLists = [];
+  let customers = [];
+  let selectedPL = null;
+  let pliItems = [];
+
+  let selectedPliIds = new Set();
+
+  // Bulk selection (Overrides) (Punkt 1++++)
+  const pliSelAll = document.getElementById('pliSelAll');
+  const pliBulkBar = document.getElementById('pliBulkBar');
+  const pliBulkCount = document.getElementById('pliBulkCount');
+  const btnPliBulkEdit = document.getElementById('btnPliBulkEdit');
+  const btnPliBulkDelete = document.getElementById('btnPliBulkDelete');
+  const btnPliBulkClear = document.getElementById('btnPliBulkClear');
+
+  const pliBulkModalEl = document.getElementById('pliBulkModal');
+  const pliBulkModal = pliBulkModalEl ? new bootstrap.Modal(pliBulkModalEl) : null;
+  const pliBulkForm = document.getElementById('pliBulkForm');
+  const pb_hint = document.getElementById('pb_hint');
+
+  function esc(s){
+    return String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  }
+  function euro(n){
+    try { return new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'}).format(Number(n||0)); } catch(e){ return '0,00 €'; }
+
+
+  // One-click undo for catalog imports (Punkt 1++++)
+  window.__undoCatalogImport = async function(importLogId){
+    if(!importLogId) return;
+    if(!confirm('Import wirklich rückgängig machen?')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(importLogId));
+    const res = await apiPost('/api/catalog/import-logs/undo', fd);
+    if(res.ok){
+      try{ notify('Import rückgängig ✓', 'success'); }catch(e){}
+      return true;
+    }
+    alert('Fehler: ' + (res.error||''));
+    return false;
+  };
+  }
+
+  async function loadAll(){
+    const plRes = await apiGet('/api/catalog/price-lists');
+    priceLists = plRes.ok ? (plRes.price_lists||[]) : [];
+    const custRes = await apiGet('/api/catalog/customers');
+    customers = custRes.ok ? (custRes.customers||[]) : [];
+    renderPLList();
+    renderCustomerSelect();
+
+    if(!selectedPL && priceLists.length){
+      selectPL(priceLists[0].id);
+    } else if(selectedPL){
+      selectPL(selectedPL.id);
+    } else {
+      clearDetails();
+    }
+  }
+
+  function renderPLList(){
+    if(!priceLists.length){
+      plList.innerHTML = '<div class="text-muted small">Keine Preislisten.</div>';
+      return;
+    }
+    plList.innerHTML = priceLists.map(pl => {
+      const activeBadge = pl.active ? '<span class="badge text-bg-success ms-2">aktiv</span>' : '<span class="badge text-bg-secondary ms-2">inaktiv</span>';
+      const isSel = selectedPL && Number(selectedPL.id)===Number(pl.id);
+      return `<button type="button" class="list-group-item list-group-item-action ${isSel?'active':''}" data-pl="${pl.id}">
+        <div class="d-flex align-items-center justify-content-between">
+          <div class="text-truncate"><i class="bi bi-card-checklist me-2"></i>${esc(pl.name)}</div>
+          <div>${activeBadge}</div>
+        </div>
+        <div class="small text-muted text-truncate">${esc(pl.note||'')}</div>
+      </button>`;
+    }).join('');
+  }
+
+  function renderCustomerSelect(){
+    custSel.innerHTML = '<option value="">—</option>' + customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    btnAssign.disabled = true;
+    btnUnassign.disabled = true;
+    custHint.textContent = '—';
+  }
+
+  async function selectPL(id){
+    selectedPL = priceLists.find(p => Number(p.id)===Number(id)) || null;
+    renderPLList();
+    if(!selectedPL){
+      clearDetails();
+      return;
+    }
+
+    pl_id.value = String(selectedPL.id);
+    pl_name.value = selectedPL.name || '';
+    pl_currency.value = selectedPL.currency || 'EUR';
+    pl_active.value = selectedPL.active ? '1' : '0';
+    pl_note.value = selectedPL.note || '';
+    plSubtitle.textContent = 'Preisliste #' + selectedPL.id;
+
+    btnSavePL.disabled = false;
+    btnDeletePL.disabled = false;
+    btnAddPLI.disabled = false;
+
+    // enable CSV links
+    if(plCsvBtn){
+      plCsvBtn.disabled = false;
+      const base = `/api/catalog/price-lists/items/export-csv?price_list_id=${selectedPL.id}`;
+      if(plCsvTemplate) plCsvTemplate.href = base + '&template=1';
+      if(plCsvExport) plCsvExport.href = base;
+      if(plCsvTemplate2) plCsvTemplate2.href = base + '&template=1';
+    }
+    if(plCsvImport) plCsvImport.disabled = false;
+
+    await loadPLItems();
+  }
+
+  function clearDetails(){
+    pl_id.value='';
+    pl_name.value='';
+    pl_currency.value='EUR';
+    pl_active.value='1';
+    pl_note.value='';
+    plSubtitle.textContent='Wähle eine Preisliste.';
+    plHint.textContent='';
+    btnSavePL.disabled = true;
+    btnDeletePL.disabled = true;
+    btnAddPLI.disabled = true;
+    if(plCsvBtn) plCsvBtn.disabled = true;
+    if(plCsvImport) plCsvImport.disabled = true;
+    pliTbody.innerHTML = '<tr><td colspan="7" class="text-muted small">—</td></tr>';
+  }
+
+  function showPlCsvModal(){
+    if(!selectedPL) return;
+    if(plCsvStatus) plCsvStatus.textContent = 'Wähle eine Datei…';
+    if(plCsvStatus2) plCsvStatus2.textContent = `Import in Preisliste: ${selectedPL.name||('#'+selectedPL.id)}`;
+    if(plCsvResult){ plCsvResult.style.display='none'; plCsvResult.innerHTML=''; }
+    const pv = document.getElementById('plCsvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+    const btnApply = document.getElementById('btnPlCsvApply');
+    if(btnApply) btnApply.disabled = true;
+    plCsvModal?.show();
+  }
+
+  async function runPlCsvImport(file){
+    if(!selectedPL || !file) return;
+    if(plCsvStatus) plCsvStatus.textContent = 'Import läuft…';
+    if(plCsvStatus2) plCsvStatus2.textContent = file.name;
+    if(plCsvResult){ plCsvResult.style.display='none'; plCsvResult.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('price_list_id', String(selectedPL.id));
+    fd.append('file', file);
+    const res = await apiPost('/api/catalog/price-lists/items/import-csv', fd);
+    if(!res.ok){
+      if(plCsvStatus) plCsvStatus.textContent = 'Fehler';
+      if(plCsvStatus2) plCsvStatus2.textContent = res.error || 'Import fehlgeschlagen.';
+      return;
+    }
+    if(plCsvStatus) plCsvStatus.textContent = 'Import abgeschlossen ✓';
+    if(plCsvStatus2) plCsvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+    const errs = (res.errors||[]);
+    if(plCsvResult){
+      plCsvResult.style.display='block';
+      plCsvResult.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Zusammenfassung</div>
+          <div class="text-muted small mt-1">Neu: <b>${res.created||0}</b> · Aktualisiert: <b>${res.updated||0}</b> · Übersprungen: <b>${res.skipped||0}</b></div>
+          ${errs.length ? `<div class="mt-2"><div class="fw-semibold">Hinweise/Fehler (max 50)</div><ul class="small text-muted ps-3 mb-0">${errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>` : `<div class="small text-muted mt-2">Keine Fehler gemeldet.</div>`}
+          ${res.import_log_id ? `<div class="mt-3 d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-danger" type="button" onclick="window.__undoCatalogImport(${res.import_log_id})"><i class="bi bi-arrow-counterclockwise me-1"></i>Undo Import</button>
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/catalog/import-logs"><i class="bi bi-clock-history me-1"></i>Import-Logs</a>
+          </div>` : ''}
+
+        </div>
+      `;
+    }
+    await loadPLItems();
+  }
+
+  async function loadPLItems(){
+    if(!selectedPL) return;
+    const url = new URL(location.origin + '/api/catalog/price-lists/items');
+    url.searchParams.set('price_list_id', String(selectedPL.id));
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    if(res.ok){
+      pliItems = res.items || [];
+      selectedPliIds = new Set();
+      renderPLItems();
+      plHint.textContent = 'Items: ' + pliItems.length;
+    } else {
+      pliTbody.innerHTML = '<tr><td colspan="7" class="text-muted small">Fehler beim Laden.</td></tr>';
+    }
+  }
+
+  function renderPLItems(){
+    if(!pliItems.length){
+      pliTbody.innerHTML = '<tr><td colspan="7" class="text-muted small">Keine Overrides.</td></tr>';
+      updatePliBulkBar();
+      return;
+    }
+    pliTbody.innerHTML = pliItems.map(x=>`
+      <tr>
+        <td><input class="form-check-input pli-sel" type="checkbox" data-id="${x.id}" ${selectedPliIds.has(Number(x.id))?"checked":""}></td>
+        <td>
+          <div class="fw-semibold">${esc(x.name)}</div>
+          <div class="text-muted small">${esc(x.sku||'')} · ${esc(x.kind||'')}</div>
+        </td>
+        <td class="small">${esc(x.category||'')}</td>
+        <td class="small">${euro(x.base_price_net)} · ${Number(x.base_vat_rate||0)}%</td>
+        <td class="small">${euro(x.effective_price_net)} · ${Number(x.effective_vat_rate||0)}%</td>
+        <td class="small">${Number(x.min_qty||1)}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-secondary" type="button" data-act="edit" data-id="${x.id}"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger" type="button" data-act="del" data-id="${x.id}"><i class="bi bi-x-lg"></i></button>
+        </td>
+      </tr>
+    `).join('');
+    updatePliBulkBar();
+  }
+
+  function updatePliBulkBar(){
+    const n = selectedPliIds.size;
+    if(pliBulkBar) pliBulkBar.style.display = n ? 'flex' : 'none';
+    if(pliBulkCount) pliBulkCount.textContent = String(n);
+    if(pliSelAll){
+      const visibleIds = pliItems.map(x=>Number(x.id));
+      const allSel = visibleIds.length && visibleIds.every(id=>selectedPliIds.has(id));
+      pliSelAll.checked = !!allSel;
+      pliSelAll.indeterminate = !allSel && visibleIds.some(id=>selectedPliIds.has(id));
+    }
+  }
+
+
+  async function savePL(){
+    if(!selectedPL) return;
+    const fd = new FormData(document.getElementById('plForm'));
+    const res = await apiPost('/api/catalog/price-lists/upsert', fd);
+    if(res.ok){
+      plHint.textContent = 'Gespeichert ✓';
+      await loadAll();
+      // keep selection
+      selectPL(selectedPL.id);
+    } else {
+      plHint.textContent = 'Fehler: ' + (res.error||'');
+    }
+  }
+
+  async function deletePL(force){
+    if(!selectedPL) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(selectedPL.id));
+    if(force) fd.append('force','1');
+    const res = await apiPost('/api/catalog/price-lists/delete', fd);
+    if(res.ok){
+      selectedPL = null;
+      await loadAll();
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  function openPliNew(){
+    if(!selectedPL) return;
+    document.getElementById('pliModalTitle').textContent = 'Item hinzufügen';
+    pli_id.value = '';
+    pli_pl_id.value = String(selectedPL.id);
+    pli_item_id.value = '';
+    pliSearch.value = '';
+    pliResults.innerHTML = '<div class="text-muted small">Tippe zum Suchen…</div>';
+    pli_price.value = '';
+    pli_vat.value = '';
+    pli_min.value = '1';
+    pli_note.value = '';
+    pliHint.textContent = '';
+    pliModal?.show();
+    setTimeout(()=>pliSearch.focus(), 150);
+  }
+
+  function openPliEdit(id){
+    const x = pliItems.find(z => Number(z.id)===Number(id));
+    if(!x) return;
+    document.getElementById('pliModalTitle').textContent = 'Override bearbeiten';
+    pli_id.value = String(x.id);
+    pli_pl_id.value = String(selectedPL.id);
+    pli_item_id.value = String(x.catalog_item_id);
+    pliSearch.value = (x.sku ? (x.sku + ' · ') : '') + (x.name || '');
+    pliResults.innerHTML = '<div class="text-muted small">—</div>';
+    pli_price.value = (x.override_price_net===null || x.override_price_net===undefined) ? '' : String(x.override_price_net);
+    pli_vat.value = (x.override_vat_rate===null || x.override_vat_rate===undefined) ? '' : String(x.override_vat_rate);
+    pli_min.value = String(Number(x.min_qty||1));
+    pli_note.value = x.note || '';
+    pliHint.textContent = '';
+    pliModal?.show();
+  }
+
+  let searchTimer = null;
+  async function doSearch(){
+    if(!selectedPL) return;
+    const q = (pliSearch.value||'').trim();
+    if(!q){
+      pliResults.innerHTML = '<div class="text-muted small">Tippe zum Suchen…</div>';
+      return;
+    }
+    const url = new URL(location.origin + '/api/catalog/items/search');
+    url.searchParams.set('q', q);
+    url.searchParams.set('price_list_id', String(selectedPL.id));
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    if(!res.ok){
+      pliResults.innerHTML = '<div class="text-muted small">Fehler.</div>';
+      return;
+    }
+    const arr = res.items || [];
+    if(!arr.length){
+      pliResults.innerHTML = '<div class="text-muted small">Keine Treffer.</div>';
+      return;
+    }
+    pliResults.innerHTML = arr.map(it=>`
+      <button type="button" class="list-group-item list-group-item-action" data-item="${it.id}">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <div class="text-truncate"><span class="fw-semibold">${esc(it.name)}</span> <span class="text-muted small">${esc(it.sku||'')}</span></div>
+          <div class="small text-muted">${euro(it.price_net)} · ${Number(it.vat_rate||0)}%</div>
+        </div>
+        <div class="small text-muted text-truncate">${esc(it.category||'')}</div>
+      </button>
+    `).join('');
+    updatePliBulkBar();
+  }
+
+  pliSearch?.addEventListener('input', ()=>{
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(doSearch, 220);
+  });
+
+  pliResults?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('[data-item]');
+    if(!btn) return;
+    const id = Number(btn.getAttribute('data-item')||0);
+    pli_item_id.value = String(id);
+    // keep search field as is
+    pliHint.textContent = 'Ausgewählt ✓';
+  });
+
+  async function savePLI(){
+    if(!selectedPL) return;
+    if(!pli_item_id.value){
+      pliHint.textContent = 'Bitte ein Item auswählen.';
+      return;
+    }
+    const fd = new FormData(pliForm);
+    const res = await apiPost('/api/catalog/price-lists/items/upsert', fd);
+    if(res.ok){
+      pliHint.textContent = 'Gespeichert ✓';
+      await loadPLItems();
+      setTimeout(()=>pliModal?.hide(), 300);
+    } else {
+      pliHint.textContent = 'Fehler: ' + (res.error||'');
+    }
+  }
+
+  async function deletePLI(id){
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(id));
+    const res = await apiPost('/api/catalog/price-lists/items/delete', fd);
+    if(res.ok){
+      await loadPLItems();
+      pliModal?.hide();
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  async function refreshCustHint(){
+    const cid = Number(custSel.value||0);
+    if(!cid){
+      custHint.textContent = '—';
+      btnAssign.disabled = true;
+      btnUnassign.disabled = true;
+      return;
+    }
+    const url = new URL(location.origin + '/api/catalog/customer-price-list/get');
+    url.searchParams.set('customer_id', String(cid));
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    const assigned = res.ok ? res.price_list_id : null;
+    if(assigned){
+      const pl = priceLists.find(p => Number(p.id)===Number(assigned));
+      custHint.textContent = 'Zugewiesen: ' + (pl ? pl.name : ('#'+assigned));
+      btnUnassign.disabled = false;
+    } else {
+      custHint.textContent = 'Keine Preisliste zugewiesen.';
+      btnUnassign.disabled = true;
+    }
+    btnAssign.disabled = !selectedPL;
+  }
+
+  custSel?.addEventListener('change', refreshCustHint);
+
+  async function assignCustomer(){
+    if(!selectedPL) return;
+    const cid = Number(custSel.value||0);
+    if(!cid) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('customer_id', String(cid));
+    fd.append('price_list_id', String(selectedPL.id));
+    const res = await apiPost('/api/catalog/customer-price-list/set', fd);
+    if(res.ok){
+      await refreshCustHint();
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  async function unassignCustomer(){
+    const cid = Number(custSel.value||0);
+    if(!cid) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('customer_id', String(cid));
+    fd.append('price_list_id', '');
+    const res = await apiPost('/api/catalog/customer-price-list/set', fd);
+    if(res.ok){
+      await refreshCustHint();
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  btnAssign?.addEventListener('click', assignCustomer);
+  btnUnassign?.addEventListener('click', unassignCustomer);
+
+  plList?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('[data-pl]');
+    if(!btn) return;
+    const id = Number(btn.getAttribute('data-pl')||0);
+    selectPL(id);
+    refreshCustHint();
+  });
+
+  document.getElementById('btnReload')?.addEventListener('click', loadAll);
+
+  document.getElementById('btnNewPL')?.addEventListener('click', async ()=>{
+    // Create new empty and select
+    const name = prompt('Name der neuen Preisliste?');
+    if(!name) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('name', name);
+    fd.append('currency', 'EUR');
+    fd.append('active', '1');
+    const res = await apiPost('/api/catalog/price-lists/upsert', fd);
+    if(res.ok){
+      await loadAll();
+      const newId = res.price_list?.id;
+      if(newId) selectPL(newId);
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  });
+
+  btnSavePL?.addEventListener('click', savePL);
+
+  btnDeletePL?.addEventListener('click', ()=>{
+    if(!selectedPL) return;
+    if(selectedPL.active){
+      if(confirm('Preisliste deaktivieren? (Empfohlen)')){
+        deletePL(false);
+      }
+    } else {
+      if(confirm('Force-Löschen? Entfernt auch Items & Zuweisungen.')){
+        deletePL(true);
+      }
+    }
+  });
+
+  btnAddPLI?.addEventListener('click', openPliNew);
+  pliForm?.addEventListener('submit', (e)=>{ e.preventDefault(); savePLI(); });
+
+  document.getElementById('btnPliDelete')?.addEventListener('click', ()=>{
+    const id = Number(pli_id.value||0);
+    if(!id){ pliModal?.hide(); return; }
+    if(confirm('Override löschen?')){
+      deletePLI(id);
+    }
+  });
+
+  pliTbody?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const act = btn.getAttribute('data-act');
+    const id = Number(btn.getAttribute('data-id')||0);
+    if(act==='edit') openPliEdit(id);
+    if(act==='del'){
+      if(confirm('Override löschen?')){
+        deletePLI(id);
+      }
+    }
+  });
+
+  // CSV import/export (enabled when a list is selected)
+  plCsvImport?.addEventListener('click', ()=>{
+    if(plCsvImport.disabled) return;
+    showPlCsvModal();
+  });
+  btnPlChooseCsv?.addEventListener('click', ()=> plCsvFile?.click());
+  let plCsvSelectedFile = null;
+
+  async function runPlCsvPreview(file){
+    if(!file || !selectedPL) return;
+    plCsvSelectedFile = file;
+    if(plCsvStatus) plCsvStatus.textContent = 'Preview läuft…';
+    if(plCsvStatus2) plCsvStatus2.textContent = file.name;
+    if(plCsvResult){ plCsvResult.style.display='none'; plCsvResult.innerHTML=''; }
+    const pv = document.getElementById('plCsvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('price_list_id', String(selectedPL.id));
+    fd.append('file', file);
+    const res = await apiPost('/api/catalog/price-lists/items/preview-csv', fd);
+    if(!res.ok){
+      if(plCsvStatus) plCsvStatus.textContent = 'Fehler';
+      if(plCsvStatus2) plCsvStatus2.textContent = res.error || 'Preview fehlgeschlagen.';
+      return;
+    }
+    if(plCsvStatus) plCsvStatus.textContent = 'Preview ✓';
+    if(plCsvStatus2) plCsvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+
+    const btnApply = document.getElementById('btnPlCsvApply');
+    if(btnApply) btnApply.disabled = false;
+
+    if(pv){
+      const rows = res.preview || [];
+      pv.style.display='block';
+      pv.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Preview (max. ${rows.length})</div>
+  
+        <div class="table-responsive mt-2">
+            <table class="table table-dark table-sm align-middle mb-0">
+              <thead><tr><th>#</th><th>Aktion</th><th>Item</th><th>Override Preis</th><th>Override MwSt</th><th>MinQty</th><th>Hinweise</th></tr></thead>
+              <tbody>
+                ${rows.map(r=>`
+                  <tr>
+                    <td class="small">${r.row}</td>
+                    <td class="small">${r.action==='create' ? '<span class="badge text-bg-success">neu</span>' : (r.action==='skip' ? '<span class="badge text-bg-secondary">skip</span>' : '<span class="badge text-bg-info">update</span>')}</td>
+                    <td class="small">${escapeHtml((r.sku? (r.sku+' · ') : '') + (r.name||''))}</td>
+                    <td class="small">${r.override_price_net==null?'':Number(r.override_price_net||0).toFixed(2)}</td>
+                    <td class="small">${r.override_vat_rate==null?'':Number(r.override_vat_rate||0)}</td>
+                    <td class="small">${Number(r.min_qty||1)}</td>
+                    <td class="small">
+                      ${r.diff ? `<div class="text-info small"><i class="bi bi-arrow-left-right me-1"></i>${Object.keys(r.diff).slice(0,8).map(k=>`<code>${escapeHtml(k)}</code>`).join(" ")}</div>` : ""}
+                      ${(r.issues||[]).length ? `<div class="text-warning small">${(r.issues||[]).map(i=>escapeHtml(i)).join("<br>")}</div>` : `<div class="text-muted small">—</div>`}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+  }
+
+  document.getElementById('btnPlCsvPreview')?.addEventListener('click', ()=>{ if(plCsvSelectedFile) runPlCsvPreview(plCsvSelectedFile); });
+  document.getElementById('btnPlCsvApply')?.addEventListener('click', ()=>{ if(plCsvSelectedFile) runPlCsvImport(plCsvSelectedFile); });
+
+  plCsvFile?.addEventListener('change', ()=>{
+    const f = plCsvFile.files && plCsvFile.files[0];
+    if(f) runPlCsvPreview(f);
+  });
+
+
+
+  // Selection handling for overrides
+  pliSelAll?.addEventListener('change', ()=>{
+    const visibleIds = pliItems.map(x=>Number(x.id));
+    if(pliSelAll.checked){
+      visibleIds.forEach(id=>selectedPliIds.add(id));
+    } else {
+      visibleIds.forEach(id=>selectedPliIds.delete(id));
+    }
+    renderPLItems();
+  });
+
+  pliTbody?.addEventListener('change', (e)=>{
+    const cb = e.target.closest('input.pli-sel');
+    if(!cb) return;
+    const id = Number(cb.getAttribute('data-id')||0);
+    if(!id) return;
+    if(cb.checked) selectedPliIds.add(id); else selectedPliIds.delete(id);
+    updatePliBulkBar();
+  });
+
+  btnPliBulkClear?.addEventListener('click', ()=>{ selectedPliIds = new Set(); renderPLItems(); });
+
+  function openPliBulk(){
+    if(!selectedPliIds.size || !selectedPL) return;
+    if(pb_hint) pb_hint.textContent = selectedPliIds.size + ' Overrides ausgewählt.';
+    try{ document.getElementById('pb_price').value=''; }catch(e){}
+    try{ document.getElementById('pb_factor').value=''; }catch(e){}
+    try{ document.getElementById('pb_delta').value=''; }catch(e){}
+    try{ document.getElementById('pb_vat').value=''; }catch(e){}
+    try{ document.getElementById('pb_min').value=''; }catch(e){}
+    try{ document.getElementById('pb_note').value=''; }catch(e){}
+    try{ document.getElementById('pb_note_mode').value='append'; }catch(e){}
+    pliBulkModal?.show();
+  }
+
+  btnPliBulkEdit?.addEventListener('click', openPliBulk);
+
+  async function runPliBulk(mode){
+    if(!selectedPL || !selectedPliIds.size) return;
+    const fd = new FormData(pliBulkForm || undefined);
+    fd.append('price_list_id', String(selectedPL.id));
+    fd.append('ids_json', JSON.stringify(Array.from(selectedPliIds)));
+    if(mode) fd.append('mode', mode);
+    const res = await apiPost('/api/catalog/price-lists/items/bulk-update', fd);
+    if(res.ok){
+      selectedPliIds = new Set();
+      pliBulkModal?.hide();
+      await loadPLItems();
+      try{ notify('Bulk-Update angewendet ✓', 'success'); }catch(e){}
+    } else {
+      if(pb_hint) pb_hint.textContent = 'Fehler: ' + (res.error||'');
+      else alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  btnPliBulkDelete?.addEventListener('click', async ()=>{
+    if(!selectedPliIds.size || !selectedPL) return;
+    if(!confirm('Ausgewählte Overrides wirklich löschen?')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('price_list_id', String(selectedPL.id));
+    fd.append('ids_json', JSON.stringify(Array.from(selectedPliIds)));
+    fd.append('mode', 'delete');
+    const res = await apiPost('/api/catalog/price-lists/items/bulk-update', fd);
+    if(res.ok){
+      selectedPliIds = new Set();
+      await loadPLItems();
+      try{ notify('Overrides gelöscht ✓', 'success'); }catch(e){}
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  });
+
+  pliBulkForm?.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    await runPliBulk('');
+  });
+  loadAll();
+})();
+</script>
+{% endblock %}

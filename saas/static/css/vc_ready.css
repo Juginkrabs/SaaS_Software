@@ -1,0 +1,292 @@
+/* ======================================================
+   VC Funding Ready — Max Effects Pack (opt-in via data-vc)
+   - Animated gradient borders
+   - Shader-like drifting light fields
+   - Noise texture overlay
+   - Premium motion + subtle bloom
+   ====================================================== */
+
+/* Allow custom animated angle in modern browsers */
+@property --vc-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+body.app[data-vc="1"]{
+  --vc-angle: 0deg;
+  --vc-bloom: 0.18;
+  --vc-bloom2: 0.10;
+  --vc-noise-opacity: .08;
+  --vc-border-opacity: .70;
+  --vc-border-blur: 0px;
+  --vc-field-opacity: .22;
+}
+
+/* Performance mode (less GPU/blur) */
+body.app[data-vc="1"][data-power="low"]{
+  --vc-bloom: 0.08;
+  --vc-bloom2: 0.06;
+  --vc-noise-opacity: .05;
+  --vc-border-opacity: .45;
+  --vc-field-opacity: .12;
+  --vc-border-blur: 0px;
+}
+body.app[data-vc="1"][data-power="low"]::after{
+  filter: blur(46px) saturate(1.02);
+}
+body.app[data-vc="1"][data-power="low"] .vc-border::before,
+body.app[data-vc="1"][data-power="low"] .card.rounded-4::before{
+  animation: none !important;
+}
+
+/* Background canvas (WebGL particles) */
+#vcBg{
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+  opacity: .85;
+  mix-blend-mode: screen;
+}
+
+/* Shader-ish drifting light fields + noise */
+body.app[data-vc="1"]::after{
+  content: "";
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(900px circle at 18% 12%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 58%),
+    radial-gradient(820px circle at 85% 8%, color-mix(in srgb, var(--accent2) 22%, transparent), transparent 60%),
+    conic-gradient(from var(--vc-angle) at 50% 50%,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      color-mix(in srgb, var(--accent2) 18%, transparent),
+      color-mix(in srgb, var(--accent) 18%, transparent)),
+    url("../img/noise.png");
+  background-size: auto, auto, auto, 256px 256px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  opacity: var(--vc-field-opacity);
+  filter: blur(52px) saturate(1.10);
+  transform: translate3d(0,0,0);
+  animation: vcFieldDrift 18s ease-in-out infinite;
+}
+
+@keyframes vcFieldDrift{
+  0%{ transform: translate3d(-2%, -1%, 0) rotate(-1.5deg); --vc-angle: 0deg; }
+  50%{ transform: translate3d(2%, 1.5%, 0) rotate(1.7deg); --vc-angle: 180deg; }
+  100%{ transform: translate3d(-2%, -1%, 0) rotate(-1.5deg); --vc-angle: 360deg; }
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce){
+  body.app[data-vc="1"]::after{ animation: none; }
+}
+
+/* Ensure content is above fx layers */
+body.app{ position: relative; }
+body.app > *:not(#vcBg):not(#vcShader):not(#vcFluid):not(#vc3dScene){ position: relative; z-index: 2; }
+
+/* Animated gradient border (premium ring) */
+.vc-border{
+  position: relative;
+  overflow: hidden;
+}
+.vc-border::before{
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--vc-angle),
+    color-mix(in srgb, var(--accent) 92%, white 0%),
+    color-mix(in srgb, var(--accent2) 92%, white 0%),
+    color-mix(in srgb, var(--accent) 92%, white 0%)
+  );
+  opacity: var(--vc-border-opacity);
+  filter: blur(var(--vc-border-blur));
+  pointer-events: none;
+  /* show only the border */
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+}
+.vc-border::after{
+  content: "";
+  position: absolute;
+  inset: -22px;
+  border-radius: inherit;
+  background: radial-gradient(closest-side, var(--glow), transparent 70%),
+              radial-gradient(closest-side, var(--glow2), transparent 72%);
+  opacity: var(--vc-bloom);
+  filter: blur(28px);
+  pointer-events: none;
+  transform: translate3d(0,0,0);
+}
+
+@media (prefers-reduced-motion: no-preference){
+  .vc-border::before{ animation: vcBorderSpin 10s linear infinite; }
+}
+@keyframes vcBorderSpin{ to{ --vc-angle: 360deg; } }
+
+/* Apply VC border subtly across core surfaces (no functional impact) */
+body.app[data-vc="1"] .main-card-3d{ border-radius: var(--radius-xl); }
+body.app[data-vc="1"] .main-card-3d{ isolation: isolate; }
+body.app[data-vc="1"] .main-card-3d{ box-shadow: 0 22px 120px rgba(0,0,0,.55); }
+body.app[data-vc="1"] .main-card-3d{ background: transparent; }
+body.app[data-vc="1"] .main-card-3d{ }
+body.app[data-vc="1"] .main-card-3d{ }
+
+/* Cards get a soft ring (only when preset is neon OR explicitly VC) */
+body.app[data-vc="1"] .card{
+  border-color: color-mix(in srgb, var(--border2) 70%, transparent);
+  background: color-mix(in srgb, var(--surface2) 92%, transparent);
+}
+body.app[data-vc="1"] .card.rounded-4{ position: relative; }
+body.app[data-vc="1"] .card.rounded-4{ overflow: hidden; }
+body.app[data-vc="1"] .card.rounded-4::before{
+  content:"";
+  position:absolute;
+  inset:-1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--vc-angle),
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    color-mix(in srgb, var(--accent2) 55%, transparent),
+    color-mix(in srgb, var(--accent) 55%, transparent)
+  );
+  opacity: .22;
+  pointer-events:none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+}
+@media (prefers-reduced-motion: no-preference){
+  body.app[data-vc="1"] .card.rounded-4::before{ animation: vcBorderSpin 14s linear infinite; }
+}
+
+/* Ultra-premium hover bloom */
+body.app[data-vc="1"] .card:hover{
+  box-shadow: 0 20px 90px rgba(0,0,0,.44), 0 0 0 1px rgba(255,255,255,.06) inset, 0 0 70px color-mix(in srgb, var(--accent2) 22%, transparent);
+  transform: translateY(-2px);
+}
+
+/* VC Pulse graph card */
+body.app[data-vc="1"] .vc-pulse-wrap{
+  position: relative;
+  height: 120px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background:
+    radial-gradient(650px circle at 15% 25%, color-mix(in srgb, var(--glow) 55%, transparent), transparent 60%),
+    radial-gradient(700px circle at 85% 35%, color-mix(in srgb, var(--glow2) 45%, transparent), transparent 62%),
+    rgba(255,255,255,.03);
+  overflow: hidden;
+}
+body.app[data-vc="1"] .vc-pulse-wrap::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background-image: linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: .12;
+  mask-image: radial-gradient(55% 70% at 50% 50%, #000 0%, transparent 70%);
+  pointer-events:none;
+}
+
+/* Keep the FX layer ordering sane */
+.pagefx, .cursor-glow, .nav-progress{ z-index: 2500; }
+
+
+/* Light mode tuning (avoid washing out) */
+body.app[data-vc="1"][data-mode="light"] #vcBg{
+  opacity: .30;
+  mix-blend-mode: multiply;
+}
+body.app[data-vc="1"][data-mode="light"]::after{
+  opacity: .10;
+  filter: blur(56px) saturate(1.05);
+  mix-blend-mode: multiply;
+}
+
+
+/* ======================================================
+   Shader Pro: Volumetric light sweeps + chroma micro‑edge
+   (kept subtle; auto-throttled via data-power)
+   ====================================================== */
+
+body.app[data-vc="1"] .vc-volumetric{
+  position: fixed;
+  inset: -18%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: .18;
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(115deg,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 35%,
+      transparent 52%,
+      color-mix(in srgb, var(--accent2) 16%, transparent) 66%,
+      transparent 100%),
+    radial-gradient(900px 540px at 20% 20%, rgba(255,255,255,.08), transparent 60%),
+    radial-gradient(860px 520px at 80% 40%, rgba(255,255,255,.06), transparent 62%);
+  filter: blur(22px) saturate(1.12) contrast(1.05);
+  transform: translate3d(-6%, -4%, 0) rotate(-6deg);
+  animation: vcSweep 14s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes vcSweep{
+  0%{ transform: translate3d(-6%, -4%, 0) rotate(-6deg); opacity: .12; }
+  35%{ transform: translate3d(2%, 1%, 0) rotate(4deg); opacity: .20; }
+  70%{ transform: translate3d(6%, 3%, 0) rotate(8deg); opacity: .16; }
+  100%{ transform: translate3d(-6%, -4%, 0) rotate(-6deg); opacity: .12; }
+}
+
+body.app[data-vc="1"][data-power="low"] .vc-volumetric{
+  opacity: .06;
+  filter: blur(30px) saturate(1.03);
+  animation: none;
+}
+
+/* Micro chroma edge inside the main card */
+body.app[data-vc="1"] .main-card-fx{
+  position: absolute;
+  inset: -26px;
+  pointer-events: none;
+  opacity: .18;
+  mix-blend-mode: screen;
+  filter: blur(.35px) saturate(1.18);
+  background:
+    radial-gradient(820px circle at 20% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%),
+    radial-gradient(820px circle at 85% 25%, color-mix(in srgb, var(--accent2) 16%, transparent), transparent 64%);
+  transform: translate3d(-1px, 0, 0);
+}
+
+body.app[data-vc="1"][data-power="high"] .main-card-fx{
+  opacity: .24;
+}
+
+body.app[data-vc="1"][data-power="max"] .main-card-fx{
+  opacity: .32;
+}
+
+body.app[data-vc="1"][data-power="low"] .main-card-fx{
+  opacity: .08;
+  filter: blur(.6px) saturate(1.05);
+}
+
+
+/* Auto FX-Guard (only UI): when FPS drops, JS sets data-fxguard="1" */
+body.app[data-fxguard="1"] #vcFluid,
+body.app[data-fxguard="1"] #vc3dScene{
+  display: none !important;
+}
+body.app[data-fxguard="1"] #vcBg{
+  opacity: .55;
+}

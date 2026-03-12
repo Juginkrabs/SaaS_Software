@@ -1,0 +1,393 @@
+{% extends 'base.html' %}
+{% block title %}Automationen · Regeln{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Automationen</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-magic"></i>Regeln</h2>
+      <div class="text-muted small">Wenn X dann Y: Auto-Kategorisierung (Ausgaben) + Reminder-Regeln (OPOS/Beleg-Inbox).</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/reminders') }}"><i class="bi bi-alarm me-1"></i>Reminders</a>
+      <button class="btn btn-outline-secondary btn-sm" id="aReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-neo btn-sm" id="aAdd"><i class="bi bi-plus-lg me-1"></i>Neue Regel</button>
+    </div>
+  </div>
+
+  <ul class="nav nav-pills gap-2 mb-3" id="aTabs">
+    <li class="nav-item"><button class="nav-link active" data-tab="expense"><i class="bi bi-receipt me-1"></i>Ausgaben-Regeln</button></li>
+    <li class="nav-item"><button class="nav-link" data-tab="reminder"><i class="bi bi-alarm me-1"></i>Reminder-Regeln</button></li>
+    <li class="nav-item"><button class="nav-link" data-tab="customer"><i class="bi bi-people me-1"></i>Kunden-Regeln</button></li>
+  </ul>
+
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="fw-semibold" id="aTitle">Ausgaben-Regeln</div>
+            <div class="small text-muted" id="aHint">Pro Feature</div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th style="width:260px">Trigger</th>
+                  <th style="width:260px">Aktion</th>
+                  <th style="width:90px">Status</th>
+                  <th style="width:90px" class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="aTbody">
+                <tr><td colspan="5" class="text-muted small">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted">Ausgaben-Regeln API: <code>/api/expense/rules</code> · Reminder-Regeln API: <code>/api/automation/reminder_rules</code></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Tipps</div>
+          <ul class="small text-muted ps-3 mb-0">
+            <li>Ausgaben-Regeln matchen <b>Lieferant</b> und/oder <b>Text</b>, setzen Kategorie/Konto/Tags.</li>
+            <li>Reminder-Regeln erstellen Tasks aus <b>OPOS</b> oder der <b>Beleg-Inbox</b>.</li>
+            <li>Kunden-Regeln: pro Kunde im Kunden-Detail (Automationen).</li>
+          </ul>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Quick Actions</div>
+          <div class="d-grid gap-2">
+            <button class="btn btn-outline-secondary btn-sm" id="aRunNow"><i class="bi bi-lightning-charge me-1"></i>Reminder Scan jetzt</button>
+            <button class="btn btn-outline-secondary btn-sm" id="aQueue"><i class="bi bi-cpu me-1"></i>Worker Job (Scan) queue</button>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/workflow-logs') }}"><i class="bi bi-journal-text me-1"></i>Logs</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: add rule -->
+<div class="modal fade" id="aModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title" id="aModalTitle">Neue Regel</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Regel-Typ</label>
+          <select class="form-select" id="aKind">
+            <option value="expense">Ausgaben-Regel</option>
+            <option value="reminder">Reminder-Regel</option>
+          </select>
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Name</label>
+          <input class="form-control" id="aName" maxlength="160" placeholder="z.B. Adobe → SaaS">
+        </div>
+
+        <div id="aExpenseFields">
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Trigger: Lieferant enthält</label>
+            <input class="form-control" id="aSupp" maxlength="120" placeholder="z.B. Adobe">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Trigger: Text enthält</label>
+            <input class="form-control" id="aText" maxlength="120" placeholder="z.B. Creative">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Set Kategorie</label>
+            <input class="form-control" id="aCat" maxlength="80" placeholder="z.B. Software">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Set Konto (optional)</label>
+            <input class="form-control" id="aKonto" maxlength="20" placeholder="z.B. 4920">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Tags (kommagetrennt)</label>
+            <input class="form-control" id="aTags" maxlength="255" placeholder="saas, tools">
+          </div>
+        </div>
+
+        <div id="aReminderFields" class="d-none">
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Trigger</label>
+            <select class="form-select" id="rTrigger">
+              <option value="open_items_due_in_days">OPOS fällig in X Tagen</option>
+              <option value="open_items_overdue_days">OPOS überfällig seit X Tagen</option>
+              <option value="receipts_inbox_older_than_days">Beleg-Inbox älter als X Tage</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">X Tage</label>
+            <input class="form-control" id="rDays" type="number" min="0" step="1" value="7">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Task Titel</label>
+            <input class="form-control" id="rTitle" maxlength="160" placeholder="z.B. Zahlungserinnerung planen">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Owner/Rolle (optional)</label>
+            <input class="form-control" id="rOwner" maxlength="120" placeholder="Backoffice">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Cooldown (Stunden)</label>
+            <input class="form-control" id="rCd" type="number" min="0" step="1" value="24">
+          </div>
+        </div>
+
+        <div class="form-check form-switch mt-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="aEnabled" checked>
+          <label class="form-check-label" for="aEnabled">Enabled</label>
+        </div>
+
+        <div class="alert alert-danger d-none mt-3" id="aErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="aSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const tabs = document.getElementById('aTabs');
+  const tbody = document.getElementById('aTbody');
+  const titleEl = document.getElementById('aTitle');
+  const hintEl = document.getElementById('aHint');
+
+  const modalEl = document.getElementById('aModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+  const kindEl = document.getElementById('aKind');
+  const nameEl = document.getElementById('aName');
+  const enabledEl = document.getElementById('aEnabled');
+  const err = document.getElementById('aErr');
+
+  const expFields = document.getElementById('aExpenseFields');
+  const remFields = document.getElementById('aReminderFields');
+
+  // expense fields
+  const aSupp = document.getElementById('aSupp');
+  const aText = document.getElementById('aText');
+  const aCat = document.getElementById('aCat');
+  const aKonto = document.getElementById('aKonto');
+  const aTags = document.getElementById('aTags');
+
+  // reminder fields
+  const rTrigger = document.getElementById('rTrigger');
+  const rDays = document.getElementById('rDays');
+  const rTitle = document.getElementById('rTitle');
+  const rOwner = document.getElementById('rOwner');
+  const rCd = document.getElementById('rCd');
+
+  let activeTab = 'expense';
+  let expenseRules = [];
+  let reminderRules = [];
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function load(){
+    // expense rules
+    try{
+      const r = await fetch('/api/expense/rules', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      expenseRules = (j.rules||[]);
+    }catch(e){ expenseRules = []; }
+
+    // reminder rules
+    try{
+      const r = await fetch('/api/automation/reminder_rules', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      reminderRules = (j.rules||[]);
+    }catch(e){ reminderRules = []; }
+
+    render();
+  }
+
+  function render(){
+    if(activeTab==='expense'){
+      titleEl.textContent = 'Ausgaben-Regeln';
+      hintEl.textContent = 'Pro Feature';
+      if(!expenseRules.length){ tbody.innerHTML = '<tr><td colspan="5" class="text-muted small">Keine Regeln.</td></tr>'; return; }
+      tbody.innerHTML = expenseRules.map(r=>{
+        const trig = [r.supplier_contains?('Lieferant~'+r.supplier_contains):'', r.text_contains?('Text~'+r.text_contains):''].filter(Boolean).join(' · ') || '—';
+        const act = [r.set_category?('Kategorie='+r.set_category):'', r.set_account_konto?('Konto='+r.set_account_konto):'', r.add_tags?('Tags='+r.add_tags):''].filter(Boolean).join(' · ') || '—';
+        const st = r.enabled ? '<span class="badge text-bg-success">on</span>' : '<span class="badge text-bg-secondary">off</span>';
+        return `<tr>
+          <td><div class="fw-semibold">${esc(r.name||'')}</div><div class="text-muted small">#${r.id}</div></td>
+          <td><span class="text-muted small">${esc(trig)}</span></td>
+          <td><span class="text-muted small">${esc(act)}</span></td>
+          <td>${st}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-danger" data-del="expense" data-id="${r.id}"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>`;
+      }).join('');
+      return;
+    }
+
+    if(activeTab==='reminder'){
+      titleEl.textContent = 'Reminder-Regeln';
+      hintEl.textContent = 'Pro Feature';
+      if(!reminderRules.length){ tbody.innerHTML = '<tr><td colspan="5" class="text-muted small">Keine Regeln.</td></tr>'; return; }
+      tbody.innerHTML = reminderRules.map(r=>{
+        const trig = (r.trigger_type||'') + ' · days=' + (r.trigger_params?.days ?? '');
+        const act = 'create_task · ' + (r.action_params?.title ?? '');
+        const st = r.enabled ? '<span class="badge text-bg-success">on</span>' : '<span class="badge text-bg-secondary">off</span>';
+        return `<tr>
+          <td><div class="fw-semibold">${esc(r.name||'')}</div><div class="text-muted small">#${r.id}</div></td>
+          <td><span class="text-muted small">${esc(trig)}</span></td>
+          <td><span class="text-muted small">${esc(act)}</span></td>
+          <td>${st}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-secondary" data-toggle="reminder" data-id="${r.id}"><i class="bi bi-toggle2-on"></i></button>
+            <button class="btn btn-sm btn-outline-danger" data-del="reminder" data-id="${r.id}"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>`;
+      }).join('');
+      return;
+    }
+
+    titleEl.textContent = 'Kunden-Regeln';
+    hintEl.textContent = 'Pro Feature';
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="5" class="text-muted small">
+          Kunden-Automationen werden pro Kunde gepflegt (Kunden → Detail → Automationen).\n
+          <div class="mt-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.customers') }}"><i class="bi bi-people me-1"></i>Kunden öffnen</a></div>
+        </td>
+      </tr>`;
+  }
+
+  function openModal(){
+    err.classList.add('d-none');
+    nameEl.value='';
+    enabledEl.checked = true;
+    kindEl.value = activeTab==='reminder' ? 'reminder' : 'expense';
+    syncModalKind();
+    modal?.show();
+  }
+
+  function syncModalKind(){
+    const k = kindEl.value;
+    if(k==='expense'){
+      expFields.classList.remove('d-none');
+      remFields.classList.add('d-none');
+    } else {
+      expFields.classList.add('d-none');
+      remFields.classList.remove('d-none');
+    }
+  }
+
+  async function save(){
+    err.classList.add('d-none');
+    try{
+      const k = kindEl.value;
+      if(k==='expense'){
+        const payload = {
+          name: nameEl.value.trim(),
+          enabled: enabledEl.checked ? 'on' : 'off',
+          supplier_contains: aSupp.value.trim(),
+          text_contains: aText.value.trim(),
+          set_category: aCat.value.trim(),
+          set_account_konto: aKonto.value.trim(),
+          add_tags: aTags.value.trim(),
+          set_tax_key: ''
+        };
+        if(!payload.name) throw new Error('Name fehlt');
+        await api('/api/expense/rule/create', payload);
+      } else {
+        const payload = {
+          name: nameEl.value.trim(),
+          enabled: enabledEl.checked ? 'on' : 'off',
+          trigger_type: rTrigger.value,
+          days: rDays.value,
+          task_title: rTitle.value.trim(),
+          owner_role: rOwner.value.trim(),
+          cooldown_hours: rCd.value
+        };
+        await api('/api/automation/reminder_rule/create', payload);
+      }
+      modal?.hide();
+      await load();
+    }catch(e){
+      err.textContent = e.message || 'Fehler';
+      err.classList.remove('d-none');
+    }
+  }
+
+  async function delRule(kind, id){
+    if(!confirm('Regel löschen?')) return;
+    try{
+      if(kind==='expense') await api('/api/expense/rule/delete', {id:String(id)});
+      else await api('/api/automation/reminder_rule/delete', {id:String(id)});
+      await load();
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function toggleReminder(id){
+    try{ await api('/api/automation/reminder_rule/toggle', {id:String(id)}); await load(); }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function runScan(){
+    try{
+      const j = await api('/api/automation/reminders/run_now', {});
+      alert('Scan fertig. Created: ' + (j.created||0));
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function queueJob(){
+    try{
+      const j = await api('/api/automation/jobs/queue', {kind:'automation_scan'});
+      alert('Job queued: ' + (j.job_id||''));
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  tabs.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button[data-tab]');
+    if(!b) return;
+    tabs.querySelectorAll('button.nav-link').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    activeTab = b.getAttribute('data-tab');
+    render();
+  });
+
+  tbody.addEventListener('click', (ev)=>{
+    const del = ev.target.closest('button[data-del]');
+    const tog = ev.target.closest('button[data-toggle]');
+    if(del) return delRule(del.getAttribute('data-del'), del.getAttribute('data-id'));
+    if(tog) return toggleReminder(tog.getAttribute('data-id'));
+  });
+
+  document.getElementById('aReload')?.addEventListener('click', load);
+  document.getElementById('aAdd')?.addEventListener('click', openModal);
+  document.getElementById('aSave')?.addEventListener('click', save);
+  document.getElementById('aRunNow')?.addEventListener('click', runScan);
+  document.getElementById('aQueue')?.addEventListener('click', queueJob);
+  kindEl.addEventListener('change', syncModalKind);
+
+  load();
+})();
+</script>
+{% endblock %}

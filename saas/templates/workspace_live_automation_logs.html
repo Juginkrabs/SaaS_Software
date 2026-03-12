@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+{% block title %}Automationen · Workflow-Logs{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Automationen</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-journal-text"></i>Workflow-Logs</h2>
+      <div class="text-muted small">Transparenz: Automations-Runs, Customer-Rule Runs, Background Jobs.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/reminders') }}"><i class="bi bi-alarm me-1"></i>Reminders</a>
+      <button class="btn btn-outline-secondary btn-sm" id="lReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Automation Runs</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th style="width:160px">Zeit</th>
+                  <th style="width:140px">Kind</th>
+                  <th>Status</th>
+                  <th style="width:90px" class="text-end">JSON</th>
+                </tr>
+              </thead>
+              <tbody id="autoBody"><tr><td colspan="4" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Customer Automation Runs</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th style="width:160px">Zeit</th>
+                  <th style="width:180px">Kunde</th>
+                  <th>Status</th>
+                  <th style="width:90px" class="text-end">JSON</th>
+                </tr>
+              </thead>
+              <tbody id="custBody"><tr><td colspan="4" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Background Jobs</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th style="width:160px">Created</th>
+                  <th style="width:160px">Kind</th>
+                  <th>Status</th>
+                  <th style="width:120px">Progress</th>
+                  <th>Message</th>
+                </tr>
+              </thead>
+              <tbody id="jobBody"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="small text-muted">API: <code>/api/automation/logs</code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const autoBody = document.getElementById('autoBody');
+  const custBody = document.getElementById('custBody');
+  const jobBody = document.getElementById('jobBody');
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+  async function load(){
+    const r = await fetch('/api/automation/logs?limit=160', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok){
+      autoBody.innerHTML = '<tr><td colspan="4" class="text-danger small">Fehler</td></tr>';
+      custBody.innerHTML = '<tr><td colspan="4" class="text-danger small">Fehler</td></tr>';
+      jobBody.innerHTML = '<tr><td colspan="5" class="text-danger small">Fehler</td></tr>';
+      return;
+    }
+
+    const runs = j.automation_runs||[];
+    autoBody.innerHTML = runs.length ? runs.map(x=>{
+      const ok = x.ok ? '<span class="badge text-bg-success">ok</span>' : '<span class="badge text-bg-danger">fail</span>';
+      return `<tr>
+        <td><span class="text-muted small">${esc((x.created_at||'').replace('T',' ').slice(0,19))}</span></td>
+        <td><code>${esc(x.kind||'')}</code></td>
+        <td>${ok} <span class="text-muted small">${esc(x.message||'')}</span></td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-json='${esc(JSON.stringify(x.result||{}))}'>JSON</button></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="4" class="text-muted small">Keine Runs.</td></tr>';
+
+    const cr = j.customer_runs||[];
+    custBody.innerHTML = cr.length ? cr.map(x=>{
+      const ok = x.matched ? '<span class="badge text-bg-success">matched</span>' : '<span class="badge text-bg-secondary">no</span>';
+      return `<tr>
+        <td><span class="text-muted small">${esc((x.ran_at||'').replace('T',' ').slice(0,19))}</span></td>
+        <td><span class="text-muted small">${esc(x.customer||'')}</span></td>
+        <td>${ok}</td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-json='${esc(JSON.stringify(x.result||{}))}'>JSON</button></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="4" class="text-muted small">Keine Runs.</td></tr>';
+
+    const jobs = j.jobs||[];
+    jobBody.innerHTML = jobs.length ? jobs.map(x=>{
+      const st = esc(x.status||'');
+      const badge = st==='succeeded' ? 'success' : (st==='failed' ? 'danger' : (st==='running' ? 'warning' : 'secondary'));
+      return `<tr>
+        <td><span class="text-muted small">${esc((x.created_at||'').replace('T',' ').slice(0,19))}</span></td>
+        <td><code>${esc(x.kind||'')}</code></td>
+        <td><span class="badge text-bg-${badge}">${st}</span></td>
+        <td><span class="text-muted small">${esc(String(x.progress||0))}%</span></td>
+        <td><span class="text-muted small">${esc(x.message||'')}</span></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" class="text-muted small">Keine Jobs.</td></tr>';
+  }
+
+  document.getElementById('lReload')?.addEventListener('click', load);
+
+  [autoBody, custBody].forEach(tb=>tb.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button[data-json]');
+    if(!b) return;
+    alert(b.getAttribute('data-json'));
+  }));
+
+  load();
+})();
+</script>
+{% endblock %}

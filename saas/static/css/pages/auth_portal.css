@@ -1,0 +1,178 @@
+/* ===== Auth Portal (3D flip card) ===== */
+
+.auth-portal .auth-flip-wrap{
+  position: relative;
+  perspective: 1400px;
+  height: 100%;
+}
+
+.auth-portal .auth-flip{
+  position: relative;
+  height: 100%;
+  min-height: 560px;
+  transform-style: preserve-3d;
+  transition: transform 720ms cubic-bezier(.2,.9,.2,1);
+}
+
+.auth-portal .auth-flip.is-flipped{
+  transform: rotateY(180deg);
+}
+
+.auth-portal .auth-face{
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.auth-portal .auth-face-back{
+  transform: rotateY(180deg);
+}
+
+.auth-portal .auth-card-surface{
+  height: 100%;
+  overflow: hidden;
+}
+
+.auth-portal .auth-card-surface::before{
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background:
+    radial-gradient(closest-side, rgba(255,255,255,.10), rgba(255,255,255,0) 65%),
+    radial-gradient(closest-side, rgba(0,0,0,.35), rgba(0,0,0,0) 60%);
+  transform: translate3d(0,0,0);
+  pointer-events: none;
+  opacity: .55;
+}
+
+.auth-portal .auth-seg{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.03);
+  backdrop-filter: blur(var(--blur));
+}
+
+.auth-portal .auth-seg-btn{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .9rem;
+  opacity: .86;
+  transition: opacity 220ms ease, transform 220ms ease, background 220ms ease;
+}
+
+.auth-portal .auth-seg-btn:hover{
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+.auth-portal .auth-seg-btn.is-active{
+  background: rgba(255,255,255,.08);
+  opacity: 1;
+}
+
+.auth-portal .auth-strength{
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+
+.auth-portal .auth-strength-bar{
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.03);
+  overflow: hidden;
+}
+
+.auth-portal .auth-strength-bar span{
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(227,27,35,.9), rgba(138,162,255,.9));
+  transition: width 240ms ease;
+}
+
+.auth-portal [data-auth-strength][data-score="0"] .auth-strength-bar span{ opacity: .35; }
+.auth-portal [data-auth-strength][data-score="1"] .auth-strength-bar span{ opacity: .45; }
+.auth-portal [data-auth-strength][data-score="2"] .auth-strength-bar span{ opacity: .60; }
+.auth-portal [data-auth-strength][data-score="3"] .auth-strength-bar span{ opacity: .78; }
+.auth-portal [data-auth-strength][data-score="4"] .auth-strength-bar span{ opacity: .90; }
+.auth-portal [data-auth-strength][data-score="5"] .auth-strength-bar span{ opacity: 1; }
+
+.auth-portal .auth-strength-meta{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.auth-portal [data-auth-submit].is-loading{
+  position: relative;
+  pointer-events: none;
+  opacity: .92;
+}
+
+.auth-portal [data-auth-submit].is-loading::after{
+  content: "";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 999px;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: rgba(255,255,255,.95);
+  animation: authSpin 900ms linear infinite;
+}
+
+@keyframes authSpin{ to { transform: rotate(360deg); } }
+
+@media (max-width: 991px){
+  .auth-portal .auth-flip{ min-height: 520px; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .auth-portal .auth-flip{ transition: none; }
+  .auth-portal .auth-seg-btn{ transition: none; }
+  .auth-portal [data-auth-submit].is-loading::after{ animation: none; }
+}
+
+/* ===== Magic Link mini panel ===== */
+.auth-portal .auth-divider{
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent);
+  opacity: .9;
+}
+
+.auth-portal .magic-wrap{
+  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(255,255,255,.03);
+  border-radius: var(--radius-lg);
+  padding: 12px 12px;
+  backdrop-filter: blur(var(--blur));
+}
+
+.auth-portal .magic-panel[hidden]{ display: none !important; }
+
+.auth-portal .magic-panel .input-group .form-control{
+  background: rgba(0,0,0,.20);
+}
+
+.auth-portal .magic-panel [data-magic-msg].ok{ color: rgba(168,255,210,.95); }
+.auth-portal .magic-panel [data-magic-msg].bad{ color: rgba(255,160,160,.95); }

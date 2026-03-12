@@ -1,0 +1,763 @@
+{% extends "base.html" %}
+{% block title %}{{ kind_title }} · Katalog{% endblock %}
+
+{% block content %}
+{% set active_tab = 'services' if kind=='service' else 'products' %}
+{% include "_catalog_nav.html" %}
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h1 class="h3 mb-0">{{ kind_title }}</h1>
+    <div class="text-muted mt-1">Stammdaten für {{ 'Dienstleistungen' if kind=='service' else 'Produkte' }} · Katalog-Auswahl in Angebote/Rechnungen · Preislisten-Overrides.</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-neo" type="button" id="btnNew"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+    <button class="btn btn-neo-outline" type="button" id="btnReload"><i class="bi bi-arrow-clockwise me-1"></i>Reload</button>
+    <div class="btn-group">
+      <button class="btn btn-neo-outline dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+      <ul class="dropdown-menu dropdown-menu-dark">
+        <li><a class="dropdown-item" href="/api/catalog/items/export-csv?kind={{ kind }}&template=1" target="_blank"><i class="bi bi-download me-1"></i>Vorlage herunterladen</a></li>
+        <li><a class="dropdown-item" href="/api/catalog/items/export-csv?kind={{ kind }}" target="_blank"><i class="bi bi-box-arrow-down me-1"></i>Export (alle)</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><button class="dropdown-item" type="button" id="btnCsvImport"><i class="bi bi-upload me-1"></i>Import…</button></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="card rounded-4" style="border:1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.02);">
+  <div class="card-body p-3 p-xl-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label small text-muted mb-1">Suche</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input class="form-control" id="q" placeholder="Name, SKU, Tags …">
+        </div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-muted mb-1">Kategorie</label>
+        <select class="form-select" id="catFilter">
+          <option value="">Alle</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1">Status</label>
+        <select class="form-select" id="activeFilter">
+          <option value="1" selected>Aktiv</option>
+          <option value="0">Alle (inkl. deaktiviert)</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-grid">
+        <button class="btn btn-outline-secondary" id="btnSearch" type="button"><i class="bi bi-funnel me-1"></i>Anwenden</button>
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3" id="bulkBar" style="display:none;">
+      <div class="small text-muted"><i class="bi bi-check2-square me-1"></i><span id="bulkCount">0</span> ausgewählt</div>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="btnBulkEdit"><i class="bi bi-sliders me-1"></i>Bulk bearbeiten</button>
+        <button class="btn btn-sm btn-outline-success" type="button" id="btnBulkActivate"><i class="bi bi-check2-circle me-1"></i>Aktivieren</button>
+        <button class="btn btn-sm btn-outline-warning" type="button" id="btnBulkDeactivate"><i class="bi bi-pause-circle me-1"></i>Deaktivieren</button>
+        <button class="btn btn-sm btn-outline-danger" type="button" id="btnBulkClear"><i class="bi bi-x-circle me-1"></i>Auswahl löschen</button>
+      </div>
+    </div>
+
+    <div class="table-responsive mt-3">
+      <table class="table table-dark table-hover align-middle mb-0" id="tbl">
+        <thead>
+          <tr>
+            <th style="width:44px;"><input class="form-check-input" type="checkbox" id="selAll" title="Alle auswählen"></th>
+            <th style="min-width:260px;">Name</th>
+            <th style="min-width:140px;">SKU</th>
+            <th style="min-width:120px;">Einheit</th>
+            <th style="min-width:160px;">Kategorie</th>
+            <th style="min-width:140px;">Standard netto</th>
+            <th style="min-width:100px;">MwSt</th>
+            <th style="min-width:110px;">Status</th>
+            <th style="width:150px;"></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="small text-muted mt-2">
+      Tipp: Für Angebots-/Rechnungspositionen nutzt du „Aus Katalog“ oder Inline-Typeahead in den jeweiligen Formularen.
+    </div>
+  </div>
+</div>
+
+<!-- Item Modal -->
+<div class="modal fade" id="itemModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title" id="itemModalTitle">Item</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="itemForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="f_id">
+          <input type="hidden" name="kind" value="{{ kind }}">
+
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Name *</label>
+            <input class="form-control" name="name" id="f_name" required placeholder="z.B. Beratung (60min) / Produkt XY">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">SKU / Code</label>
+            <input class="form-control" name="sku" id="f_sku" placeholder="optional">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Einheit</label>
+            <input class="form-control" name="unit" id="f_unit" placeholder="z.B. h, Stk, kg">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Standardpreis netto</label>
+            <input class="form-control" name="price_net" id="f_price" type="number" step="0.01" placeholder="0.00">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">MwSt %</label>
+            <input class="form-control" name="vat_rate" id="f_vat" type="number" step="0.01" placeholder="19">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <select class="form-select" name="category_id" id="f_cat">
+              <option value="">—</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <input class="form-control" name="tags" id="f_tags" placeholder="z.B. design, monatlich, paket">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <textarea class="form-control" name="description" id="f_desc" rows="3" placeholder="Optional – erscheint als interne Notiz"></textarea>
+          </div>
+
+          <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2 mt-1">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="f_active" checked>
+              <label class="form-check-label" for="f_active">Aktiv</label>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline-danger" type="button" id="btnDelete"><i class="bi bi-trash me-1"></i>Deaktivieren</button>
+              <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+            </div>
+          </div>
+
+          <input type="hidden" name="active" id="f_active_val" value="1">
+        </form>
+
+        <div id="formHint" class="small text-muted mt-2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<!-- Bulk Edit Modal (Punkt 1+++) -->
+<div class="modal fade" id="bulkModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-sliders me-2"></i>Bulk bearbeiten</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small">Felder leer lassen = unverändert. Änderungen wirken auf alle ausgewählten Items.</div>
+        <form id="bulkForm" class="row g-2 mt-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <select class="form-select" name="category_id" id="b_cat">
+              <option value="">— unverändert —</option>
+              <option value="0">(Kategorie entfernen)</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Einheit</label>
+            <input class="form-control" name="unit" id="b_unit" placeholder="leer = unverändert">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">MwSt %</label>
+            <input class="form-control" name="vat_rate" id="b_vat" type="number" step="0.01" placeholder="leer = unverändert">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="active" id="b_active">
+              <option value="">— unverändert —</option>
+              <option value="activate">Aktivieren</option>
+              <option value="deactivate">Deaktivieren</option>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <div class="input-group">
+              <input class="form-control" name="tags" id="b_tags" placeholder="z.B. monatlich, paket, design">
+              <select class="form-select" style="max-width: 170px;" name="tags_mode" id="b_tags_mode">
+                <option value="append" selected>anhängen</option>
+                <option value="replace">ersetzen</option>
+              </select>
+            </div>
+            <div class="form-text small text-muted">„anhängen“ fügt neue Tags hinzu (duplikatfrei).</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Preis netto setzen</label>
+            <input class="form-control" name="price_net" id="b_price" type="number" step="0.01" placeholder="leer = unverändert">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Preis Faktor</label>
+            <input class="form-control" name="price_factor" id="b_factor" type="number" step="0.01" placeholder="z.B. 1.05">
+            <div class="form-text small text-muted">Optional: multipliziert aktuellen Preis.</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Preis Delta</label>
+            <input class="form-control" name="price_delta" id="b_delta" type="number" step="0.01" placeholder="z.B. 10 oder -5">
+            <div class="form-text small text-muted">Optional: addiert zum aktuellen Preis.</div>
+          </div>
+
+          <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 mt-1">
+            <div class="small text-muted" id="bulkHint">—</div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+              <button class="btn btn-neo" type="submit"><i class="bi bi-check2 me-1"></i>Anwenden</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- CSV Import Modal -->
+<div class="modal fade" id="csvImportModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-filetype-csv me-2"></i>CSV Import ({{ kind_title }})</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small">
+          Erwartete Spalten: <code>kind,name,sku,unit,price_net,vat_rate,category,description,tags,active</code>.
+          Trennzeichen: <b>;</b> (Excel DE) oder <b>,</b>. Dezimal: <b>,</b> oder <b>.</b>.
+        </div>
+        <div class="form-check form-switch mt-2">
+          <input class="form-check-input" type="checkbox" id="csvCreateCats" checked>
+          <label class="form-check-label" for="csvCreateCats">Fehlende Kategorien automatisch anlegen</label>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+          <button class="btn btn-neo" type="button" id="btnChooseCsv"><i class="bi bi-upload me-1"></i>Datei auswählen</button>
+          <a class="btn btn-neo-outline" href="/api/catalog/items/export-csv?kind={{ kind }}&template=1" target="_blank"><i class="bi bi-download me-1"></i>Vorlage</a>
+        </div>
+        <div class="mt-3 p-3 rounded-4" style="border:1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.02);">
+          <div class="fw-semibold" id="csvStatus">Noch keine Datei ausgewählt.</div>
+          <div class="text-muted small" id="csvStatus2">Import läuft als <b>Upsert</b> (SKU oder Name).</div>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+  <button class="btn btn-outline-secondary" type="button" id="btnCsvPreview"><i class="bi bi-eye me-1"></i>Prüfen (Preview)</button>
+  <button class="btn btn-neo" type="button" id="btnCsvApply" disabled><i class="bi bi-cloud-upload me-1"></i>Import anwenden</button>
+</div>
+<div class="mt-3" id="csvPreview" style="display:none;"></div>
+<div class="mt-3" id="csvResult" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  const KIND = "{{ kind }}";
+  const modalEl = document.getElementById('itemModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+
+  // CSV import modal (Punkt 1++)
+  const csvModalEl = document.getElementById('csvImportModal');
+  const csvModal = csvModalEl ? new bootstrap.Modal(csvModalEl) : null;
+  const csvFile = document.getElementById('csvFile');
+  const csvStatus = document.getElementById('csvStatus');
+  const csvStatus2 = document.getElementById('csvStatus2');
+  const csvResult = document.getElementById('csvResult');
+  const csvCreateCats = document.getElementById('csvCreateCats');
+
+  const qEl = document.getElementById('q');
+  const catFilter = document.getElementById('catFilter');
+  const activeFilter = document.getElementById('activeFilter');
+  const tbody = document.querySelector('#tbl tbody');
+
+
+  // Bulk ops (Punkt 1+++)
+  const bulkBar = document.getElementById('bulkBar');
+  const bulkCount = document.getElementById('bulkCount');
+  const bulkModalEl = document.getElementById('bulkModal');
+  const bulkModal = bulkModalEl ? new bootstrap.Modal(bulkModalEl) : null;
+  const bulkForm = document.getElementById('bulkForm');
+  const bulkHint = document.getElementById('bulkHint');
+  const b_cat = document.getElementById('b_cat');
+  const b_unit = document.getElementById('b_unit');
+  const b_vat = document.getElementById('b_vat');
+  const b_active = document.getElementById('b_active');
+  const b_tags = document.getElementById('b_tags');
+  const b_tags_mode = document.getElementById('b_tags_mode');
+  const b_price = document.getElementById('b_price');
+  const b_factor = document.getElementById('b_factor');
+  const b_delta = document.getElementById('b_delta');
+  const selAll = document.getElementById('selAll');
+  const btnBulkEdit = document.getElementById('btnBulkEdit');
+  const btnBulkActivate = document.getElementById('btnBulkActivate');
+  const btnBulkDeactivate = document.getElementById('btnBulkDeactivate');
+  const btnBulkClear = document.getElementById('btnBulkClear');
+
+  const form = document.getElementById('itemForm');
+  const hint = document.getElementById('formHint');
+
+  const f_id = document.getElementById('f_id');
+  const f_name = document.getElementById('f_name');
+  const f_sku = document.getElementById('f_sku');
+  const f_unit = document.getElementById('f_unit');
+  const f_price = document.getElementById('f_price');
+  const f_vat = document.getElementById('f_vat');
+  const f_cat = document.getElementById('f_cat');
+  const f_tags = document.getElementById('f_tags');
+  const f_desc = document.getElementById('f_desc');
+  const f_active = document.getElementById('f_active');
+  const f_active_val = document.getElementById('f_active_val');
+
+  let categories = [];
+  let items = [];
+  let selectedIds = new Set();
+
+  function euro(n){
+    try { return new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'}).format(Number(n||0)); } catch(e){ return '0,00 €'; }
+  }
+  function esc(s){
+    return String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  }
+
+  // One-click undo for catalog imports (Punkt 1++++)
+  window.__undoCatalogImport = async function(importLogId){
+    if(!importLogId) return;
+    if(!confirm('Import wirklich rückgängig machen?')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(importLogId));
+    const res = await apiPost('/api/catalog/import-logs/undo', fd);
+    if(res.ok){
+      try{ notify('Import rückgängig ✓', 'success'); }catch(e){}
+      return true;
+    }
+    alert('Fehler: ' + (res.error||''));
+    return false;
+  };
+
+
+  async function loadBootstrap(){
+    const res = await apiGet('/api/catalog/bootstrap');
+    if(res.ok){
+      categories = res.categories || [];
+      // filter dropdown
+      catFilter.innerHTML = '<option value="">Alle</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+      // form dropdown
+      f_cat.innerHTML = '<option value="">—</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+      // bulk dropdown
+      if(b_cat){ b_cat.innerHTML = '<option value="">— unverändert —</option><option value="0">(Kategorie entfernen)</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join(''); }
+    }
+  }
+
+  function showCsvModal(){
+    if(csvStatus) csvStatus.textContent = 'Noch keine Datei ausgewählt.';
+    if(csvStatus2) csvStatus2.textContent = 'Import läuft als Upsert (SKU oder Name).';
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+    const pv = document.getElementById('csvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+    const btnApply = document.getElementById('btnCsvApply');
+    if(btnApply) btnApply.disabled = true;
+    csvModal?.show();
+  }
+
+  async function runCsvImport(file){
+    if(!file) return;
+    if(csvStatus) csvStatus.textContent = 'Import läuft…';
+    if(csvStatus2) csvStatus2.textContent = file.name;
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('kind', KIND);
+    fd.append('create_missing_categories', (csvCreateCats && csvCreateCats.checked) ? '1' : '0');
+    const res = await apiPost('/api/catalog/items/import-csv', fd);
+    if(!res.ok){
+      if(csvStatus) csvStatus.textContent = 'Fehler';
+      if(csvStatus2) csvStatus2.textContent = res.error || 'Import fehlgeschlagen.';
+      return;
+    }
+    if(csvStatus) csvStatus.textContent = 'Import abgeschlossen ✓';
+    if(csvStatus2) csvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+
+    const errs = (res.errors||[]);
+    if(csvResult){
+      csvResult.style.display='block';
+      csvResult.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Zusammenfassung</div>
+          <div class="text-muted small mt-1">Neu: <b>${res.created||0}</b> · Aktualisiert: <b>${res.updated||0}</b> · Übersprungen: <b>${res.skipped||0}</b></div>
+          ${errs.length ? `<div class="mt-2"><div class="fw-semibold">Hinweise/Fehler (max 50)</div><ul class="small text-muted ps-3 mb-0">${errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>` : `<div class="small text-muted mt-2">Keine Fehler gemeldet.</div>`}
+          ${res.import_log_id ? `<div class="mt-3 d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-danger" type="button" onclick="window.__undoCatalogImport(${res.import_log_id})"><i class="bi bi-arrow-counterclockwise me-1"></i>Undo Import</button>
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/catalog/import-logs"><i class="bi bi-clock-history me-1"></i>Import-Logs</a>
+          </div>` : ''}
+
+        </div>
+      `;
+    }
+    await loadBootstrap();
+    await loadItems();
+  }
+
+  async function loadItems(){
+    const q = (qEl.value||'').trim();
+    const active = (activeFilter.value||'1');
+    const catId = (catFilter.value||'').trim();
+    const url = new URL(location.origin + '/api/catalog/items');
+    url.searchParams.set('kind', KIND);
+    if(q) url.searchParams.set('q', q);
+    url.searchParams.set('active', active);
+    // we filter category client-side (so list stays simple)
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    if(!res.ok){
+      tbody.innerHTML = '<tr><td colspan="9" class="text-muted small">Fehler beim Laden.</td></tr>';
+      return;
+    }
+    items = res.items || [];
+    if(catId){
+      items = items.filter(it => String(it.category_id||'') === String(catId));
+    }
+    render();
+  }
+
+  function updateBulkBar(){
+    const n = selectedIds.size;
+    if(bulkBar) bulkBar.style.display = n ? 'flex' : 'none';
+    if(bulkCount) bulkCount.textContent = String(n);
+    if(selAll){
+      const visibleIds = items.map(x=>Number(x.id));
+      const allSel = visibleIds.length && visibleIds.every(id=>selectedIds.has(id));
+      selAll.checked = !!allSel;
+      selAll.indeterminate = !allSel && visibleIds.some(id=>selectedIds.has(id));
+    }
+  }
+
+  function render(){
+    if(!items.length){
+      tbody.innerHTML = '<tr><td colspan="9" class="text-muted small">Keine Einträge.</td></tr>';
+      updateBulkBar();
+      return;
+    }
+    tbody.innerHTML = items.map(it => `
+      <tr>
+        <td><input class="form-check-input row-sel" type="checkbox" data-id="${it.id}" ${selectedIds.has(Number(it.id))?'checked':''}></td>
+        <td>
+          <div class="fw-semibold">${esc(it.name)}</div>
+          <div class="text-muted small">${esc((it.tags||'').slice(0,140))}</div>
+        </td>
+        <td class="small">${esc(it.sku||'')}</td>
+        <td class="small">${esc(it.unit||'')}</td>
+        <td class="small">${esc(it.category||'')}</td>
+        <td class="small">${euro(it.price_net)}</td>
+        <td class="small">${Number(it.vat_rate||0)}%</td>
+        <td>
+          ${it.active ? '<span class="badge text-bg-success">aktiv</span>' : '<span class="badge text-bg-secondary">inaktiv</span>'}
+        </td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-secondary" type="button" data-act="edit" data-id="${it.id}"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger" type="button" data-act="del" data-id="${it.id}" title="Deaktivieren"><i class="bi bi-x-lg"></i></button>
+        </td>
+      </tr>
+    `).join('');
+    updateBulkBar();
+  }
+
+  function openNew(){
+    document.getElementById('itemModalTitle').textContent = (KIND==='service' ? 'Leistung anlegen' : 'Produkt anlegen');
+    f_id.value = '';
+    f_name.value = '';
+    f_sku.value = '';
+    f_unit.value = '';
+    f_price.value = '';
+    f_vat.value = (KIND==='service' ? '19' : '19');
+    f_cat.value = '';
+    f_tags.value = '';
+    f_desc.value = '';
+    f_active.checked = true;
+    f_active_val.value = '1';
+    hint.textContent = '';
+    document.getElementById('btnDelete').textContent = 'Deaktivieren';
+    modal?.show();
+    setTimeout(()=>f_name.focus(), 150);
+  }
+
+  function openEdit(id){
+    const it = items.find(x => Number(x.id)===Number(id));
+    if(!it) return;
+    document.getElementById('itemModalTitle').textContent = 'Bearbeiten';
+    f_id.value = String(it.id);
+    f_name.value = it.name || '';
+    f_sku.value = it.sku || '';
+    f_unit.value = it.unit || '';
+    f_price.value = String(Number(it.price_net||0));
+    f_vat.value = String(Number(it.vat_rate||0));
+    f_cat.value = it.category_id ? String(it.category_id) : '';
+    f_tags.value = it.tags || '';
+    f_desc.value = it.description || '';
+    f_active.checked = !!it.active;
+    f_active_val.value = it.active ? '1' : '0';
+    hint.textContent = '';
+    document.getElementById('btnDelete').textContent = it.active ? 'Deaktivieren' : 'Löschen (Force)';
+    modal?.show();
+    setTimeout(()=>f_name.focus(), 150);
+  }
+
+  async function save(){
+    f_active_val.value = f_active.checked ? '1' : '0';
+    const fd = new FormData(form);
+    const res = await apiPost('/api/catalog/items/upsert', fd);
+    if(res.ok){
+      hint.textContent = 'Gespeichert ✓';
+      await loadItems();
+      setTimeout(()=>modal?.hide(), 350);
+    } else {
+      hint.textContent = 'Fehler: ' + (res.error || 'unbekannt');
+    }
+  }
+
+  async function del(id, force){
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(id));
+    if(force) fd.append('force','1');
+    const res = await apiPost('/api/catalog/items/delete', fd);
+    if(res.ok){
+      await loadItems();
+      hint.textContent = 'Aktualisiert ✓';
+      modal?.hide();
+    } else {
+      alert('Fehler: ' + (res.error || ''));
+    }
+  }
+
+  document.getElementById('btnNew')?.addEventListener('click', openNew);
+  document.getElementById('btnReload')?.addEventListener('click', loadItems);
+  document.getElementById('btnCsvImport')?.addEventListener('click', showCsvModal);
+  document.getElementById('btnChooseCsv')?.addEventListener('click', ()=> csvFile?.click());
+  let csvSelectedFile = null;
+
+  async function runCsvPreview(file){
+    if(!file) return;
+    csvSelectedFile = file;
+    if(csvStatus) csvStatus.textContent = 'Preview läuft…';
+    if(csvStatus2) csvStatus2.textContent = file.name;
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+    const pv = document.getElementById('csvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('kind', KIND);
+    fd.append('create_missing_categories', (csvCreateCats && csvCreateCats.checked) ? '1' : '0');
+    const res = await apiPost('/api/catalog/items/preview-csv', fd);
+    if(!res.ok){
+      if(csvStatus) csvStatus.textContent = 'Fehler';
+      if(csvStatus2) csvStatus2.textContent = res.error || 'Preview fehlgeschlagen.';
+      return;
+    }
+    if(csvStatus) csvStatus.textContent = 'Preview ✓';
+    if(csvStatus2) csvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+
+    const btnApply = document.getElementById('btnCsvApply');
+    if(btnApply) btnApply.disabled = false;
+
+    if(pv){
+      const rows = res.preview || [];
+      const miss = res.missing_categories || [];
+      pv.style.display='block';
+      pv.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Preview (max. ${rows.length})</div>
+          ${miss.length ? `<div class="small text-warning mt-1"><i class="bi bi-exclamation-triangle me-1"></i>Fehlende Kategorien: ${miss.map(x=>`<code>${esc(x)}</code>`).join(' ')}</div>` : ''}
+          <div class="table-responsive mt-2">
+            <table class="table table-dark table-sm align-middle mb-0">
+              <thead><tr><th>#</th><th>Aktion</th><th>Name</th><th>SKU</th><th>Preis</th><th>MwSt</th><th>Kategorie</th><th>Status</th><th>Hinweise</th></tr></thead>
+              <tbody>
+                ${rows.map(r=>`
+                  <tr>
+                    <td class="small">${r.row}</td>
+                    <td class="small">${r.action==='create' ? '<span class="badge text-bg-success">neu</span>' : '<span class="badge text-bg-info">update</span>'}</td>
+                    <td class="small">${esc(r.name||'')}</td>
+                    <td class="small">${esc(r.sku||'')}</td>
+                    <td class="small">${r.price_net==null?'':Number(r.price_net||0).toFixed(2)}</td>
+                    <td class="small">${r.vat_rate==null?'':Number(r.vat_rate||0)}</td>
+                    <td class="small">${esc(r.category||'')}</td>
+                    <td class="small">${r.active?'<span class="badge text-bg-success">aktiv</span>':'<span class="badge text-bg-secondary">inaktiv</span>'}</td>
+                    <td class="small">
+                      ${r.diff ? `<div class="text-info small"><i class="bi bi-arrow-left-right me-1"></i>${Object.keys(r.diff).slice(0,8).map(k=>`<code>${esc(k)}</code>`).join(' ')}</div>` : ''}
+                      ${(r.issues||[]).length ? `<div class="text-warning small">${(r.issues||[]).map(i=>esc(i)).join('<br>')}</div>` : '<div class="text-muted small">—</div>'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+  }
+
+  document.getElementById('btnCsvPreview')?.addEventListener('click', ()=>{ if(csvSelectedFile) runCsvPreview(csvSelectedFile); });
+  document.getElementById('btnCsvApply')?.addEventListener('click', ()=>{ if(csvSelectedFile) runCsvImport(csvSelectedFile); });
+
+  csvFile?.addEventListener('change', ()=>{
+    const f = csvFile.files && csvFile.files[0];
+    if(f) runCsvPreview(f);
+  });
+  document.getElementById('btnSearch')?.addEventListener('click', loadItems);
+  qEl?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); loadItems(); }});
+
+
+
+  // Selection handling
+  selAll?.addEventListener('change', ()=>{
+    const visibleIds = items.map(x=>Number(x.id));
+    if(selAll.checked){
+      visibleIds.forEach(id=>selectedIds.add(id));
+    } else {
+      visibleIds.forEach(id=>selectedIds.delete(id));
+    }
+    render();
+  });
+
+  tbody?.addEventListener('change', (e)=>{
+    const cb = e.target.closest('input.row-sel');
+    if(!cb) return;
+    const id = Number(cb.getAttribute('data-id')||0);
+    if(!id) return;
+    if(cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+    updateBulkBar();
+  });
+
+  btnBulkClear?.addEventListener('click', ()=>{ selectedIds = new Set(); render(); });
+
+  function openBulk(){
+    if(!selectedIds.size) return;
+    if(bulkHint) bulkHint.textContent = `${selectedIds.size} Items ausgewählt.`;
+    if(b_cat) b_cat.value='';
+    if(b_unit) b_unit.value='';
+    if(b_vat) b_vat.value='';
+    if(b_active) b_active.value='';
+    if(b_tags) b_tags.value='';
+    if(b_tags_mode) b_tags_mode.value='append';
+    if(b_price) b_price.value='';
+    if(b_factor) b_factor.value='';
+    if(b_delta) b_delta.value='';
+    bulkModal?.show();
+  }
+
+  btnBulkEdit?.addEventListener('click', openBulk);
+  btnBulkActivate?.addEventListener('click', async ()=>{ if(!selectedIds.size) return; await runBulkQuick('activate'); });
+  btnBulkDeactivate?.addEventListener('click', async ()=>{ if(!selectedIds.size) return; await runBulkQuick('deactivate'); });
+
+  async function runBulkQuick(mode){
+    const fd = new FormData();
+    fd.append('ids_json', JSON.stringify(Array.from(selectedIds)));
+    fd.append('active', mode);
+    const res = await apiPost('/api/catalog/items/bulk-update', fd);
+    if(res.ok){
+      selectedIds = new Set();
+      await loadItems();
+      try{ notify('Bulk-Update angewendet ✓', 'success'); }catch(e){}
+    } else {
+      alert('Fehler: ' + (res.error || ''));
+    }
+  }
+
+  bulkForm?.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    if(!selectedIds.size) return;
+    const fd = new FormData(bulkForm);
+    fd.append('ids_json', JSON.stringify(Array.from(selectedIds)));
+    const res = await apiPost('/api/catalog/items/bulk-update', fd);
+    if(res.ok){
+      if(bulkHint) bulkHint.textContent = `Angewendet: ${res.updated||0}`;
+      bulkModal?.hide();
+      selectedIds = new Set();
+      await loadItems();
+      try{ notify('Bulk-Update angewendet ✓', 'success'); }catch(e){}
+    } else {
+      if(bulkHint) bulkHint.textContent = 'Fehler: ' + (res.error || '');
+    }
+  });
+
+  tbody?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const act = btn.getAttribute('data-act');
+    const id = Number(btn.getAttribute('data-id')||0);
+    if(act==='edit') openEdit(id);
+    if(act==='del'){
+      const it = items.find(x => Number(x.id)===id);
+      if(it && it.active){
+        if(confirm('Item deaktivieren? Es bleibt im System, kann aber nicht mehr ausgewählt werden.')){
+          del(id, false);
+        }
+      } else {
+        if(confirm('Force-Löschen? Das entfernt das Item inkl. Preislisten-/Lagerdaten.')){
+          del(id, true);
+        }
+      }
+    }
+  });
+
+  document.getElementById('btnDelete')?.addEventListener('click', ()=>{
+    const id = Number(f_id.value||0);
+    if(!id){
+      modal?.hide();
+      return;
+    }
+    // if active -> soft delete; else force delete
+    const currentActive = !!f_active.checked;
+    if(currentActive){
+      if(confirm('Deaktivieren? (Empfohlen)')){
+        del(id, false);
+      }
+    } else {
+      if(confirm('Force-Löschen?')){
+        del(id, true);
+      }
+    }
+  });
+
+  f_active?.addEventListener('change', ()=>{ f_active_val.value = f_active.checked ? '1' : '0'; });
+
+  form?.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    save();
+  });
+
+  // init
+  (async()=>{
+    await loadBootstrap();
+    await loadItems();
+  })();
+})();
+</script>
+{% endblock %}

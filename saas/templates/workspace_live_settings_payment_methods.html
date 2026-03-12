@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Zahlungsarten{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Einstellungen · Finance Ops</div>
+    <h1 class="h3 mb-1">Zahlungsarten</h1>
+    <div class="text-muted">Firmenstandards für Überweisung, Bar, Karte, SEPA und digitale Wallets inklusive Zahlungsziel, Gebühren und Hinweisen.</div>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card rounded-4 h-100"><div class="card-body">
+      <div class="d-flex align-items-center justify-content-between mb-3"><h2 class="h5 mb-0">Aktive Methoden</h2><span class="text-muted small">Default: {{ settings.default_payment_method or 'bank_transfer' }}</span></div>
+      <div class="table-responsive"><table class="table table-dark align-middle mb-0"><thead><tr><th>Key</th><th>Label</th><th>Kategorie</th><th>Zahlungsziel</th><th>Gebühr</th><th class="text-end">Aktion</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.method_key }}{% if row.is_default %} <span class="badge text-bg-success">Default</span>{% endif %}</td><td>{{ row.label }}</td><td>{{ row.category }}</td><td>{{ row.due_days }} Tage</td><td>{{ '%.2f'|format(row.fee_fixed or 0) }} / {{ '%.2f'|format(row.fee_percent or 0) }}%</td><td class="text-end"><a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_payment_methods', edit=row.id) }}">Bearbeiten</a></td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">Keine Zahlungsarten vorhanden.</td></tr>{% endfor %}</tbody></table></div>
+    </div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card rounded-4"><div class="card-body">
+      {% set m = edit_row %}
+      <h2 class="h5 mb-3">{{ 'Zahlungsart bearbeiten' if m else 'Neue Zahlungsart' }}</h2>
+      <form method="post" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="method_id" value="{{ m.id if m else 0 }}">
+        <div class="col-md-6"><label class="form-label">Method Key</label><input class="form-control" name="method_key" value="{{ m.method_key if m else '' }}" placeholder="bank_transfer"></div>
+        <div class="col-md-6"><label class="form-label">Label</label><input class="form-control" name="label" value="{{ m.label if m else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Kategorie</label><select class="form-select" name="category"><option value="bank" {% if m and m.category=='bank' %}selected{% endif %}>bank</option><option value="cash" {% if m and m.category=='cash' %}selected{% endif %}>cash</option><option value="card" {% if m and m.category=='card' %}selected{% endif %}>card</option><option value="wallet" {% if m and m.category=='wallet' %}selected{% endif %}>wallet</option><option value="sepa" {% if m and m.category=='sepa' %}selected{% endif %}>sepa</option><option value="manual" {% if not m or m.category=='manual' %}selected{% endif %}>manual</option></select></div>
+        <div class="col-md-6"><label class="form-label">Provider</label><input class="form-control" name="provider_name" value="{{ m.provider_name if m else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Kontoinhaber</label><input class="form-control" name="account_holder" value="{{ m.account_holder if m else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">IBAN</label><input class="form-control" name="iban" value="{{ m.iban if m else prof.iban or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">BIC</label><input class="form-control" name="bic" value="{{ m.bic if m else prof.bic or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Zahlungsziel (Tage)</label><input class="form-control" name="due_days" value="{{ m.due_days if m else prof.payment_terms_days or 14 }}"></div>
+        <div class="col-md-3"><label class="form-label">Fixe Gebühr</label><input class="form-control" name="fee_fixed" value="{{ m.fee_fixed if m else '0.0' }}"></div>
+        <div class="col-md-3"><label class="form-label">% Gebühr</label><input class="form-control" name="fee_percent" value="{{ m.fee_percent if m else '0.0' }}"></div>
+        <div class="col-md-6"><label class="form-label">Checkout-Hinweis</label><input class="form-control" name="checkout_hint" value="{{ m.checkout_hint if m else '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Sort</label><input class="form-control" name="sort_order" value="{{ m.sort_order if m else '0' }}"></div>
+        <div class="col-12"><label class="form-label">Anweisung / Hinweistext</label><textarea class="form-control" name="instructions" rows="4">{{ m.instructions if m else '' }}</textarea></div>
+        <div class="col-12 d-flex align-items-center gap-3 flex-wrap"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_default" id="method_default" {% if m and m.is_default %}checked{% endif %}><label class="form-check-label" for="method_default">Als Default</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="method_active" {% if not m or m.is_active %}checked{% endif %}><label class="form-check-label" for="method_active">Aktiv</label></div></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-neo" type="submit" name="action" value="save_method">Zahlungsart speichern</button>{% if m %}<button class="btn btn-outline-danger" type="submit" name="action" value="delete_method">Löschen</button>{% endif %}</div>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

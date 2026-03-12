@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: kmu
+      POSTGRES_USER: kmu
+      POSTGRES_PASSWORD: kmu
+    ports:
+      - "5432:5432"
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all", "-c", "pg_stat_statements.max=10000"]
+    volumes:
+      - kmu_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d
+
+  web:
+    build: .
+    depends_on:
+      - db
+    environment:
+      # IMPORTANT: for local docker-compose
+      DATABASE_URL: postgresql://kmu:kmu@db:5432/kmu
+      SECRET_KEY: change-me-in-prod
+      SESSION_COOKIE_SECURE: "0"
+      ENABLE_CSP: "0"
+      ASYNC_PROCESSING: "1"
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      LOG_FILE: /app/logs/app.log
+      SLOW_QUERY_LOG: "1"
+      SLOW_QUERY_THRESHOLD_MS: "800"
+      OPS_ALERT_SCAN_SECONDS: "60"
+      WORKER_HEARTBEAT_SECONDS: "15"
+      WORKER_STALE_SECONDS: "60"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./saas/uploads:/app/saas/uploads
+      - ./logs:/app/logs
+
+  worker:
+    build: .
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://kmu:kmu@db:5432/kmu
+      SECRET_KEY: change-me-in-prod
+      ASYNC_PROCESSING: "1"
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      LOG_FILE: /app/logs/app.log
+      SLOW_QUERY_LOG: "1"
+      SLOW_QUERY_THRESHOLD_MS: "800"
+      OPS_ALERT_SCAN_SECONDS: "60"
+      WORKER_HEARTBEAT_SECONDS: "15"
+      WORKER_STALE_SECONDS: "60"
+    command: ["python", "worker.py"]
+
+volumes:
+  kmu_pgdata:

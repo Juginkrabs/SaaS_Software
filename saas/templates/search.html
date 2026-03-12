@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Suche{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Suche</h1>
+<div class="text-muted mb-3">Durchsucht Kunden, Ausgaben, Lieferanten, Belege, OPOS, Buchungen und Bankbewegungen.</div>
+
+<form class="row g-2" method="get">
+  <div class="col-md-10">
+    <input class="form-control" name="q" value="{{ q }}" placeholder="Suchbegriff... (z.B. Lieferant, Rechnungsnr., Beleg, Konto)">
+  </div>
+  <div class="col-md-2 d-grid">
+    <button class="btn btn-primary">Suchen</button>
+  </div>
+</form>
+
+{% if q %}
+<hr class="my-4">
+
+<div class="row g-3">
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Kunden ({{ customers|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.customers') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for c in customers %}
+            <li><span class="fw-semibold">{{ c.name }}</span> <span class="text-muted">{{ c.email }}</span></li>
+          {% endfor %}
+          {% if customers|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Ausgaben ({{ expenses|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.expenses') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for e in expenses %}
+            <li>
+              <span class="fw-semibold">{{ e.supplier_name }}</span>
+              <span class="text-muted">{{ e.invoice_number }}</span>
+              <span class="text-muted">· {{ "%.2f"|format(e.gross_amount or 0) }} {{ e.currency or 'EUR' }}</span>
+            </li>
+          {% endfor %}
+          {% if expenses|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Transaktionen ({{ txs|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.money') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for t in txs %}
+            <li><span class="fw-semibold">{{ "%.2f"|format(t.amount or 0) }}</span> <span class="text-muted">{{ t.description }}</span></li>
+          {% endfor %}
+          {% if txs|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Lieferanten ({{ suppliers|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.expenses') }}#workspace">Workspace</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for s in suppliers %}
+            <li><span class="fw-semibold">{{ s.name }}</span> <span class="text-muted">{{ s.vat_id }}</span></li>
+          {% endfor %}
+          {% if suppliers|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Belege ({{ documents|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.money') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for d in documents %}
+            <li>
+              <span class="fw-semibold">#{{ d.id }}</span>
+              <span class="text-muted">{{ d.partner_name }}</span>
+              <span class="text-muted">· {{ d.title }}</span>
+            </li>
+          {% endfor %}
+          {% if documents|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">OPOS ({{ open_items|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.money') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for o in open_items %}
+            <li>
+              <span class="fw-semibold">{{ o.partner_name }}</span>
+              <span class="text-muted">{{ o.doc_no }}</span>
+              <span class="text-muted">· offen {{ "%.2f"|format(o.amount_open or 0) }} {{ o.currency or 'EUR' }}</span>
+            </li>
+          {% endfor %}
+          {% if open_items|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Buchungen / Journal ({{ ledger|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.money') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for l in ledger %}
+            <li>
+              <span class="fw-semibold">#{{ l.entry_no }}</span>
+              <span class="text-muted">{{ l.doc_no }}</span>
+              <span class="text-muted">· {{ l.text }}</span>
+            </li>
+          {% endfor %}
+          {% if ledger|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Bankbewegungen ({{ bank_movements|length }})</div>
+          <a class="small text-muted" href="{{ url_for('main.money') }}">Öffnen</a>
+        </div>
+        <ul class="mt-2 mb-0 small">
+          {% for b in bank_movements %}
+            <li>
+              <span class="fw-semibold">#{{ b.id }}</span>
+              <span class="text-muted">{{ b.counterparty_name or b.description }}</span>
+              <span class="text-muted">· {{ "%.2f"|format(b.amount or 0) }} {{ b.currency or 'EUR' }}</span>
+            </li>
+          {% endfor %}
+          {% if bank_movements|length == 0 %}<li class="text-muted">Keine Treffer.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endif %}
+{% endblock %}

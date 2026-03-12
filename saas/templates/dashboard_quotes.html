@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Angebote{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h3 mb-0">Dashboard · Angebote</h1>
+      <span class="badge text-bg-info">Extern</span>
+      <span class="badge text-bg-dark">Phase 2 · Punkt 4</span>
+    </div>
+    <div class="text-muted mt-1">Vollseiten-Cockpit für Angebotsliste & Status mit Navigation, Pipeline, Follow-up Queue, Qualitätschecks und Konvertierungs-Übersicht (branchenneutral).</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard Übersicht</a>
+    <a class="btn btn-neo" href="{{ url_for('main.workspace_page', page_code='sales/quotes') }}"><i class="bi bi-grid-1x2 me-1"></i>Im Workspace öffnen</a>
+  </div>
+</div>
+
+<div class="card rounded-4 mb-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+  <div class="card-body p-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-overview">Übersicht</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-filters">Filter</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-list">Liste</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-status">Status</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-validity">Gültigkeit</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-pipeline">Pipeline</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-followup">Follow-up</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-convert">Konvertierung</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-quality">Qualität</a>
+        <a class="btn btn-sm btn-outline-secondary" href="#quotes-actions">Aktionen</a>
+      </div>
+      <div class="small text-muted">Externer Dashboard-Zugang für Angebote + Workspace-Link verfügbar · inkl. Navigation zu Pipeline / Follow-up / Qualität / Konvertierung</div>
+    </div>
+  </div>
+</div>
+
+{% set quotes_panel_title = "Dashboard Vollseite · Angebote Cockpit (Phase 2 / Punkt 4)" %}
+{% set quotes_panel_subtitle = "Externe Dashboard-Ansicht der Angebotsliste mit Pipeline, Ablauf-/Follow-up-Steuerung, Konvertierungsfokus, Qualitätschecks und CSV-Export." %}
+{% set quotes_return_to = "dashboard-quotes" %}
+{% set quotes_nav_dashboard_open_href = "" %}
+{% set quotes_nav_dashboard_home_href = url_for('main.dashboard') %}
+{% set quotes_nav_workspace_href = url_for('main.workspace_page', page_code='sales/quotes') %}
+{% include "_quotes_phase2_panel.html" %}
+{% endblock %}

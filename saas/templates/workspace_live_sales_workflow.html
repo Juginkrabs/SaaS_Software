@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+{% block title %}Sales Workflow{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="container py-4 premium-page-shell" data-premium-page="sales-workflow">
+{{ ui.page_hero(
+  'Sales Workflow',
+  'Angebot → Auftrag → Rechnung → Zahlung → Mahnung – als einheitliches Cockpit für Vertrieb, Forderungen und Follow-ups.',
+  actions=[
+    {'label':'Angebote','href': url_for('main.workspace_page', page_code='sales/quotes'),'icon':'bi-file-earmark-text','variant':'outline'},
+    {'label':'Aufträge','href': url_for('main.workspace_live_sales_orders'),'icon':'bi-clipboard-data','variant':'outline'},
+    {'label':'Rechnungen','href': url_for('main.workspace_page', page_code='sales/invoices'),'icon':'bi-receipt','variant':'outline'},
+    {'label':'Mahnwesen','href': url_for('main.workspace_live_dunning'),'icon':'bi-bell','variant':'outline'}
+  ],
+  eyebrow='Vertrieb & Forderungen',
+  badge=(snapshot.kpis.open_receivables_count|string ~ ' offene Rechnungen')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Angebote aktiv','value': snapshot.kpis.quote_follow_up_count, 'sub':'Follow-ups mit Fokus', 'icon':'bi-file-earmark-text'},
+  {'label':'Auftrags-Backlog','value': '%.2f €'|format(snapshot.kpis.order_backlog_amount or 0), 'sub': snapshot.kpis.order_backlog_count|string ~ ' Aufträge', 'icon':'bi-clipboard-data'},
+  {'label':'Offene Forderungen','value': '%.2f €'|format(snapshot.kpis.open_receivables_amount or 0) ~ ' €', 'sub': snapshot.kpis.overdue_receivables_count|string ~ ' überfällig', 'icon':'bi-hourglass-split','tone':'danger'},
+  {'label':'Cash-In 30 Tage','value': '%.2f €'|format(snapshot.kpis.payments_30d or 0) ~ ' €', 'sub': snapshot.kpis.due_7d_count|string ~ ' fällig ≤ 7 Tage', 'icon':'bi-cash-coin','tone':'success'}
+], '4') }}
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Angebote aktiv</div><div class="fs-4 fw-semibold">{{ snapshot.kpis.quote_followup_count }}</div><div class="small text-muted">Follow-up / Konvertierung</div></div></div></div>
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Auftrags-Backlog</div><div class="fs-4 fw-semibold">{{ snapshot.kpis.order_backlog_count }}</div><div class="small text-muted">noch nicht voll fakturiert</div></div></div></div>
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Offene Forderungen</div><div class="fs-5 fw-semibold">{{ '%.2f'|format(snapshot.kpis.open_receivables_amount or 0) }} €</div><div class="small text-muted">offen / nicht bezahlt</div></div></div></div>
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällig</div><div class="fs-5 fw-semibold">{{ '%.2f'|format(snapshot.kpis.overdue_receivables_amount or 0) }} €</div><div class="small text-muted">{{ snapshot.kpis.overdue_receivables_count }} Rechnungen</div></div></div></div>
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Fällig ≤ 7 Tage</div><div class="fs-4 fw-semibold">{{ snapshot.kpis.due_7d_count }}</div><div class="small text-muted">Cash-in Fokus</div></div></div></div>
+    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Zahlungen 30 Tage</div><div class="fs-5 fw-semibold">{{ '%.2f'|format(snapshot.kpis.payments_30d or 0) }} €</div><div class="small text-muted">echter Geldeingang</div></div></div></div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Pipeline · Angebote</div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2 small mb-3">
+            <span class="badge text-bg-secondary">Entwurf {{ snapshot.quote_counts.draft or 0 }}</span>
+            <span class="badge text-bg-info text-dark">Versendet {{ snapshot.quote_counts.sent or 0 }}</span>
+            <span class="badge text-bg-success">Angenommen {{ snapshot.quote_counts.accepted or 0 }}</span>
+            <span class="badge text-bg-dark">Konvertiert {{ snapshot.quote_counts.converted or 0 }}</span>
+          </div>
+          {% for row in snapshot.quote_queue %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.quote_detail', quote_id=row.id) }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.quote_no }}</div>
+                  <div class="small text-muted">{{ row.customer }} · {{ row.status_label }} · {{ row.valid_until_label }}</div>
+                  <div class="small mt-1">{{ row.next_step }}</div>
+                  <div class="small text-muted">{{ row.note }}</div>
+                </div>
+                <div class="text-end small fw-semibold">{{ row.gross_total_fmt }}</div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Keine aktiven Angebots-Follow-ups.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Backlog · Aufträge</div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2 small mb-3">
+            <span class="badge text-bg-secondary">Offen {{ snapshot.order_counts.open or 0 }}</span>
+            <span class="badge text-bg-info text-dark">Teilfakturiert {{ snapshot.order_counts.partial_invoiced or 0 }}</span>
+            <span class="badge text-bg-success">Voll fakturiert {{ snapshot.order_counts.invoiced or 0 }}</span>
+          </div>
+          {% for row in snapshot.order_backlog %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.sales_order_detail', order_id=row.id) }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.order_no }}</div>
+                  <div class="small text-muted">{{ row.customer }} · {{ row.status_label }} · {{ row.order_date_label }}</div>
+                  <div class="small mt-1">{{ row.next_step }}</div>
+                  <div class="small text-muted">Rest {{ row.remaining_fmt }}</div>
+                </div>
+                <span class="badge text-bg-dark">{{ row.completion_pct }}%</span>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Kein Fakturierungs-Backlog.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Collection · Rechnungen</div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2 small mb-3">
+            <span class="badge text-bg-secondary">Offen {{ snapshot.invoice_counts.open or 0 }}</span>
+            <span class="badge text-bg-info text-dark">Teilbezahlt {{ snapshot.invoice_counts.partial or 0 }}</span>
+            <span class="badge text-bg-success">Bezahlt {{ snapshot.invoice_counts.paid or 0 }}</span>
+          </div>
+          {% for row in snapshot.invoice_collection %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.invoice_detail', invoice_id=row.id) }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.invoice_no }}</div>
+                  <div class="small text-muted">{{ row.customer }} · fällig {{ row.due_date_label }}</div>
+                  <div class="small mt-1">{{ row.next_step }}</div>
+                  <div class="small text-muted">Mahnstufe {{ row.reminder_stage }}</div>
+                </div>
+                <div class="text-end">
+                  <div class="fw-semibold">{{ row.open_amount_fmt }}</div>
+                  {% if row.is_overdue %}<span class="badge text-bg-danger">überfällig</span>{% else %}<span class="badge text-bg-light">offen</span>{% endif %}
+                </div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Keine offenen Rechnungen im Collection-Fokus.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Letzte Workflow-Ereignisse</div>
+        <div class="card-body">
+          {% for e in snapshot.recent_events %}
+            <div class="border-start ps-3 mb-3" style="border-color:rgba(0,0,0,.12)!important;">
+              <div class="d-flex justify-content-between gap-3">
+                <div>
+                  <div class="fw-semibold">{{ e.label }} · {{ e.title }}</div>
+                  <div class="small text-muted">{{ e.actor }}</div>
+                  {% if e.note %}<div class="small mt-1">{{ e.note }}</div>{% endif %}
+                </div>
+                <div class="small text-muted text-end">{{ e.created_at.strftime('%d.%m.%Y %H:%M') if e.created_at else '—' }}</div>
+              </div>
+            </div>
+          {% else %}
+            <div class="text-muted small">Noch keine Workflow-Historie vorhanden.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Arbeitslogik / Empfehlung</div>
+        <div class="card-body">
+          <div class="mb-3">
+            <div class="fw-semibold mb-1">1. Angebot sauber halten</div>
+            <div class="small text-muted">Entwürfe versenden, ablaufende Angebote proaktiv nachfassen und angenommene Angebote direkt in Aufträge oder Rechnungen umwandeln.</div>
+          </div>
+          <div class="mb-3">
+            <div class="fw-semibold mb-1">2. Aufträge fakturierbar machen</div>
+            <div class="small text-muted">Teilfakturierung nach Leistungsfortschritt, Restmengen sichtbar halten und Vollfakturierung konsequent abschließen.</div>
+          </div>
+          <div class="mb-3">
+            <div class="fw-semibold mb-1">3. Cash-In beschleunigen</div>
+            <div class="small text-muted">Fällige/überfällige Rechnungen täglich prüfen, Zahlungen sofort erfassen und Mahnstufen erst dann hochziehen, wenn echte Offene-Posten-Risiken bestehen.</div>
+          </div>
+          <div>
+            <div class="fw-semibold mb-1">4. Branchenneutral bleiben</div>
+            <div class="small text-muted">Services, Handel, Projektgeschäft und Mischmodelle nutzen denselben Workflow — Unterschiede laufen über Positionen, Projekte, Preislisten und Steuerfälle.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

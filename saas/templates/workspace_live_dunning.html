@@ -1,0 +1,367 @@
+{% extends 'base.html' %}
+{% block title %}Mahnwesen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Mahnwesen</h2>
+      <div class="text-muted small">Überfällige Rechnungen filtern, Mahnstufen setzen und Erinnerungen als gesendet protokollieren.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-secondary btn-sm" id="duReloadBtn">Neu laden</button>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.umsatz') }}">Rechnungen öffnen</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Offen gesamt</div><div class="fs-4 fw-semibold" id="duKpiOpen">0 €</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällig gesamt</div><div class="fs-4 fw-semibold" id="duKpiOverdue">0 €</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällige Rechnungen</div><div class="fs-4 fw-semibold" id="duKpiCount">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">30+ Tage überfällig</div><div class="fs-4 fw-semibold" id="duKpiRisk">0 €</div></div></div></div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Filter</div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Suche</label>
+          <input class="form-control" id="duSearch" placeholder="Rechnungsnr. / Kunde / Projekt">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Ansicht</label>
+          <select class="form-select" id="duScope">
+            <option value="overdue">Nur überfällige</option>
+            <option value="all">Alle offenen</option>
+            <option value="due_soon">Bis 7 Tage fällig</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Min. Überfällig (Tage)</label>
+          <input type="number" class="form-control" id="duMinOverdueDays" min="0" value="0">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Min. Offen (€)</label>
+          <input type="number" class="form-control" id="duMinAmount" step="0.01" min="0" value="0">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Mahnstufe</label>
+          <select class="form-select" id="duStageFilter">
+            <option value="all">Alle</option>
+            <option value="0">Keine Stufe</option>
+            <option value="1">Stufe 1</option>
+            <option value="2">Stufe 2</option>
+            <option value="3">Stufe 3</option>
+            <option value="lt3">&lt; 3</option>
+          </select>
+        </div>
+        <div class="col-md-1 d-grid">
+          <button class="btn btn-outline-secondary" id="duClearFilters" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Aging (Offene Forderungen)</div>
+    <div class="card-body">
+      <div class="row g-2" id="duAgingCards"></div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0">
+    <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+      <div class="fw-semibold">Offene Rechnungen</div>
+      <div class="small text-muted" id="duResultInfo">—</div>
+    </div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table align-middle" id="duTable">
+          <thead>
+            <tr>
+              <th>Ampel</th>
+              <th>Rechnung</th>
+              <th>Kunde</th>
+              <th>Fälligkeit</th>
+              <th>Offen</th>
+              <th>Tage</th>
+              <th>Mahnstufe</th>
+              <th style="min-width: 270px">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="small text-muted mt-2">Hinweis: „Mahnstufe setzen“ und „Als gesendet markieren“ erzeugen einen Reminder-Eintrag in der Historie der Rechnung.</div>
+      <div id="duMsg" class="small mt-2"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = { rows: [], aging: [] };
+  const $ = s => document.querySelector(s);
+  const csrf = '{{ csrf_token }}';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const setMsg = (txt, ok=true) => {
+    const el = $('#duMsg');
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+  const fmtMoney = (v, cur='EUR') => {
+    const n = Number(v || 0);
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur || 'EUR' }).format(n); }
+    catch { return `${n.toFixed(2)} ${cur || 'EUR'}`; }
+  };
+
+  function overdueDays(row) {
+    const d = Number(row.days_to_due);
+    if (!Number.isFinite(d)) return null;
+    return d < 0 ? Math.abs(d) : 0;
+  }
+  function isOverdue(row) {
+    const d = Number(row.days_to_due);
+    return Number.isFinite(d) && d < 0;
+  }
+  function dueSoon(row) {
+    const d = Number(row.days_to_due);
+    return Number.isFinite(d) && d >= 0 && d <= 7;
+  }
+
+  function renderAging() {
+    const wrap = $('#duAgingCards');
+    wrap.innerHTML = '';
+    const rows = Array.isArray(state.aging) ? state.aging : [];
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="col-12 text-muted">Keine Aging-Daten verfügbar.</div>';
+      return;
+    }
+    rows.forEach(r => {
+      const col = document.createElement('div');
+      col.className = 'col-6 col-md-4 col-xl-2';
+      col.innerHTML = `
+        <div class="border rounded p-2 h-100">
+          <div class="small text-muted">${esc(r.label || r.key || '')}</div>
+          <div class="fw-semibold">${fmtMoney(r.amount || 0, 'EUR')}</div>
+          <div class="small text-muted">${Number(r.count || 0)} · ${Number(r.share_pct || 0).toFixed(1)}%</div>
+        </div>`;
+      wrap.appendChild(col);
+    });
+  }
+
+  function filteredRows() {
+    const q = ($('#duSearch').value || '').trim().toLowerCase();
+    const scope = $('#duScope').value || 'overdue';
+    const minOverdue = Math.max(0, Number($('#duMinOverdueDays').value || 0));
+    const minAmount = Math.max(0, Number($('#duMinAmount').value || 0));
+    const stageFilter = $('#duStageFilter').value || 'all';
+
+    return (state.rows || []).filter(r => {
+      if (q) {
+        const hay = [r.invoice_no, r.customer_name, r.project, r.cost_center, r.salesperson].map(x => String(x||'').toLowerCase()).join(' | ');
+        if (!hay.includes(q)) return false;
+      }
+      if (Number(r.open_total || 0) < minAmount) return false;
+
+      if (scope === 'overdue') {
+        if (!isOverdue(r)) return false;
+      } else if (scope === 'due_soon') {
+        if (!(isOverdue(r) || dueSoon(r))) return false;
+      }
+
+      const od = overdueDays(r) || 0;
+      if (minOverdue > 0 && od < minOverdue) return false;
+
+      const st = Number(r.reminder_stage || 0);
+      if (stageFilter === '0' && st !== 0) return false;
+      if (['1','2','3'].includes(stageFilter) && st !== Number(stageFilter)) return false;
+      if (stageFilter === 'lt3' && st >= 3) return false;
+
+      return true;
+    }).sort((a,b) => {
+      const aOver = overdueDays(a) || 0;
+      const bOver = overdueDays(b) || 0;
+      if (bOver !== aOver) return bOver - aOver;
+      return Number(b.open_total || 0) - Number(a.open_total || 0);
+    });
+  }
+
+  function renderKpis() {
+    const rows = state.rows || [];
+    const totalOpen = rows.reduce((a,r)=> a + Number(r.open_total || 0), 0);
+    const overdue = rows.filter(isOverdue);
+    const overdueOpen = overdue.reduce((a,r)=> a + Number(r.open_total || 0), 0);
+    const riskOpen = overdue.filter(r => (overdueDays(r) || 0) >= 30).reduce((a,r)=> a + Number(r.open_total || 0), 0);
+    $('#duKpiOpen').textContent = fmtMoney(totalOpen);
+    $('#duKpiOverdue').textContent = fmtMoney(overdueOpen);
+    $('#duKpiCount').textContent = String(overdue.length);
+    $('#duKpiRisk').textContent = fmtMoney(riskOpen);
+  }
+
+  function ampelBadge(row) {
+    const a = (row.ampel || '').toLowerCase();
+    if (a === 'danger') return '<span class="badge text-bg-danger">überfällig</span>';
+    if (a === 'warning') return '<span class="badge text-bg-warning">fällig bald</span>';
+    if (a === 'success') return '<span class="badge text-bg-success">ok</span>';
+    return '<span class="badge text-bg-secondary">ohne Fäll.</span>';
+  }
+
+  function stageSelectHtml(current) {
+    const c = Math.max(0, Math.min(3, Number(current || 0)));
+    return `
+      <select class="form-select form-select-sm du-stage-select">
+        <option value="1" ${c===1?'selected':''}>Stufe 1</option>
+        <option value="2" ${c===2?'selected':''}>Stufe 2</option>
+        <option value="3" ${c===3?'selected':''}>Stufe 3</option>
+      </select>`;
+  }
+
+  function renderTable() {
+    const rows = filteredRows();
+    $('#duResultInfo').textContent = `${rows.length} Treffer / ${Number((state.rows||[]).length)} offene Rechnungen`;
+    const tb = $('#duTable tbody');
+    tb.innerHTML = '';
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="8" class="text-muted">Keine Rechnungen für den aktuellen Filter.</td></tr>';
+      return;
+    }
+
+    rows.forEach(r => {
+      const od = overdueDays(r);
+      const dueText = r.due_date || '—';
+      let dayText = '—';
+      if (od && od > 0) dayText = `${od} Tage überfällig`;
+      else if (Number.isFinite(Number(r.days_to_due))) dayText = `${Math.max(0, Number(r.days_to_due))} Tage`;
+
+      const tr = document.createElement('tr');
+      tr.dataset.invoiceId = String(r.id || 0);
+      tr.innerHTML = `
+        <td>${ampelBadge(r)}</td>
+        <td>
+          <div class="fw-semibold">${esc(r.invoice_no || ('#'+r.id))}</div>
+          <div class="small text-muted">Status: ${esc(r.status || '')}</div>
+          ${r.next_installment ? `<div class="small text-muted">Nächste Rate: ${esc(r.next_installment.due_date||'')} · ${fmtMoney(r.next_installment.amount||0, r.currency||'EUR')}</div>` : ''}
+        </td>
+        <td>
+          <div>${esc(r.customer_name || '—')}</div>
+          <div class="small text-muted">${esc(r.project || r.cost_center || r.salesperson || '')}</div>
+        </td>
+        <td>
+          <div>${esc(dueText)}</div>
+          <div class="small text-muted">letzte Mahnung: ${esc(r.reminder_last ? String(r.reminder_last).slice(0,16).replace('T',' ') : '—')}</div>
+        </td>
+        <td>
+          <div class="fw-semibold">${fmtMoney(r.open_total || 0, r.currency || 'EUR')}</div>
+          <div class="small text-muted">bezahlt: ${fmtMoney(r.paid_total || 0, r.currency || 'EUR')}</div>
+        </td>
+        <td>${esc(dayText)}</td>
+        <td>
+          <div class="mb-1"><span class="badge text-bg-dark">Stufe ${Number(r.reminder_stage || 0)}</span></div>
+          ${stageSelectHtml(r.reminder_stage || 0)}
+        </td>
+        <td>
+          <div class="btn-group btn-group-sm mb-1" role="group">
+            <button class="btn btn-outline-primary" data-act="set-stage">Mahnstufe setzen</button>
+            <button class="btn btn-outline-warning" data-act="stage-plus">+1</button>
+          </div>
+          <div class="btn-group btn-group-sm" role="group">
+            <button class="btn btn-outline-success" data-act="mark-email">E-Mail gesendet</button>
+            <button class="btn btn-outline-secondary" data-act="mark-internal">Intern notiert</button>
+          </div>
+        </td>`;
+      tr.querySelectorAll('button[data-act]').forEach(btn => btn.addEventListener('click', () => onRowAction(tr, r, btn.dataset.act)));
+      tb.appendChild(tr);
+    });
+  }
+
+  function selectedStageForRow(tr, r) {
+    const sel = tr.querySelector('.du-stage-select');
+    let st = Number(sel?.value || (r.reminder_stage || 1));
+    if (!Number.isFinite(st)) st = 1;
+    return Math.max(1, Math.min(3, st));
+  }
+
+  async function postReminder(invoiceId, stage, channel, note='') {
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('invoice_id', String(invoiceId));
+    fd.append('stage', String(stage));
+    fd.append('channel', channel);
+    if (note) fd.append('note', note);
+    return apiPost('/api/finance/invoices/remind', fd);
+  }
+
+  async function onRowAction(tr, r, act) {
+    const invId = Number(r.id || 0);
+    if (!invId) return;
+    try {
+      let stage = selectedStageForRow(tr, r);
+      if (act === 'stage-plus') stage = Math.max(1, Math.min(3, Number(r.reminder_stage || 0) + 1));
+
+      if (act === 'set-stage') {
+        await postReminder(invId, stage, 'internal', `Mahnstufe manuell auf ${stage} gesetzt`);
+        setMsg(`Mahnstufe für ${r.invoice_no || ('#'+invId)} auf ${stage} gesetzt.`);
+      } else if (act === 'stage-plus') {
+        await postReminder(invId, stage, 'internal', `Mahnstufe erhöht auf ${stage}`);
+        setMsg(`Mahnstufe erhöht auf ${stage}.`);
+      } else if (act === 'mark-email') {
+        await postReminder(invId, stage, 'email', `Mahnung Stufe ${stage} als gesendet markiert`);
+        setMsg(`E-Mail-Mahnung (Stufe ${stage}) als gesendet markiert.`);
+      } else if (act === 'mark-internal') {
+        const note = prompt('Interne Notiz (optional):', `Kontaktversuch / Erinnerung Stufe ${stage}`) || '';
+        await postReminder(invId, stage, 'internal', note || `Interne Erinnerung Stufe ${stage}`);
+        setMsg(`Interne Erinnerung (Stufe ${stage}) protokolliert.`);
+      }
+      await load();
+    } catch (e) {
+      setMsg(e.message || String(e), false);
+    }
+  }
+
+  async function load() {
+    try {
+      setMsg('');
+      const j = await apiGet('/api/finance/umsatz/ar_snapshot');
+      state.rows = Array.isArray(j.open_invoices) ? j.open_invoices : [];
+      state.aging = Array.isArray(j.aging) ? j.aging : [];
+      renderKpis();
+      renderAging();
+      renderTable();
+    } catch (e) {
+      setMsg(e.message || String(e), false);
+      $('#duTable tbody').innerHTML = `<tr><td colspan="8" class="text-danger">${esc(e.message || String(e))}</td></tr>`;
+    }
+  }
+
+  function resetFilters() {
+    $('#duSearch').value = '';
+    $('#duScope').value = 'overdue';
+    $('#duMinOverdueDays').value = '0';
+    $('#duMinAmount').value = '0';
+    $('#duStageFilter').value = 'all';
+    renderTable();
+  }
+
+  ['#duSearch','#duMinOverdueDays','#duMinAmount'].forEach(sel => $(sel).addEventListener('input', renderTable));
+  ['#duScope','#duStageFilter'].forEach(sel => $(sel).addEventListener('change', renderTable));
+  $('#duReloadBtn').addEventListener('click', load);
+  $('#duClearFilters').addEventListener('click', resetFilters);
+
+  load();
+})();
+</script>
+{% endblock %}

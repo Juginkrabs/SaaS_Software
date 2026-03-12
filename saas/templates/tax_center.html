@@ -1,0 +1,469 @@
+{% extends 'base.html' %}
+{% block title %}Steuercenter{% endblock %}
+{% block content %}
+
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Steuercenter</h2>
+      <div class="text-muted small">USt‑Übersicht (Cash vs. Rechnung), Reverse‑Charge/EU/Drittland Markierungen, UStVA‑Hinweise & steuerberater‑freundliche Exporte.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.money') }}"><i class="bi bi-cash-coin"></i> Geld</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.umsatz') }}"><i class="bi bi-graph-up-arrow"></i> Umsatz</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.expenses') }}"><i class="bi bi-receipt"></i> Ausgaben</a>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Start</label>
+          <input class="form-control" type="date" id="txStart">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Ende</label>
+          <input class="form-control" type="date" id="txEnd">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Basis</label>
+          <select class="form-select" id="txBasis">
+            <option value="cash">Ist / Cash (Zahlungen)</option>
+            <option value="invoice">Soll / Rechnung (Datum)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <div class="d-flex gap-2 flex-wrap justify-content-md-end">
+            <button class="btn btn-primary" id="txRefresh"><i class="bi bi-arrow-repeat"></i> Aktualisieren</button>
+            <a class="btn btn-outline-primary" id="txExportVat" href="#"><i class="bi bi-download"></i> VAT‑Export</a>
+          </div>
+          <div class="small text-muted mt-2">VAT‑Export ist ab Plan <b>Pro</b> aktiv.</div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-sm btn-outline-secondary" data-quick="this_month">Dieser Monat</button>
+        <button class="btn btn-sm btn-outline-secondary" data-quick="last_month">Letzter Monat</button>
+        <button class="btn btn-sm btn-outline-secondary" data-quick="this_quarter">Dieses Quartal</button>
+        <button class="btn btn-sm btn-outline-secondary" data-quick="ytd">YTD</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100 border-0"><div class="card-body"><div class="text-muted small">Umsatz Netto</div><div class="fs-4 fw-semibold" id="kpiOutNet">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100 border-0"><div class="card-body"><div class="text-muted small">Umsatz USt</div><div class="fs-4 fw-semibold" id="kpiOutVat">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100 border-0"><div class="card-body"><div class="text-muted small">Vorsteuer (abziehbar)</div><div class="fs-4 fw-semibold" id="kpiInVat">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100 border-0"><div class="card-body"><div class="text-muted small">Zahllast (USt − Vorsteuer)</div><div class="fs-4 fw-semibold" id="kpiPayable">—</div></div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>Output VAT (Umsatz)</div>
+          <div class="small text-muted" id="txOutMeta">—</div>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <div class="fw-semibold">Nach Steuersatz</div>
+              <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Satz</th><th class="text-end">Netto</th><th class="text-end">USt</th><th class="text-end">Brutto</th></tr></thead>
+                  <tbody id="tblOutRate"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="fw-semibold">Sonderfälle</div>
+              <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Mode</th><th class="text-end">Netto</th><th class="text-end">USt</th><th class="text-end">Brutto</th></tr></thead>
+                  <tbody id="tblOutMode"></tbody>
+                </table>
+              </div>
+              <div class="fw-semibold mt-3">Region</div>
+              <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Region</th><th class="text-end">Brutto</th></tr></thead>
+                  <tbody id="tblOutRegion"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <div class="fw-semibold">UStVA‑Hinweise (Output, light)</div>
+            <div class="small text-muted">Diese Werte sind best‑effort und ersetzen keine steuerliche Beratung.</div>
+            <div class="row g-2 mt-1" id="ustvaHints"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>Input VAT (Vorsteuer)</div>
+          <div class="small text-muted" id="txInMeta">—</div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Nach Steuersatz</th><th class="text-end">Netto</th><th class="text-end">Vorsteuer</th><th class="text-end">Brutto</th></tr></thead>
+              <tbody id="tblInRate"></tbody>
+            </table>
+          </div>
+          <div class="fw-semibold mt-3">Sonderfälle</div>
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Mode</th><th class="text-end">Netto</th><th class="text-end">USt</th><th class="text-end">Brutto</th></tr></thead>
+              <tbody id="tblInMode"></tbody>
+            </table>
+          </div>
+          <div class="fw-semibold mt-3">Hinweise (Input, light)</div>
+          <div class="row g-2 mt-1" id="inputHints"></div>
+          <div class="small text-muted mt-3">Nicht abziehbare Vorsteuer wird separat ausgewiesen (z.B. Privatanteile).</div>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <div class="small text-muted">Nicht abziehbar</div>
+            <div class="fw-semibold" id="kpiInVatNonDed">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>UStVA‑Snapshots</div>
+          <div class="small text-muted">Monat/Quartal einfrieren</div>
+        </div>
+        <div class="card-body">
+          <div class="row g-2 align-items-end">
+            <div class="col-4">
+              <label class="form-label">Jahr</label>
+              <input class="form-control" type="number" id="vpYear" min="2000" max="2100">
+            </div>
+            <div class="col-4">
+              <label class="form-label">Typ</label>
+              <select class="form-select" id="vpType">
+                <option value="month">Monat</option>
+                <option value="quarter">Quartal</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label">Periode</label>
+              <input class="form-control" type="number" id="vpPeriod" min="1" max="12">
+            </div>
+            <div class="col-12 d-flex justify-content-between align-items-center mt-1">
+              <div class="small text-muted">Speichern ist ab Plan <b>Pro</b> aktiv.</div>
+              <button class="btn btn-outline-primary" id="vpSave"><i class="bi bi-check2-circle"></i> Snapshot speichern</button>
+            </div>
+            <div class="small mt-2" id="vpMsg"></div>
+          </div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Periode</th><th class="text-end">Output</th><th class="text-end">Input</th><th class="text-end">Zahllast</th></tr></thead>
+              <tbody id="vpList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="small text-muted mt-3" id="txMsg"></div>
+</div>
+
+<script>
+  window.CSRF_TOKEN = "{{ csrf_token }}";
+  window.USER_PLAN = "{{ (user.plan or 'basic') }}";
+</script>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const csrf = window.CSRF_TOKEN;
+
+  const fmtMoney = (v, cur='EUR') => {
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur }).format(Number(v||0)); }
+    catch { return `${Number(v||0).toFixed(2)} ${cur}`; }
+  };
+
+  const setMsg = (sel, txt, ok=true) => {
+    const el = $(sel);
+    if(!el) return;
+    el.textContent = txt || '';
+    el.className = 'small ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try{ j = await r.json(); }catch{}
+    if(!r.ok || j.ok === false){
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  };
+
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try{ j = await r.json(); }catch{}
+    if(!r.ok || j.ok === false){
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  };
+
+  const todayIso = () => new Date().toISOString().slice(0,10);
+
+  function monthRange(d=new Date()){
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    const start = new Date(y, m, 1);
+    const end = new Date(y, m+1, 0);
+    return [start.toISOString().slice(0,10), end.toISOString().slice(0,10)];
+  }
+  function quarterRange(d=new Date()){
+    const y = d.getFullYear();
+    const q = Math.floor(d.getMonth()/3);
+    const start = new Date(y, q*3, 1);
+    const end = new Date(y, q*3 + 3, 0);
+    return [start.toISOString().slice(0,10), end.toISOString().slice(0,10)];
+  }
+
+  function setQuick(which){
+    const now = new Date();
+    if(which === 'this_month'){
+      const [s,e] = monthRange(now);
+      $('#txStart').value = s; $('#txEnd').value = e;
+    } else if(which === 'last_month'){
+      const d = new Date(now.getFullYear(), now.getMonth()-1, 1);
+      const [s,e] = monthRange(d);
+      $('#txStart').value = s; $('#txEnd').value = e;
+    } else if(which === 'this_quarter'){
+      const [s,e] = quarterRange(now);
+      $('#txStart').value = s; $('#txEnd').value = e;
+    } else if(which === 'ytd'){
+      const s = new Date(now.getFullYear(), 0, 1).toISOString().slice(0,10);
+      $('#txStart').value = s; $('#txEnd').value = todayIso();
+    }
+  }
+
+  function modeLabel(m){
+    const x = String(m||'').toLowerCase();
+    const map = {
+      'standard': 'Standard',
+      'small_business': 'Kleinunternehmer',
+      'reverse_charge': 'Reverse Charge',
+      'eu_b2b': 'EU B2B / igL',
+      'export': 'Drittland / Export',
+      'taxfree': 'Steuerfrei',
+      'import': 'Import',
+      'non_deductible': 'Nicht abziehbar'
+    };
+    return map[x] || x || '—';
+  }
+
+  function renderRows(tbodySel, rows, cols=3){
+    const tb = $(tbodySel);
+    if(!tb) return;
+    if(!rows || !rows.length){
+      tb.innerHTML = '<tr><td colspan="4" class="text-muted">—</td></tr>';
+      return;
+    }
+    if(cols === 4){
+      tb.innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.key}</td>
+          <td class="text-end">${fmtMoney(r.net||0)}</td>
+          <td class="text-end">${fmtMoney(r.vat||0)}</td>
+          <td class="text-end">${fmtMoney(r.gross||0)}</td>
+        </tr>
+      `).join('');
+    } else if(cols === 2){
+      tb.innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.key}</td>
+          <td class="text-end">${fmtMoney(r.gross||0)}</td>
+        </tr>
+      `).join('');
+    } else {
+      tb.innerHTML = rows.map(r => `
+        <tr>
+          <td>${modeLabel(r.key)}</td>
+          <td class="text-end">${fmtMoney(r.net||0)}</td>
+          <td class="text-end">${fmtMoney(r.vat||0)}</td>
+          <td class="text-end">${fmtMoney(r.gross||0)}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  function hintCard(label, value){
+    return `
+      <div class="col-6">
+        <div class="p-2 rounded border border-secondary-subtle" style="background: rgba(255,255,255,.02)">
+          <div class="small text-muted">${label}</div>
+          <div class="fw-semibold">${fmtMoney(value||0)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function refresh(){
+    const start = ($('#txStart').value || '').trim();
+    const end = ($('#txEnd').value || '').trim();
+    const basis = ($('#txBasis').value || 'cash').trim();
+
+    $('#txOutMeta').textContent = 'Lade…';
+    $('#txInMeta').textContent = 'Lade…';
+    $('#txMsg').textContent = '';
+
+    const qs = `start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}&basis=${encodeURIComponent(basis)}`;
+    try{
+      const [out, inp] = await Promise.all([
+        apiGet(`/api/finance/tax/vat_summary?${qs}`),
+        apiGet(`/api/finance/tax/input_vat_summary?${qs}`),
+      ]);
+
+      // KPIs
+      $('#kpiOutNet').textContent = fmtMoney(out.totals?.net||0);
+      $('#kpiOutVat').textContent = fmtMoney(out.totals?.vat||0);
+      $('#kpiInVat').textContent = fmtMoney(inp.totals?.vat_deductible||0);
+      $('#kpiInVatNonDed').textContent = fmtMoney(inp.totals?.vat_non_deductible||0);
+      const payable = Number(out.totals?.vat||0) - Number(inp.totals?.vat_deductible||0);
+      $('#kpiPayable').textContent = fmtMoney(payable);
+
+      // Tables
+      renderRows('#tblOutRate', out.by_rate||[], 4);
+      renderRows('#tblOutMode', out.by_mode||[], 3);
+      renderRows('#tblOutRegion', out.by_region||[], 2);
+
+      renderRows('#tblInRate', inp.by_rate||[], 4);
+      renderRows('#tblInMode', inp.by_mode||[], 3);
+
+      // Meta
+      $('#txOutMeta').textContent = `${modeLabel(out.basis)} · ${out.meta?.start||''} → ${out.meta?.end||''}`;
+      $('#txInMeta').textContent = `${modeLabel(inp.basis)} · ${inp.meta?.start||''} → ${inp.meta?.end||''}`;
+
+      // Output hints
+      const h = out.ustva_hints || {};
+      const hintsBox = $('#ustvaHints');
+      hintsBox.innerHTML = ''
+        + hintCard('19% Netto', h.net_19||0)
+        + hintCard('19% USt', h.vat_19||0)
+        + hintCard('7% Netto', h.net_7||0)
+        + hintCard('7% USt', h.vat_7||0)
+        + hintCard('Reverse Charge (Netto)', h.reverse_charge_net||0)
+        + hintCard('EU B2B (Netto)', h.eu_b2b_net||0)
+        + hintCard('Export/Drittland (Netto)', h.export_net||0)
+        + hintCard('Kleinunternehmer (Brutto)', h.small_business_gross||0);
+
+      // Input hints
+      const ih = inp.hints || {};
+      const inHintsBox = $('#inputHints');
+      inHintsBox.innerHTML = ''
+        + hintCard('Vorsteuer 19%', ih.input_vat_19||0)
+        + hintCard('Vorsteuer 7%', ih.input_vat_7||0)
+        + hintCard('Reverse Charge (Netto)', ih.reverse_charge_net||0)
+        + hintCard('EU B2B (Netto)', ih.eu_b2b_net||0)
+        + hintCard('Import (Netto)', ih.import_net||0);
+
+      // Export link
+      const ex = $('#txExportVat');
+      ex.href = `/api/finance/export/vat.csv?${qs}`;
+      const canExport = (window.USER_PLAN === 'pro' || window.USER_PLAN === 'premium');
+      ex.classList.toggle('disabled', !canExport);
+      ex.setAttribute('aria-disabled', canExport ? 'false' : 'true');
+      ex.title = canExport ? 'VAT Export' : 'Nur ab Plan Pro';
+
+    }catch(e){
+      $('#txOutMeta').textContent = '—';
+      $('#txInMeta').textContent = '—';
+      $('#txMsg').textContent = (e.message || 'Fehler');
+      $('#txMsg').className = 'small text-danger mt-3';
+    }
+  }
+
+  async function loadVatPeriods(){
+    const tb = $('#vpList');
+    tb.innerHTML = '<tr><td colspan="4" class="text-muted">Lade…</td></tr>';
+    try{
+      const res = await apiGet('/api/finance/tax/vat_period/list');
+      const rows = res.periods || [];
+      if(!rows.length){
+        tb.innerHTML = '<tr><td colspan="4" class="text-muted">Keine Snapshots.</td></tr>';
+        return;
+      }
+      tb.innerHTML = rows.map(r => {
+        const label = r.period_type === 'quarter' ? `Q${r.period}/${r.year}` : `${String(r.period).padStart(2,'0')}/${r.year}`;
+        return `
+          <tr>
+            <td>${label}<div class="small text-muted">${r.start_date} → ${r.end_date}</div></td>
+            <td class="text-end">${fmtMoney(r.output_vat||0)}</td>
+            <td class="text-end">${fmtMoney(r.input_vat||0)}</td>
+            <td class="text-end">${fmtMoney(r.payable||0)}</td>
+          </tr>
+        `;
+      }).join('');
+    }catch(e){
+      tb.innerHTML = '<tr><td colspan="4" class="text-danger">Fehler beim Laden.</td></tr>';
+    }
+  }
+
+  async function saveVatPeriod(){
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('year', ($('#vpYear').value || '').trim());
+    fd.append('period_type', ($('#vpType').value || 'month').trim());
+    fd.append('period', ($('#vpPeriod').value || '').trim());
+    fd.append('basis', ($('#txBasis').value || 'cash').trim());
+    setMsg('#vpMsg', 'Speichere…');
+    try{
+      await apiPost('/api/finance/tax/vat_period/save', fd);
+      setMsg('#vpMsg', 'Snapshot gespeichert ✓');
+      await loadVatPeriods();
+    }catch(e){
+      const hint = (e.status === 403) ? ' (Nur ab Plan Pro)' : '';
+      setMsg('#vpMsg', (e.message || 'Fehler') + hint, false);
+    }
+  }
+
+  // init defaults
+  setQuick('this_month');
+  $('#txBasis').value = 'cash';
+  $('#vpYear').value = String(new Date().getFullYear());
+  $('#vpType').value = 'month';
+  $('#vpPeriod').value = String(new Date().getMonth()+1);
+
+  // events
+  $('#txRefresh').addEventListener('click', refresh);
+  document.querySelectorAll('[data-quick]').forEach(btn => {
+    btn.addEventListener('click', () => { setQuick(btn.dataset.quick); refresh(); });
+  });
+  $('#vpType').addEventListener('change', () => {
+    const t = $('#vpType').value;
+    $('#vpPeriod').max = (t === 'quarter') ? 4 : 12;
+    if(t === 'quarter'){
+      const q = Math.floor(new Date().getMonth()/3)+1;
+      $('#vpPeriod').value = String(q);
+    } else {
+      $('#vpPeriod').value = String(new Date().getMonth()+1);
+    }
+  });
+  $('#vpSave').addEventListener('click', saveVatPeriod);
+
+  refresh();
+  loadVatPeriods();
+})();
+</script>
+
+{% endblock %}

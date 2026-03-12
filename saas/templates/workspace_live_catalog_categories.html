@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% block title %}Kategorien · Katalog{% endblock %}
+
+{% block content %}
+{% set active_tab = 'categories' %}
+{% include "_catalog_nav.html" %}
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Kategorien</h1>
+    <div class="text-muted mt-1">Kategorien für Angebote, Rechnungen, Auswertungen. (Nur Stammdaten – keine Zwangsbuchung.)</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-neo" type="button" id="btnNew"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+    <button class="btn btn-neo-outline" type="button" id="btnReload"><i class="bi bi-arrow-clockwise me-1"></i>Reload</button>
+    <div class="btn-group">
+      <button class="btn btn-neo-outline dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+      <ul class="dropdown-menu dropdown-menu-dark">
+        <li><a class="dropdown-item" href="/api/catalog/categories/export-csv?template=1" target="_blank"><i class="bi bi-download me-1"></i>Vorlage herunterladen</a></li>
+        <li><a class="dropdown-item" href="/api/catalog/categories/export-csv" target="_blank"><i class="bi bi-box-arrow-down me-1"></i>Export</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><button class="dropdown-item" type="button" id="btnCsvImport"><i class="bi bi-upload me-1"></i>Import…</button></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="card rounded-4" style="border:1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.02);">
+  <div class="card-body p-3 p-xl-4">
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0" id="tbl">
+        <thead>
+          <tr>
+            <th style="min-width:260px;">Name</th>
+            <th>Beschreibung</th>
+            <th style="min-width:120px;">Farbe</th>
+            <th style="width:140px;"></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="small text-muted mt-2">Hinweis: Löschen entfernt nur die Kategorie – Items werden automatisch entkoppelt (sicher).</div>
+  </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="modal fade" id="csvImportModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-filetype-csv me-2"></i>CSV Import (Kategorien)</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small">Erwartete Spalten: <code>name,description,color</code>. Trennzeichen: <b>;</b> oder <b>,</b>.</div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+          <button class="btn btn-neo" type="button" id="btnChooseCsv"><i class="bi bi-upload me-1"></i>Datei auswählen</button>
+          <a class="btn btn-neo-outline" href="/api/catalog/categories/export-csv?template=1" target="_blank"><i class="bi bi-download me-1"></i>Vorlage</a>
+        </div>
+        <div class="mt-3 p-3 rounded-4" style="border:1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.02);">
+          <div class="fw-semibold" id="csvStatus">Noch keine Datei ausgewählt.</div>
+          <div class="text-muted small" id="csvStatus2">Import läuft als Upsert (Name).</div>
+        </div>
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+  <button class="btn btn-outline-secondary" type="button" id="btnCsvPreview"><i class="bi bi-eye me-1"></i>Prüfen (Preview)</button>
+  <button class="btn btn-neo" type="button" id="btnCsvApply" disabled><i class="bi bi-cloud-upload me-1"></i>Import anwenden</button>
+</div>
+<div class="mt-3" id="csvPreview" style="display:none;"></div>
+<div class="mt-3" id="csvResult" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="catModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title" id="catModalTitle">Kategorie</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="catForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="f_id">
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Name *</label>
+            <input class="form-control" name="name" id="f_name" required placeholder="z.B. Beratung, Material, Wartung …">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Farbe (optional)</label>
+            <input class="form-control" name="color" id="f_color" placeholder="#00ffcc">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" name="description" id="f_desc" placeholder="Optional">
+          </div>
+          <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="text-muted small" id="hint"></div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline-danger" type="button" id="btnDelete"><i class="bi bi-trash me-1"></i>Löschen</button>
+              <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  const modalEl = document.getElementById('catModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+
+  // CSV import modal (Punkt 1++)
+  const csvModalEl = document.getElementById('csvImportModal');
+  const csvModal = csvModalEl ? new bootstrap.Modal(csvModalEl) : null;
+  const csvFile = document.getElementById('csvFile');
+  const csvStatus = document.getElementById('csvStatus');
+  const csvStatus2 = document.getElementById('csvStatus2');
+  const csvResult = document.getElementById('csvResult');
+  const tbody = document.querySelector('#tbl tbody');
+
+  const form = document.getElementById('catForm');
+  const hint = document.getElementById('hint');
+
+  const f_id = document.getElementById('f_id');
+  const f_name = document.getElementById('f_name');
+  const f_color = document.getElementById('f_color');
+  const f_desc = document.getElementById('f_desc');
+
+  let cats = [];
+
+  function esc(s){
+    return String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  }
+
+  // One-click undo for catalog imports (Punkt 1++++)
+  window.__undoCatalogImport = async function(importLogId){
+    if(!importLogId) return;
+    if(!confirm('Import wirklich rückgängig machen?')) return;
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(importLogId));
+    const res = await apiPost('/api/catalog/import-logs/undo', fd);
+    if(res.ok){
+      try{ notify('Import rückgängig ✓', 'success'); }catch(e){}
+      return true;
+    }
+    alert('Fehler: ' + (res.error||''));
+    return false;
+  };
+
+
+  function showCsvModal(){
+    if(csvStatus) csvStatus.textContent = 'Noch keine Datei ausgewählt.';
+    if(csvStatus2) csvStatus2.textContent = 'Import läuft als Upsert (Name).';
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+    const pv = document.getElementById('csvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+    const btnApply = document.getElementById('btnCsvApply');
+    if(btnApply) btnApply.disabled = true;
+    csvModal?.show();
+  }
+
+  async function runCsvImport(file){
+    if(!file) return;
+    if(csvStatus) csvStatus.textContent = 'Import läuft…';
+    if(csvStatus2) csvStatus2.textContent = file.name;
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await apiPost('/api/catalog/categories/import-csv', fd);
+    if(!res.ok){
+      if(csvStatus) csvStatus.textContent = 'Fehler';
+      if(csvStatus2) csvStatus2.textContent = res.error || 'Import fehlgeschlagen.';
+      return;
+    }
+    if(csvStatus) csvStatus.textContent = 'Import abgeschlossen ✓';
+    if(csvStatus2) csvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+
+    const errs = (res.errors||[]);
+    if(csvResult){
+      csvResult.style.display='block';
+      csvResult.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Zusammenfassung</div>
+          <div class="text-muted small mt-1">Neu: <b>${res.created||0}</b> · Aktualisiert: <b>${res.updated||0}</b> · Übersprungen: <b>${res.skipped||0}</b></div>
+          ${errs.length ? `<div class="mt-2"><div class="fw-semibold">Hinweise/Fehler (max 50)</div><ul class="small text-muted ps-3 mb-0">${errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>` : `<div class="small text-muted mt-2">Keine Fehler gemeldet.</div>`}
+          ${res.import_log_id ? `<div class="mt-3 d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-danger" type="button" onclick="window.__undoCatalogImport(${res.import_log_id})"><i class="bi bi-arrow-counterclockwise me-1"></i>Undo Import</button>
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/catalog/import-logs"><i class="bi bi-clock-history me-1"></i>Import-Logs</a>
+          </div>` : ''}
+
+        </div>
+      `;
+    }
+    await load();
+  }
+
+  async function load(){
+    const res = await apiGet('/api/catalog/categories');
+    cats = res.ok ? (res.categories||[]) : [];
+    render();
+  }
+
+  function render(){
+    if(!cats.length){
+      tbody.innerHTML = '<tr><td colspan="4" class="text-muted small">Keine Kategorien.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = cats.map(c=>`
+      <tr>
+        <td><div class="fw-semibold">${esc(c.name)}</div></td>
+        <td class="small text-muted">${esc(c.description||'')}</td>
+        <td class="small">
+          ${c.color ? `<span class="badge" style="background:${esc(c.color)}; color:#000">${esc(c.color)}</span>` : '<span class="text-muted">—</span>'}
+        </td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-secondary" type="button" data-act="edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger" type="button" data-act="del" data-id="${c.id}"><i class="bi bi-x-lg"></i></button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function openNew(){
+    document.getElementById('catModalTitle').textContent = 'Kategorie anlegen';
+    f_id.value='';
+    f_name.value='';
+    f_color.value='';
+    f_desc.value='';
+    hint.textContent='';
+    modal?.show();
+    setTimeout(()=>f_name.focus(),150);
+  }
+
+  function openEdit(id){
+    const c = cats.find(x => Number(x.id)===Number(id));
+    if(!c) return;
+    document.getElementById('catModalTitle').textContent = 'Kategorie bearbeiten';
+    f_id.value=String(c.id);
+    f_name.value=c.name||'';
+    f_color.value=c.color||'';
+    f_desc.value=c.description||'';
+    hint.textContent='';
+    modal?.show();
+    setTimeout(()=>f_name.focus(),150);
+  }
+
+  async function save(){
+    const fd = new FormData(form);
+    const res = await apiPost('/api/catalog/categories/upsert', fd);
+    if(res.ok){
+      hint.textContent='Gespeichert ✓';
+      await load();
+      setTimeout(()=>modal?.hide(), 300);
+    } else {
+      hint.textContent='Fehler: ' + (res.error||'');
+    }
+  }
+
+  async function del(id){
+    const fd = new FormData();
+    fd.append('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+    fd.append('id', String(id));
+    const res = await apiPost('/api/catalog/categories/delete', fd);
+    if(res.ok){
+      await load();
+      modal?.hide();
+    } else {
+      alert('Fehler: ' + (res.error||''));
+    }
+  }
+
+  document.getElementById('btnNew')?.addEventListener('click', openNew);
+  document.getElementById('btnReload')?.addEventListener('click', load);
+  document.getElementById('btnCsvImport')?.addEventListener('click', showCsvModal);
+  document.getElementById('btnChooseCsv')?.addEventListener('click', ()=> csvFile?.click());
+  let csvSelectedFile = null;
+
+  async function runCsvPreview(file){
+    if(!file) return;
+    csvSelectedFile = file;
+    if(csvStatus) csvStatus.textContent = 'Preview läuft…';
+    if(csvStatus2) csvStatus2.textContent = file.name;
+    if(csvResult){ csvResult.style.display='none'; csvResult.innerHTML=''; }
+    const pv = document.getElementById('csvPreview');
+    if(pv){ pv.style.display='none'; pv.innerHTML=''; }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await apiPost('/api/catalog/categories/preview-csv', fd);
+    if(!res.ok){
+      if(csvStatus) csvStatus.textContent = 'Fehler';
+      if(csvStatus2) csvStatus2.textContent = res.error || 'Preview fehlgeschlagen.';
+      return;
+    }
+    if(csvStatus) csvStatus.textContent = 'Preview ✓';
+    if(csvStatus2) csvStatus2.textContent = `Neu: ${res.created||0} · Aktualisiert: ${res.updated||0} · Übersprungen: ${res.skipped||0}`;
+
+    const btnApply = document.getElementById('btnCsvApply');
+    if(btnApply) btnApply.disabled = false;
+
+    if(pv){
+      const rows = res.preview || [];
+      pv.style.display='block';
+      pv.innerHTML = `
+        <div class="p-3 rounded-4" style="border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.01);">
+          <div class="fw-semibold">Preview (max. ${rows.length})</div>
+          <div class="table-responsive mt-2">
+            <table class="table table-dark table-sm align-middle mb-0">
+              <thead><tr><th>#</th><th>Aktion</th><th>Name</th><th>Beschreibung</th><th>Farbe</th><th>Änderungen</th></tr></thead>
+              <tbody>
+                ${rows.map(r=>`
+                  <tr>
+                    <td class="small">${r.row}</td>
+                    <td class="small">${r.action==='create' ? '<span class="badge text-bg-success">neu</span>' : '<span class="badge text-bg-info">update</span>'}</td>
+                    <td class="small">${esc(r.name||'')}</td>
+                    <td class="small">${esc(r.description||'')}</td>
+                    <td class="small">${esc(r.color||'')}</td>
+                    <td class="small">${r.diff ? `<span class="text-info">${Object.keys(r.diff).slice(0,8).map(k=>`<code>${esc(k)}</code>`).join(' ')}</span>` : `<span class="text-muted">—</span>`}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+  }
+
+  document.getElementById('btnCsvPreview')?.addEventListener('click', ()=>{ if(csvSelectedFile) runCsvPreview(csvSelectedFile); });
+  document.getElementById('btnCsvApply')?.addEventListener('click', ()=>{ if(csvSelectedFile) runCsvImport(csvSelectedFile); });
+
+  csvFile?.addEventListener('change', ()=>{
+    const f = csvFile.files && csvFile.files[0];
+    if(f) runCsvPreview(f);
+  });
+
+  tbody?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const act = btn.getAttribute('data-act');
+    const id = Number(btn.getAttribute('data-id')||0);
+    if(act==='edit') openEdit(id);
+    if(act==='del'){
+      if(confirm('Kategorie löschen? Items werden nur entkoppelt (sicher).')){
+        del(id);
+      }
+    }
+  });
+
+  document.getElementById('btnDelete')?.addEventListener('click', ()=>{
+    const id = Number(f_id.value||0);
+    if(!id){ modal?.hide(); return; }
+    if(confirm('Kategorie löschen?')){
+      del(id);
+    }
+  });
+
+  form?.addEventListener('submit', (e)=>{ e.preventDefault(); save(); });
+
+  load();
+})();
+</script>
+{% endblock %}

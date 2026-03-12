@@ -1,0 +1,7 @@
+/* Money page styles (scoped) */
+body[data-page="main.money"] .card .fw-semibold{
+  letter-spacing: .15px;
+}
+body[data-page="main.money"] .card .form-control::placeholder{
+  color: var(--muted2);
+}

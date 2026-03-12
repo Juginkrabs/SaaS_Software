@@ -1,0 +1,268 @@
+/* =====================================================
+   MAX BOSS Pack (2026-02-21)
+   - Ultra‑cinematic 3D transitions (portal / depth / chroma)
+   - Holographic sheen upgrade on tilt surfaces
+   - Scan-burst + warp overlays (JS toggles body.scan-burst)
+   - Safe UI-only layer: no business logic.
+
+   Note: gated by body.endboss-max and power != low.
+   ===================================================== */
+
+/* Enable pack when JS adds .endboss-max */
+body.app.endboss-max{
+  --boss-opa: 1;
+  --boss-scan: .55;
+  --boss-chroma: 1;
+  --boss-blur: 18px;
+  --boss-ry: 26deg;
+  --boss-rx: 10deg;
+  --boss-z-old: -260px;
+  --boss-z-new: -340px;
+}
+
+/* MAX BOSS mode (data-power="max"): push everything further */
+body.app[data-power="max"].endboss-max{
+  --boss-scan: .72;
+  --boss-chroma: 1.15;
+  --boss-blur: 22px;
+  --boss-ry: 32deg;
+  --boss-rx: 12deg;
+  --boss-z-old: -320px;
+  --boss-z-new: -420px;
+}
+
+
+/* Performance mode: keep it premium, but lighter */
+body.app[data-power="low"].endboss-max{
+  --boss-scan: .22;
+  --boss-chroma: 0;
+  --boss-blur: 10px;
+  --boss-ry: 14deg;
+  --boss-rx: 6deg;
+}
+
+@media (prefers-reduced-motion: reduce){
+  body.app.endboss-max{ --boss-scan: 0; --boss-chroma: 0; }
+}
+
+/* =====================================================
+   Holo sheen: upgrade existing tilt-card overlay
+   (reuses --mx/--my set by the tilt system)
+   ===================================================== */
+
+body.app.endboss-max:not([data-power="low"]) .tilt-card::after{
+  background:
+    radial-gradient(860px circle at var(--mx) var(--my), rgba(255,255,255,.20), transparent 44%),
+    radial-gradient(980px circle at calc(var(--mx) + 16%) calc(var(--my) + 24%), color-mix(in srgb, var(--accent2) 42%, transparent), transparent 58%),
+    conic-gradient(from 160deg at var(--mx) var(--my),
+      transparent 0deg,
+      color-mix(in srgb, var(--accent) 26%, transparent) 40deg,
+      transparent 85deg,
+      color-mix(in srgb, var(--accent2) 22%, transparent) 150deg,
+      transparent 210deg,
+      rgba(255,255,255,.05) 260deg,
+      transparent 360deg),
+    repeating-linear-gradient(135deg,
+      rgba(255,255,255,.020) 0px,
+      rgba(255,255,255,.020) 1px,
+      transparent 1px,
+      transparent 10px);
+  opacity: .62;
+  filter: saturate(1.12) contrast(1.05);
+}
+
+body.app.endboss-max:not([data-power="low"]) .tilt-card:hover::after{
+  opacity: .88;
+}
+
+/* Rim-light a bit stronger on 3D panels (uses existing ::before) */
+body.app.endboss-max:not([data-power="low"]) .kmu-3d::before{
+  opacity: .62;
+  background:
+    linear-gradient(135deg,
+      rgba(255,255,255,.20) 0%,
+      rgba(255,255,255,.08) 18%,
+      transparent 45%,
+      rgba(255,255,255,.10) 70%,
+      rgba(255,255,255,.18) 100%),
+    conic-gradient(from 220deg at 50% 45%,
+      transparent 0deg,
+      color-mix(in srgb, var(--accent2) 12%, transparent) 70deg,
+      transparent 120deg,
+      color-mix(in srgb, var(--accent) 10%, transparent) 210deg,
+      transparent 360deg),
+    repeating-linear-gradient(90deg,
+      rgba(255,255,255,.020) 0px,
+      rgba(255,255,255,.020) 1px,
+      transparent 1px,
+      transparent 7px),
+    repeating-linear-gradient(0deg,
+      rgba(255,255,255,.016) 0px,
+      rgba(255,255,255,.016) 1px,
+      transparent 1px,
+      transparent 11px);
+}
+
+/* Cursor glow goes "bigger" in max mode */
+body.app.endboss-max:not([data-power="low"]) .cursor-glow{
+  opacity: .28;
+  filter: saturate(1.18) contrast(1.05);
+}
+
+/* =====================================================
+   Warp overlays: scan-burst / portal flash
+   ===================================================== */
+
+/* Upgrade the fixed pagefx layer (used for fallback leaving + our scan bursts) */
+#pagefx{
+  background:
+    radial-gradient(1100px circle at 18% 10%, color-mix(in srgb, var(--glow) 95%, transparent), transparent 60%),
+    radial-gradient(980px circle at 82% 0%, color-mix(in srgb, var(--glow2) 92%, transparent), transparent 58%),
+    conic-gradient(from 210deg at 50% 46%,
+      transparent 0deg,
+      rgba(255,255,255,.06) 54deg,
+      transparent 110deg,
+      rgba(255,255,255,.04) 190deg,
+      transparent 360deg),
+    linear-gradient(180deg, rgba(0,0,0,.10), rgba(0,0,0,.22));
+}
+
+/* Scan burst (one-shot) */
+body.app.endboss-max.scan-burst #pagefx{
+  opacity: 1;
+  animation: bossScan 720ms cubic-bezier(.16,1,.3,1) both;
+}
+
+@keyframes bossScan{
+  0%{ opacity: 0; filter: blur(0px) saturate(1.1); }
+  18%{ opacity: calc(.36 * var(--boss-scan)); filter: blur(6px) saturate(1.25); }
+  55%{ opacity: calc(.58 * var(--boss-scan)); filter: blur(10px) saturate(1.28); }
+  100%{ opacity: 0; filter: blur(0px) saturate(1); }
+}
+
+/* =====================================================
+   View Transition — Portal / Depth / Chroma
+   Overrides the "kmu-*" cinematic set from components.css
+   ===================================================== */
+
+@supports (view-transition-name: vt-page){
+  /* Slightly longer, more cinematic */
+  ::view-transition-group(kmu-view),
+  ::view-transition-group(kmu-main),
+  ::view-transition-group(kmu-title),
+  ::view-transition-group(kmu-hero),
+  ::view-transition-group(kmu-actions),
+  ::view-transition-group(kmu-kpis),
+  ::view-transition-group(kmu-table){
+    animation-duration: 860ms;
+    animation-timing-function: cubic-bezier(.16,1,.3,1);
+  }
+
+  /* Main view: portal drift in 3D */
+  ::view-transition-old(kmu-view){
+    animation-name: bossViewOld;
+    transform-origin: 50% 42%;
+  }
+  ::view-transition-new(kmu-view){
+    animation-name: bossViewNew;
+    transform-origin: 50% 42%;
+  }
+
+  /* Main card: stronger depth punch */
+  ::view-transition-old(kmu-main){
+    animation-name: bossMainOld;
+    transform-origin: 50% 42%;
+  }
+  ::view-transition-new(kmu-main){
+    animation-name: bossMainNew;
+    transform-origin: 50% 42%;
+  }
+
+  /* Shared hero elements: slight chroma drift (cheap, looks expensive) */
+  ::view-transition-old(kmu-title),
+  ::view-transition-old(kmu-hero),
+  ::view-transition-old(kmu-actions){
+    animation: bossSharedOld 860ms cubic-bezier(.16,1,.3,1) both;
+  }
+  ::view-transition-new(kmu-title),
+  ::view-transition-new(kmu-hero),
+  ::view-transition-new(kmu-actions){
+    animation: bossSharedNew 860ms cubic-bezier(.16,1,.3,1) both;
+  }
+}
+
+/* Direction vars (forward/back handled by html[data-navdir] set in app.js) */
+html{
+  --boss-in-x: 26px;
+  --boss-out-x: -28px;
+}
+html[data-navdir="back"]{
+  --boss-in-x: -26px;
+  --boss-out-x: 28px;
+}
+
+@keyframes bossViewOld{
+  to{
+    opacity: 0;
+    transform: perspective(1600px) translate3d(var(--boss-out-x), -10px, var(--boss-z-old)) rotateY(calc(var(--boss-ry) * -1)) rotateX(var(--boss-rx)) rotateZ(-6deg) scale(.985);
+    filter: blur(var(--boss-blur)) saturate(1.10) contrast(1.04);
+  }
+}
+
+@keyframes bossViewNew{
+  from{
+    opacity: 0;
+    transform: perspective(1600px) translate3d(var(--boss-in-x), 14px, var(--boss-z-new)) rotateY(var(--boss-ry)) rotateX(calc(var(--boss-rx) * -1)) rotateZ(8deg) scale(1.012);
+    filter: blur(calc(var(--boss-blur) + 6px)) saturate(1.18) contrast(1.06);
+  }
+  60%{
+    filter: blur(10px) saturate(1.10) contrast(1.03);
+  }
+  to{
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes bossMainOld{
+  to{
+    opacity: 0;
+    transform: perspective(1600px) translate3d(0, -14px, -220px) rotateX(14deg) rotateZ(-10deg) scale(.986);
+    filter: blur(16px) saturate(1.10);
+  }
+}
+
+@keyframes bossMainNew{
+  from{
+    opacity: 0;
+    transform: perspective(1600px) translate3d(0, 18px, -320px) rotateX(-12deg) rotateZ(12deg) scale(1.01);
+    filter: blur(20px) saturate(1.18);
+  }
+  to{
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes bossSharedOld{
+  to{
+    opacity: 0;
+    transform: translate3d(var(--boss-out-x), -8px, 0) scale(.992);
+    filter: blur(10px) saturate(1.05);
+  }
+}
+
+@keyframes bossSharedNew{
+  from{
+    opacity: 0;
+    transform: translate3d(var(--boss-in-x), 10px, 0) scale(1.01);
+    filter: blur(12px) saturate(1.10);
+  }
+  to{
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}

@@ -1,0 +1,582 @@
+<style>
+  .workspace-tabs-wrap{margin-top:1rem;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);border-radius:1rem;overflow:hidden}
+  .workspace-tabs-inner{display:flex;align-items:center;gap:.5rem;padding:.6rem .7rem;min-width:0}
+  .workspace-tabs-scroll{display:flex;align-items:center;gap:.45rem;overflow:auto;scrollbar-width:thin;min-width:0;flex:1;padding-bottom:.1rem}
+  .workspace-tab-chip{display:inline-flex;align-items:center;gap:.35rem;max-width:360px;padding:.42rem .5rem .42rem .58rem;border-radius:.85rem;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);color:inherit;text-decoration:none;white-space:nowrap;transition:.16s ease}
+  .workspace-tab-chip:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.16);color:inherit}
+  .workspace-tab-chip.active{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.22);box-shadow:0 0 0 1px rgba(255,255,255,.04) inset}
+  .workspace-tab-chip.is-pinned{border-style:solid}
+  .workspace-tab-chip.dragging{opacity:.55;transform:scale(.99)}
+  .workspace-tab-chip.drag-over{outline:1px dashed rgba(255,255,255,.35);outline-offset:2px}
+  .workspace-tab-link{display:inline-flex;align-items:center;gap:.45rem;min-width:0;color:inherit;text-decoration:none}
+  .workspace-tab-link:hover{color:inherit}
+  .workspace-tab-label{overflow:hidden;text-overflow:ellipsis}
+  .workspace-tab-actions{display:inline-flex;align-items:center;gap:.15rem}
+  .workspace-tab-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:1.35rem;height:1.35rem;border-radius:999px;border:0;background:transparent;color:rgba(255,255,255,.72);padding:0;line-height:1;cursor:pointer}
+  .workspace-tab-icon-btn:hover{background:rgba(255,255,255,.12);color:#fff}
+  .workspace-tab-drag{cursor:grab}
+  .workspace-tab-drag:active{cursor:grabbing}
+  .workspace-tab-pin.active{color:#fff;background:rgba(255,255,255,.1)}
+  .workspace-tab-split{color:rgba(139,209,255,.85)}
+  .workspace-tab-close:hover{background:rgba(255,80,80,.18)}
+  .workspace-tabs-meta{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+  .workspace-tabs-meta .badge{font-weight:500}
+  .workspace-mini-menu{position:relative}
+  .workspace-mini-menu summary{list-style:none}
+  .workspace-mini-menu summary::-webkit-details-marker{display:none}
+  .workspace-mini-menu-panel{position:absolute;right:0;top:calc(100% + .35rem);width:min(420px,90vw);max-height:360px;overflow:auto;border:1px solid rgba(255,255,255,.1);background:rgba(11,14,20,.98);border-radius:.9rem;box-shadow:0 16px 40px rgba(0,0,0,.32);padding:.45rem;z-index:30}
+  .workspace-mini-menu-item{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.45rem .55rem;border-radius:.65rem;color:inherit;text-decoration:none;border:1px solid transparent;background:transparent;width:100%;text-align:left}
+  .workspace-mini-menu-item:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08);color:inherit}
+  .workspace-mini-menu-item small{display:block;color:rgba(255,255,255,.6)}
+  .workspace-mini-empty{padding:.6rem .7rem;color:rgba(255,255,255,.65);font-size:.85rem}
+  .workspace-split-pill{display:inline-flex;align-items:center;gap:.35rem}
+  .workspace-tabs-meta .btn-sm{white-space:nowrap}
+  @media (max-width: 1100px){.workspace-tab-chip{max-width:260px}.workspace-tabs-inner{flex-direction:column;align-items:stretch}.workspace-tabs-meta{justify-content:space-between}}
+</style>
+
+<div class="workspace-tabs-wrap" id="workspaceTabsBar"
+     data-current-code="{{ ('__hub__' if not active_page_code else active_page_code) }}"
+     data-current-title="{{ ('Workspace Hub' if not active_page_code else (active_page.title if active_page else 'Workspace Seite')) }}"
+     data-current-href="{{ (url_for('main.workspace_os', section=focus_section) if not active_page_code else url_for('main.workspace_page', page_code=active_page_code)) }}"
+     data-current-is-live="{{ '1' if (has_live_embed is defined and has_live_embed) else '0' }}"
+     data-current-live-href="{{ live_href if (live_href is defined and live_href) else '' }}"
+     data-current-embed-href="{{ embed_live_href if (embed_live_href is defined and embed_live_href) else '' }}">
+  <div class="workspace-tabs-inner">
+    <div class="workspace-tabs-scroll" id="workspaceTabsScroll" aria-label="Workspace Tabs"></div>
+    <div class="workspace-tabs-meta">
+      <span class="badge text-bg-secondary" id="workspaceTabsCount">Tabs: 0</span>
+      <span class="badge text-bg-dark workspace-split-pill" id="workspaceSplitStatusBadge"><i class="bi bi-layout-split"></i>Split: Aus</span>
+
+      <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_os') }}" data-ws-link="1" data-ws-code="__hub__" data-ws-title="Workspace Hub"><i class="bi bi-grid-1x2 me-1"></i>Hub</a>
+
+      <details class="workspace-mini-menu" id="workspaceRecentMenuWrap">
+        <summary class="btn btn-sm btn-neo-outline"><i class="bi bi-clock-history me-1"></i>Zuletzt geöffnet</summary>
+        <div class="workspace-mini-menu-panel">
+          <div class="small text-muted px-2 py-1">Zuletzt geöffnete Workspace-Tabs</div>
+          <div id="workspaceRecentMenuList"></div>
+        </div>
+      </details>
+
+      <details class="workspace-mini-menu" id="workspaceSplitMenuWrap">
+        <summary class="btn btn-sm btn-neo-outline"><i class="bi bi-layout-split me-1"></i>Split View</summary>
+        <div class="workspace-mini-menu-panel">
+          <div class="d-flex align-items-center justify-content-between px-2 py-1">
+            <div>
+              <div class="fw-semibold small">Split View</div>
+              <div class="text-muted" style="font-size:.75rem;">2 Tabs nebeneinander im Workspace-Fenster</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-neo" id="workspaceSplitToggleBtn">Ein</button>
+          </div>
+          <hr class="my-2">
+          <div class="small text-muted px-2 pb-1">Rechter Tab</div>
+          <div id="workspaceSplitMenuList"></div>
+        </div>
+      </details>
+
+      <button type="button" class="btn btn-sm btn-neo-outline" id="workspaceTabsCloseOthersBtn"><i class="bi bi-x-diamond me-1"></i>Andere schließen</button>
+      <button type="button" class="btn btn-sm btn-neo-outline" id="workspaceTabsResetBtn"><i class="bi bi-trash3 me-1"></i>Tabs leeren</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var ROOT_ID = 'workspaceTabsBar';
+  var STORAGE_KEY = 'kmu_workspace_tabs_v3';
+  var LEGACY_KEY = 'kmu_workspace_tabs_v2';
+  var MAX_TABS = 18;
+  var MAX_RECENTS = 14;
+  var DND = {dragCode:null};
+
+  function safeParse(raw, fallback){
+    try{ return JSON.parse(raw); }catch(e){ return fallback; }
+  }
+  function getRoot(){ return document.getElementById(ROOT_ID); }
+  function pathStartsWithWorkspace(path){
+    return typeof path === 'string' && (path === '/workspace' || path.indexOf('/workspace/') === 0 || path.indexOf('/workspace?') === 0);
+  }
+  function normalizeHref(href){
+    try{
+      var u = new URL(href, window.location.origin);
+      return u.pathname + (u.search || '');
+    }catch(e){ return href || ''; }
+  }
+  function prettyTitleFromCode(code){
+    if (!code || code === '__hub__') return 'Workspace Hub';
+    return String(code).split('/').filter(Boolean).map(function(p){
+      return p.replace(/[-_]+/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); });
+    }).join(' · ');
+  }
+  function migrateLegacy(){
+    if (localStorage.getItem(STORAGE_KEY)) return;
+    var oldRaw = localStorage.getItem(LEGACY_KEY);
+    if (!oldRaw) return;
+    var old = safeParse(oldRaw, null);
+    if (!old || !Array.isArray(old.tabs)) return;
+    var migrated = {
+      tabs: old.tabs.map(function(t){
+        return {
+          code: t.code, title: t.title || prettyTitleFromCode(t.code), href: t.href,
+          ts: t.ts || Date.now(), pinned: !!t.pinned, liveHref: t.liveHref || '', embedHref: t.embedHref || ''
+        };
+      }),
+      active: old.active || null,
+      recent: [],
+      split: {enabled:false, secondaryCode:null}
+    };
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); }catch(e){}
+  }
+  function cleanTab(tab){
+    if (!tab || !tab.code || !tab.href) return null;
+    return {
+      code: String(tab.code),
+      title: String(tab.title || prettyTitleFromCode(tab.code)),
+      href: String(tab.href),
+      ts: Number(tab.ts || Date.now()),
+      pinned: !!tab.pinned,
+      liveHref: String(tab.liveHref || ''),
+      embedHref: String(tab.embedHref || '')
+    };
+  }
+  function defaultState(){
+    return {tabs:[], active:null, recent:[], split:{enabled:false, secondaryCode:null}};
+  }
+  function getState(){
+    migrateLegacy();
+    var s = safeParse(localStorage.getItem(STORAGE_KEY), defaultState());
+    if (!s || typeof s !== 'object') s = defaultState();
+    if (!Array.isArray(s.tabs)) s.tabs = [];
+    if (!Array.isArray(s.recent)) s.recent = [];
+    if (!s.split || typeof s.split !== 'object') s.split = {enabled:false, secondaryCode:null};
+    s.tabs = s.tabs.map(cleanTab).filter(Boolean);
+    s.recent = s.recent.filter(function(r){ return r && r.code && r.href; }).slice(0, MAX_RECENTS);
+    if (!s.tabs.length){
+      s.tabs = [{code:'__hub__', title:'Workspace Hub', href:'/workspace', ts:Date.now(), pinned:false, liveHref:'', embedHref:''}];
+    }
+    return s;
+  }
+  function setState(s){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }catch(e){}
+  }
+  function rootCurrentMeta(){
+    var root = getRoot();
+    if (!root) return null;
+    return {
+      code: root.getAttribute('data-current-code') || '__hub__',
+      title: root.getAttribute('data-current-title') || 'Workspace Hub',
+      href: root.getAttribute('data-current-href') || '/workspace',
+      liveHref: root.getAttribute('data-current-live-href') || '',
+      embedHref: root.getAttribute('data-current-embed-href') || ''
+    };
+  }
+  function touchRecent(meta){
+    if (!meta || !meta.code || !meta.href) return;
+    var s = getState();
+    s.recent = s.recent.filter(function(r){ return r.code !== meta.code; });
+    s.recent.unshift({code:meta.code, title:meta.title || prettyTitleFromCode(meta.code), href:meta.href, ts:Date.now()});
+    if (s.recent.length > MAX_RECENTS) s.recent = s.recent.slice(0, MAX_RECENTS);
+    setState(s);
+  }
+  function tabMetaFromHref(href, explicitTitle, explicitCode, explicitLiveHref, explicitEmbedHref){
+    try{
+      var u = new URL(href, window.location.origin);
+      if (u.origin !== window.location.origin) return null;
+      var full = u.pathname + (u.search || '');
+      if (!pathStartsWithWorkspace(full)) return null;
+      var code = explicitCode || null;
+      if (!code){
+        if (u.pathname === '/workspace' || u.pathname === '/workspace/') code = '__hub__';
+        else if (u.pathname.indexOf('/workspace/') === 0) code = decodeURIComponent(u.pathname.slice('/workspace/'.length));
+      }
+      if (!code) return null;
+      return { code: code, title: (explicitTitle || prettyTitleFromCode(code)), href: full, liveHref: (explicitLiveHref || ""), embedHref: (explicitEmbedHref || "") };
+    }catch(e){ return null; }
+  }
+  function ensureCurrentTab(){
+    var cur = rootCurrentMeta();
+    if (!cur) return;
+    upsertTab(cur, true, {skipRender:true, keepPosition:true});
+  }
+  function sortTabsForView(tabs){
+    var pinned = []; var normal = [];
+    tabs.forEach(function(t){ (t.pinned ? pinned : normal).push(t); });
+    return pinned.concat(normal);
+  }
+  function upsertTab(tab, makeActive, opts){
+    tab = cleanTab(tab);
+    if (!tab) return;
+    var s = getState();
+    var idx = s.tabs.findIndex(function(t){ return t.code === tab.code; });
+    if (idx >= 0){
+      s.tabs[idx] = Object.assign({}, s.tabs[idx], tab, {ts: Date.now()});
+      if (!(opts && opts.keepPosition) && !s.tabs[idx].pinned){
+        var moved = s.tabs.splice(idx, 1)[0];
+        s.tabs.push(moved);
+      }
+    } else {
+      s.tabs.push(Object.assign({}, tab, {ts: Date.now()}));
+    }
+    if (s.tabs.length > MAX_TABS){
+      var pinned = s.tabs.filter(function(t){ return t.pinned; });
+      var normal = s.tabs.filter(function(t){ return !t.pinned; });
+      var allowedNormals = Math.max(0, MAX_TABS - pinned.length);
+      s.tabs = pinned.concat(normal.slice(Math.max(0, normal.length - allowedNormals)));
+    }
+    if (makeActive !== false) s.active = tab.code;
+    setState(s);
+    touchRecent(tab);
+    if (!(opts && opts.skipRender)) renderTabs();
+  }
+  function getTab(code){
+    var s = getState();
+    return s.tabs.find(function(t){ return t.code === code; }) || null;
+  }
+  function getLiveTabs(){
+    return sortTabsForView(getState().tabs).filter(function(t){ return !!t.embedHref; });
+  }
+  function removeTab(code){
+    var s = getState();
+    var wasActive = s.active === code;
+    var prevIdx = s.tabs.findIndex(function(t){ return t.code === code; });
+    s.tabs = s.tabs.filter(function(t){ return t.code !== code; });
+    if (!s.tabs.length){
+      s.tabs = [{code:'__hub__', title:'Workspace Hub', href:'/workspace', ts:Date.now(), pinned:false, liveHref:'', embedHref:''}];
+    }
+    if (s.split && s.split.secondaryCode === code){ s.split.secondaryCode = null; }
+    if (wasActive){
+      var next = s.tabs[Math.max(0, Math.min(prevIdx, s.tabs.length-1))] || s.tabs[s.tabs.length-1];
+      s.active = next ? next.code : '__hub__';
+      setState(s);
+      renderTabs();
+      if (next && normalizeHref(window.location.pathname + window.location.search) !== normalizeHref(next.href)){
+        window.location.href = next.href;
+      }
+      return;
+    }
+    setState(s);
+    renderTabs();
+  }
+  function togglePin(code){
+    var s = getState();
+    var tab = s.tabs.find(function(t){ return t.code === code; });
+    if (!tab) return;
+    tab.pinned = !tab.pinned;
+    if (tab.pinned){
+      s.tabs = s.tabs.filter(function(t){ return t.code !== code; });
+      var lastPinnedIdx = s.tabs.map(function(t){ return t.pinned; }).lastIndexOf(true);
+      if (lastPinnedIdx < 0) s.tabs.unshift(tab); else s.tabs.splice(lastPinnedIdx+1,0,tab);
+    }
+    setState(s);
+    renderTabs();
+  }
+  function reorderTab(dragCode, targetCode, placeAfter){
+    if (!dragCode || !targetCode || dragCode === targetCode) return;
+    var s = getState();
+    var fromIdx = s.tabs.findIndex(function(t){ return t.code === dragCode; });
+    var toIdx = s.tabs.findIndex(function(t){ return t.code === targetCode; });
+    if (fromIdx < 0 || toIdx < 0) return;
+    var dragTab = s.tabs[fromIdx];
+    var targetTab = s.tabs[toIdx];
+    if (!!dragTab.pinned !== !!targetTab.pinned){ return; }
+    s.tabs.splice(fromIdx,1);
+    var newToIdx = s.tabs.findIndex(function(t){ return t.code === targetCode; });
+    if (newToIdx < 0) s.tabs.push(dragTab);
+    else s.tabs.splice(newToIdx + (placeAfter ? 1 : 0), 0, dragTab);
+    setState(s);
+    renderTabs();
+  }
+  function updateSplitStateBadge(){
+    var badge = document.getElementById('workspaceSplitStatusBadge');
+    var btn = document.getElementById('workspaceSplitToggleBtn');
+    var s = getState();
+    var enabled = !!(s.split && s.split.enabled);
+    if (badge){
+      badge.className = 'badge ' + (enabled ? 'text-bg-success' : 'text-bg-dark') + ' workspace-split-pill';
+      badge.innerHTML = '<i class="bi bi-layout-split"></i>Split: ' + (enabled ? 'An' : 'Aus');
+    }
+    if (btn){
+      btn.textContent = enabled ? 'Aus' : 'Ein';
+      btn.className = enabled ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-neo';
+    }
+  }
+  function setSplitEnabled(enabled){
+    var s = getState();
+    if (!s.split || typeof s.split !== 'object') s.split = {enabled:false, secondaryCode:null};
+    s.split.enabled = !!enabled;
+    if (s.split.enabled && !s.split.secondaryCode){
+      var cur = rootCurrentMeta();
+      var liveTabs = sortTabsForView(s.tabs).filter(function(t){ return t.embedHref && (!cur || t.code !== cur.code); });
+      if (liveTabs.length) s.split.secondaryCode = liveTabs[0].code;
+    }
+    setState(s);
+    renderTabs();
+  }
+  function setSplitSecondary(code, autoEnable){
+    var s = getState();
+    if (!s.split || typeof s.split !== 'object') s.split = {enabled:false, secondaryCode:null};
+    s.split.secondaryCode = code || null;
+    if (autoEnable) s.split.enabled = true;
+    setState(s);
+    renderTabs();
+  }
+  function getSplitState(){
+    var s = getState();
+    return Object.assign({enabled:false, secondaryCode:null}, s.split || {});
+  }
+  function closeAllMiniMenus(exceptEl){
+    document.querySelectorAll('.workspace-mini-menu[open]').forEach(function(d){ if (d !== exceptEl) d.open = false; });
+  }
+  function renderRecentMenu(){
+    var list = document.getElementById('workspaceRecentMenuList');
+    if (!list) return;
+    var s = getState();
+    var currentCode = (rootCurrentMeta() || {}).code || '__hub__';
+    if (!s.recent.length){ list.innerHTML = '<div class="workspace-mini-empty">Noch keine Einträge.</div>'; return; }
+    list.innerHTML = '';
+    s.recent.slice(0,10).forEach(function(r){
+      var btn = document.createElement('a');
+      btn.href = r.href;
+      btn.className = 'workspace-mini-menu-item';
+      btn.dataset.wsLink = '1';
+      btn.dataset.wsCode = r.code;
+      btn.dataset.wsTitle = r.title;
+      btn.innerHTML = '<div class="min-w-0"><div class="fw-semibold text-truncate">' + escapeHtml(r.title || prettyTitleFromCode(r.code)) + '</div><small>' + escapeHtml(r.code) + '</small></div>' +
+        (r.code === currentCode ? '<span class="badge text-bg-success">Aktiv</span>' : '<span class="text-muted small">Öffnen</span>');
+      list.appendChild(btn);
+    });
+  }
+  function renderSplitMenu(){
+    var list = document.getElementById('workspaceSplitMenuList');
+    if (!list) return;
+    var cur = rootCurrentMeta();
+    var liveTabs = getLiveTabs().filter(function(t){ return !cur || t.code !== cur.code; });
+    var split = getSplitState();
+    if (!liveTabs.length){ list.innerHTML = '<div class="workspace-mini-empty">Mindestens 2 Live-Tabs im Workspace öffnen, dann kannst du Split View aktivieren.</div>'; return; }
+    list.innerHTML = '';
+    liveTabs.forEach(function(t){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'workspace-mini-menu-item';
+      btn.dataset.splitCode = t.code;
+      btn.innerHTML = '<div class="min-w-0"><div class="fw-semibold text-truncate">' + escapeHtml(t.title) + '</div><small>' + escapeHtml(t.code) + '</small></div>' +
+        (split.secondaryCode === t.code ? '<span class="badge text-bg-info text-dark">Rechts</span>' : '<span class="text-muted small">Als rechten Tab</span>');
+      list.appendChild(btn);
+    });
+  }
+  function escapeHtml(str){
+    return String(str||'').replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; });
+  }
+  function registerLinkIfWorkspace(a){
+    if (!a || !a.href) return;
+    var title = a.getAttribute('data-ws-title') || (a.querySelector('.fw-semibold') ? a.querySelector('.fw-semibold').textContent.trim() : '') || a.textContent.trim();
+    var code = a.getAttribute('data-ws-code') || null;
+    var liveHref = a.getAttribute('data-ws-live-href') || '';
+    var embedHref = a.getAttribute('data-ws-embed-href') || '';
+    var meta = tabMetaFromHref(a.href, title, code, liveHref, embedHref);
+    if (meta) upsertTab(meta, true);
+  }
+  function renderTabs(){
+    var root = getRoot(); if (!root) return;
+    var scroll = document.getElementById('workspaceTabsScroll');
+    var countEl = document.getElementById('workspaceTabsCount');
+    if (!scroll) return;
+
+    ensureCurrentTab();
+    var s = getState();
+    var currentMeta = rootCurrentMeta() || {code:'__hub__', title:'Workspace Hub', href:'/workspace', liveHref:'', embedHref:''};
+    upsertTab(currentMeta, false, {skipRender:true, keepPosition:true});
+    s = getState();
+    s.active = currentMeta.code;
+    setState(s);
+    touchRecent(currentMeta);
+
+    var visibleTabs = sortTabsForView(s.tabs);
+    scroll.innerHTML = '';
+    visibleTabs.forEach(function(tab){
+      var chip = document.createElement('div');
+      chip.className = 'workspace-tab-chip' + (tab.code === currentMeta.code ? ' active' : '') + (tab.pinned ? ' is-pinned' : '');
+      chip.setAttribute('role','group');
+      chip.draggable = true;
+      chip.dataset.code = tab.code;
+
+      var drag = document.createElement('button');
+      drag.type = 'button';
+      drag.className = 'workspace-tab-icon-btn workspace-tab-drag';
+      drag.title = 'Tab verschieben';
+      drag.setAttribute('aria-label', 'Tab verschieben');
+      drag.innerHTML = '<i class="bi bi-grip-vertical"></i>';
+
+      var a = document.createElement('a');
+      a.href = tab.href;
+      a.className = 'workspace-tab-link';
+      a.dataset.wsLink = '1';
+      a.dataset.wsCode = tab.code;
+      a.dataset.wsTitle = tab.title;
+      a.title = tab.title + (tab.pinned ? ' (angepinnt)' : '');
+      a.innerHTML = (tab.code === '__hub__' ? '<i class="bi bi-grid-1x2"></i>' : (tab.embedHref ? '<i class="bi bi-window"></i>' : '<i class="bi bi-file-earmark"></i>')) +
+        '<span class="workspace-tab-label">'+ escapeHtml(tab.title) +'</span>';
+
+      var actions = document.createElement('div');
+      actions.className = 'workspace-tab-actions';
+
+      var pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'workspace-tab-icon-btn workspace-tab-pin' + (tab.pinned ? ' active' : '');
+      pin.title = tab.pinned ? 'Anheften lösen' : 'Tab anheften';
+      pin.setAttribute('aria-label', pin.title);
+      pin.dataset.pinCode = tab.code;
+      pin.innerHTML = tab.pinned ? '<i class="bi bi-pin-angle-fill"></i>' : '<i class="bi bi-pin-angle"></i>';
+      actions.appendChild(pin);
+
+      if (tab.embedHref && tab.code !== currentMeta.code){
+        var splitBtn = document.createElement('button');
+        splitBtn.type = 'button';
+        splitBtn.className = 'workspace-tab-icon-btn workspace-tab-split';
+        splitBtn.title = 'Als rechten Split-Tab öffnen';
+        splitBtn.setAttribute('aria-label','Als rechten Split-Tab öffnen');
+        splitBtn.dataset.splitCode = tab.code;
+        splitBtn.innerHTML = '<i class="bi bi-layout-split"></i>';
+        actions.appendChild(splitBtn);
+      }
+
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'workspace-tab-icon-btn workspace-tab-close';
+      close.setAttribute('aria-label', 'Tab schließen');
+      close.dataset.code = tab.code;
+      close.innerHTML = '&times;';
+      if (tab.code === '__hub__' && s.tabs.length === 1){ close.style.visibility = 'hidden'; }
+      actions.appendChild(close);
+
+      chip.appendChild(drag);
+      chip.appendChild(a);
+      chip.appendChild(actions);
+      scroll.appendChild(chip);
+    });
+
+    if (countEl) countEl.textContent = 'Tabs: ' + s.tabs.length;
+    updateSplitStateBadge();
+    renderRecentMenu();
+    renderSplitMenu();
+
+    try{ document.dispatchEvent(new CustomEvent('kmu:workspace-tabs-updated', {detail:{state:getState()}})); }catch(e){}
+  }
+
+  document.addEventListener('click', function(e){
+    var pinBtn = e.target.closest('[data-pin-code]');
+    if (pinBtn){ e.preventDefault(); e.stopPropagation(); togglePin(pinBtn.getAttribute('data-pin-code')); return; }
+
+    var splitItem = e.target.closest('[data-split-code]');
+    if (splitItem){
+      e.preventDefault(); e.stopPropagation();
+      var code = splitItem.getAttribute('data-split-code');
+      setSplitSecondary(code, true);
+      var menu = splitItem.closest('.workspace-mini-menu');
+      if (menu) menu.open = false;
+      return;
+    }
+
+    var closeBtn = e.target.closest('.workspace-tab-close');
+    if (closeBtn){
+      e.preventDefault(); e.stopPropagation();
+      var code = closeBtn.dataset.code;
+      if (code) removeTab(code);
+      return;
+    }
+
+    var a = e.target.closest('a[href]');
+    if (!a) return;
+    if (a.target && a.target !== '_self') return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    registerLinkIfWorkspace(a);
+  }, true);
+
+  document.addEventListener('dragstart', function(e){
+    var chip = e.target.closest('.workspace-tab-chip');
+    if (!chip) return;
+    DND.dragCode = chip.dataset.code || null;
+    chip.classList.add('dragging');
+    try{ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', DND.dragCode || ''); }catch(err){}
+  }, true);
+
+  document.addEventListener('dragend', function(e){
+    var chip = e.target.closest('.workspace-tab-chip');
+    if (chip) chip.classList.remove('dragging');
+    DND.dragCode = null;
+    document.querySelectorAll('.workspace-tab-chip.drag-over').forEach(function(el){ el.classList.remove('drag-over'); });
+  }, true);
+
+  document.addEventListener('dragover', function(e){
+    var chip = e.target.closest('.workspace-tab-chip');
+    if (!chip || !DND.dragCode) return;
+    e.preventDefault();
+    chip.classList.add('drag-over');
+  }, true);
+
+  document.addEventListener('dragleave', function(e){
+    var chip = e.target.closest('.workspace-tab-chip');
+    if (chip) chip.classList.remove('drag-over');
+  }, true);
+
+  document.addEventListener('drop', function(e){
+    var chip = e.target.closest('.workspace-tab-chip');
+    if (!chip || !DND.dragCode) return;
+    e.preventDefault();
+    chip.classList.remove('drag-over');
+    var rect = chip.getBoundingClientRect();
+    var placeAfter = (e.clientX - rect.left) > rect.width / 2;
+    reorderTab(DND.dragCode, chip.dataset.code, placeAfter);
+  }, true);
+
+  var resetBtn = document.getElementById('workspaceTabsResetBtn');
+  if (resetBtn){
+    resetBtn.addEventListener('click', function(){
+      var cur = rootCurrentMeta() || {code:'__hub__', title:'Workspace Hub', href:'/workspace', liveHref:'', embedHref:''};
+      setState({tabs:[Object.assign({ts:Date.now(), pinned:false}, cur)], active:cur.code, recent:[{code:cur.code,title:cur.title,href:cur.href,ts:Date.now()}], split:{enabled:false, secondaryCode:null}});
+      renderTabs();
+    });
+  }
+
+  var closeOthersBtn = document.getElementById('workspaceTabsCloseOthersBtn');
+  if (closeOthersBtn){
+    closeOthersBtn.addEventListener('click', function(){
+      var cur = rootCurrentMeta() || {code:'__hub__', title:'Workspace Hub', href:'/workspace', liveHref:'', embedHref:''};
+      var existing = getTab(cur.code) || {};
+      var one = cleanTab(Object.assign({}, existing, cur, {ts:Date.now()}));
+      setState({tabs:[one], active:cur.code, recent:getState().recent, split:{enabled:false, secondaryCode:null}});
+      renderTabs();
+    });
+  }
+
+  var splitToggleBtn = document.getElementById('workspaceSplitToggleBtn');
+  if (splitToggleBtn){
+    splitToggleBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      var split = getSplitState();
+      setSplitEnabled(!split.enabled);
+    });
+  }
+
+  document.querySelectorAll('.workspace-mini-menu').forEach(function(details){
+    details.addEventListener('toggle', function(){ if (details.open) closeAllMiniMenus(details); });
+  });
+  document.addEventListener('click', function(e){
+    var inside = e.target.closest('.workspace-mini-menu');
+    if (!inside){ closeAllMiniMenus(null); }
+  });
+
+  renderTabs();
+
+  window.KMUWorkspaceTabs = {
+    storageKey: STORAGE_KEY,
+    getState: getState,
+    setState: function(s){ setState(s); renderTabs(); },
+    render: renderTabs,
+    getTab: getTab,
+    getLiveTabs: getLiveTabs,
+    getSplitState: getSplitState,
+    setSplitEnabled: setSplitEnabled,
+    setSplitSecondary: setSplitSecondary
+  };
+})();
+</script>

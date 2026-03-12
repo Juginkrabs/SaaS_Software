@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Team-Einladung{% endblock %}
+{% block content %}
+<div class="container py-5" style="max-width:760px;">
+  <div class="card shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="mb-2">Team-Einladung</h2>
+      <div class="text-muted mb-3">Firma: <strong>{{ company.name if company else '—' }}</strong></div>
+      <div class="mb-3 small text-muted">Diese Einladung ist für <strong>{{ invite.email }}</strong> ausgestellt und weist die Rolle <strong>{{ invite.role }}</strong> zu.</div>
+      {% if accepted %}
+        <div class="alert alert-success">Diese Einladung wurde bereits angenommen.</div>
+      {% elif expired %}
+        <div class="alert alert-danger">Diese Einladung ist abgelaufen.</div>
+      {% elif not email_match %}
+        <div class="alert alert-warning">Du bist derzeit mit einer anderen E-Mail-Adresse angemeldet. Bitte melde dich mit <strong>{{ invite.email }}</strong> an.</div>
+      {% else %}
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-primary" type="submit">Einladung annehmen</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

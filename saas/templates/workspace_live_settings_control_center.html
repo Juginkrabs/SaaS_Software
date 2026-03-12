@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% from 'partials/_premium_ui.html' import page_hero, kpi_grid, section_intro, info_bar %}
+{% block title %}Control Center{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4 premium-page-shell">
+  {% set score = snapshot.overall_score or 0 %}
+  {{ page_hero(
+    'Premium Control Center',
+    'Management-Einstieg für White-Label, Team-Governance, Integrationen, Billing und Workspace-Qualität – mandantenweit und branchenübergreifend.',
+    [
+      {'label':'Brand Studio','href': url_for('main.workspace_live_settings_brand_studio'),'icon':'bi-palette','variant':'soft'},
+      {'label':'Billing','href': url_for('main.workspace_live_settings_billing_control'),'icon':'bi-credit-card','variant':'outline'},
+      {'label':'Team Control','href': url_for('main.workspace_live_roles_permissions'),'icon':'bi-people','variant':'outline'}
+    ],
+    eyebrow='Settings · Executive Layer',
+    badge=(score|string) ~ '/100'
+  ) }}
+
+  {{ info_bar([
+    {'icon':'bi-building','text': snapshot.company.name if snapshot.company else 'Keine Firma aktiv'},
+    {'icon':'bi-stars','text':'Premium-Readiness: ' ~ (snapshot.overall_score|string) ~ '/100', 'tone': snapshot.overall_tone},
+    {'icon':'bi-boxes','text': (snapshot.overview.customers or 0)|string ~ ' Kunden · ' ~ (snapshot.overview.invoices or 0)|string ~ ' Rechnungen · ' ~ (snapshot.overview.expenses or 0)|string ~ ' Ausgaben'},
+    {'icon':'bi-hdd-network','text': (snapshot.overview.connected_integrations or 0)|string ~ ' verbundene Integrationen', 'tone':'info'}
+  ]) }}
+
+  {{ kpi_grid([
+    {'label':'Gesamtscore','value': snapshot.overall_score or 0, 'sub':'Mandant, Team, Billing, Branding, Workspace', 'icon':'bi-speedometer2', 'tone': snapshot.overall_tone},
+    {'label':'Team','value': snapshot.overview.team_size or 0, 'sub': (snapshot.overview.pending_invites or 0)|string ~ ' Invites · ' ~ (snapshot.overview.pending_approvals or 0)|string ~ ' Freigaben offen', 'icon':'bi-people'},
+    {'label':'Workspace','value': (snapshot.overview.favorites or 0)|string ~ ' / ' ~ (snapshot.overview.saved_views or 0)|string, 'sub':'Favoriten / Saved Views', 'icon':'bi-grid-3x3-gap'},
+    {'label':'Billing','value': snapshot.billing.plan_tier if snapshot.billing else '—', 'sub': 'Aktiv: ' ~ ('Ja' if (snapshot.billing and snapshot.billing.plan_active) else 'Nein'), 'icon':'bi-credit-card', 'tone': snapshot.billing.health_tone if snapshot.billing else 'warning'}
+  ], cols='4') }}
+
+  <div class="row g-3">
+    <div class="col-12 col-xxl-8 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Readiness-Dimensionen', 'Jede Premium-Schicht mit Fokus, Status und direktem Deep-Link.') }}
+        <div class="row g-3">
+          {% set cards = [
+            ('Branding / White-Label', snapshot.scores.branding, 'main.workspace_live_settings_brand_studio', 'bi-palette', 'Logo, Farben, Portal- und PDF-Texte'),
+            ('Billing / Monetarisierung', snapshot.scores.billing, 'main.workspace_live_settings_billing_control', 'bi-credit-card-2-front', 'Abo, Stripe, Zahlungsarten, Integrationen'),
+            ('Team / Governance', snapshot.scores.team, 'main.workspace_live_roles_permissions', 'bi-people-fill', 'Rollen, Rechtematrix, Freigaben, Verantwortungen'),
+            ('Workspace / Mobile', snapshot.scores.workspace, 'main.workspace_live_settings_workspace_experience', 'bi-phone', 'Startmodule, Mobile Bar, Favoriten, Saved Views'),
+            ('Integrationen', snapshot.scores.integrations, 'main.workspace_live_settings_integrations', 'bi-hdd-network', 'Bank, Payment, E-Mail, API, Accounting, Shop'),
+            ('Operations-Daten', snapshot.scores.operations, 'main.workspace_live_settings_setup_studio', 'bi-diagram-3', 'Setup-Tiefe, Kunden/Lieferanten/Workflows')
+          ] %}
+          {% for title, data, endpoint, icon, text in cards %}
+          <div class="col-md-6 col-xl-4">
+            <div class="border rounded-4 p-3 h-100">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold"><i class="bi {{ icon }} me-1"></i>{{ title }}</div>
+                  <div class="small text-muted mt-1">{{ text }}</div>
+                </div>
+                <span class="badge text-bg-{{ data.tone }}">{{ data.value }}/100</span>
+              </div>
+              <div class="progress mt-3" role="progressbar" aria-valuenow="{{ data.value }}" aria-valuemin="0" aria-valuemax="100" style="height:10px">
+                <div class="progress-bar bg-{{ data.tone }}" style="width: {{ data.value }}%"></div>
+              </div>
+              <div class="mt-3 d-grid"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for(endpoint) }}">Öffnen</a></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Nächste Premium-Aktionen', 'Automatisch abgeleitete Prioritäten für die nächsten Ausbauschritte.') }}
+        <div class="row g-3">
+          {% for action in snapshot.actions %}
+          <div class="col-md-6">
+            <div class="border rounded-4 p-3 h-100 border-{{ action.tone }}">
+              <div class="d-flex justify-content-between gap-2"><div class="fw-semibold">{{ action.title }}</div><span class="badge text-bg-{{ action.tone }}">{{ action.key }}</span></div>
+              <div class="small text-muted mt-2">{{ action.text }}</div>
+            </div>
+          </div>
+          {% else %}
+          <div class="col-12"><div class="alert alert-success mb-0">Aktuell sind keine kritischen Premium-Lücken erkannt worden.</div></div>
+          {% endfor %}
+        </div>
+      </div></div>
+    </div>
+
+    <div class="col-12 col-xxl-4 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('White-Label Snapshot', 'Was Portal, PDFs und Außenwirkung schon abdecken.') }}
+        <div class="d-grid gap-2">
+          <div class="d-flex justify-content-between"><span>Gesundheit</span><strong class="text-{{ snapshot.brand.health_tone }}">{{ snapshot.brand.health_score }}/100</strong></div>
+          <div class="d-flex justify-content-between"><span>Portal Headline</span><strong>{{ snapshot.brand.extras.portal_headline or '—' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>CTA Label</span><strong>{{ snapshot.brand.extras.primary_cta_label or '—' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Custom Domain</span><strong>{{ snapshot.brand.extras.custom_domain or '—' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Support</span><strong>{{ snapshot.brand.extras.support_email or snapshot.brand.extras.support_phone or '—' }}</strong></div>
+        </div>
+        <div class="mt-3 d-grid"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_settings_brand_studio') }}">Brand Studio öffnen</a></div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Workspace Quick Access', 'Tägliche Nutzung und mobile Beschleuniger.') }}
+        <div class="small text-muted mb-2">Favoriten: {{ snapshot.overview.favorites or 0 }} · default Views: {{ snapshot.overview.saved_views_default or 0 }} · Mobile Bar: {{ 'an' if snapshot.ui_pref and snapshot.ui_pref.mobile_action_bar else 'aus' }}</div>
+        <div class="d-grid gap-2">
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_settings_workspace_experience') }}">Workspace Experience</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_settings_workspace_favorites') }}">Favoriten</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_settings_saved_views') }}">Saved Views</a>
+        </div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Integration Stack', 'Verteilung der aktuell registrierten Connectoren.') }}
+        <div class="d-grid gap-2 small">
+          {% for key, val in (snapshot.overview.integration_categories or {}).items()|dictsort %}
+          <div class="d-flex justify-content-between"><span>{{ key|capitalize }}</span><strong>{{ val }}</strong></div>
+          {% else %}
+          <div class="text-muted">Keine Integrationen registriert.</div>
+          {% endfor %}
+        </div>
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

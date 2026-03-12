@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+{% from 'partials/_premium_ui.html' import page_hero, kpi_grid, section_intro, info_bar %}
+{% block title %}Team Control Center{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4 premium-page-shell">
+  {{ page_hero(
+    'Team Control Center',
+    'Zentrale für Rollen, feingranulare Rechte, Einladungen, Freigaben, Verantwortungen und Team-Aktivität.',
+    [
+      {'label':'Control Center','href': url_for('main.workspace_live_settings_control_center'),'icon':'bi-stars','variant':'soft'},
+      {'label':'Setup Studio','href': url_for('main.workspace_live_settings_setup_studio'),'icon':'bi-magic','variant':'outline'}
+    ],
+    eyebrow='Settings · Team & Governance',
+    badge='Premium'
+  ) }}
+
+  <div id="teamControlApp" data-initial-tab="{{ initial_tab or 'team' }}">
+    {{ kpi_grid([
+      {'label':'Teamgröße','value':'<span data-kpi="team_size">—</span>','sub':'aktive Mitglieder inkl. Owner','icon':'bi-people'},
+      {'label':'Offene Einladungen','value':'<span data-kpi="pending_invites">—</span>','sub':'Resend / Accept / Cancel','icon':'bi-person-plus','tone':'info'},
+      {'label':'Freigaben offen','value':'<span data-kpi="approval_queue">—</span>','sub':'blockierende Approval Queue','icon':'bi-shield-check','tone':'warning'},
+      {'label':'Aktivität 30 Tage','value':'<span data-kpi="activity_30d">—</span>','sub':'sichtbare Team-Events','icon':'bi-clock-history'}
+    ], cols='4') }}
+
+    <div class="premium-info-bar mt-3 mb-3" id="teamControlInfoBar"></div>
+
+    <div class="premium-toolbar mb-3 d-flex flex-wrap align-items-center gap-2 justify-content-between">
+      <div class="btn-group" role="tablist" aria-label="Team Control Tabs">
+        <button class="btn btn-outline-secondary" type="button" data-tab="team">Team</button>
+        <button class="btn btn-outline-secondary" type="button" data-tab="permissions">Rechte</button>
+        <button class="btn btn-outline-secondary" type="button" data-tab="invites">Einladungen</button>
+        <button class="btn btn-outline-secondary" type="button" data-tab="approvals">Freigaben</button>
+        <button class="btn btn-outline-secondary" type="button" data-tab="activity">Aktivität</button>
+      </div>
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        <input class="form-control form-control-sm" id="teamSearch" placeholder="Suchen nach E-Mail, Modul, Policy …" style="min-width:240px">
+        <button class="btn btn-sm btn-outline-secondary" id="teamReload" type="button"><i class="bi bi-arrow-repeat me-1"></i>Neu laden</button>
+      </div>
+    </div>
+
+    <div id="teamMsg" class="small mb-2"></div>
+
+    <section class="tab-pane-section" data-pane="team">
+      <div class="row g-3">
+        <div class="col-12 col-xl-8">
+          <div class="card rounded-4 border-0 shadow-sm h-100">
+            <div class="card-body">
+              {{ section_intro('Mitglieder', 'Rollen, Titel, Abteilung und Team-Labels direkt auf einer Seite verwalten.') }}
+              <div class="table-responsive">
+                <table class="table align-middle" id="teamMembersTable">
+                  <thead><tr><th>User</th><th>Rolle & Metadaten</th><th>Letzte Aktivität</th><th class="text-end">Aktionen</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-xl-4 premium-stack-gap">
+          <div class="card rounded-4 border-0 shadow-sm">
+            <div class="card-body">
+              {{ section_intro('Mitglied hinzufügen', 'Fügt bestehende Accounts direkt dem Team hinzu.') }}
+              <form id="memberAddForm" class="row g-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-12"><label class="form-label small text-muted mb-1">E-Mail</label><input class="form-control" name="email" type="email" required></div>
+                <div class="col-md-6"><label class="form-label small text-muted mb-1">Rolle</label><select class="form-select" name="role" id="memberAddRole"></select></div>
+                <div class="col-md-6"><label class="form-label small text-muted mb-1">Team</label><input class="form-control" name="team_label" placeholder="z.B. Sales"></div>
+                <div class="col-12"><label class="form-label small text-muted mb-1">Titel</label><input class="form-control" name="title" placeholder="z.B. Ops Lead"></div>
+                <div class="col-12 d-grid"><button class="btn btn-neo" type="submit">Mitglied speichern</button></div>
+              </form>
+            </div>
+          </div>
+          <div class="card rounded-4 border-0 shadow-sm">
+            <div class="card-body">
+              {{ section_intro('Verantwortungen', 'Primäre Zuständigkeiten für Module, Kunden, Projekte und Kostenstellen.') }}
+              <form id="responsibilityForm" class="row g-2 mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="responsibility_id" value="0">
+                <div class="col-12"><select class="form-select" name="user_id" id="responsibilityUser"></select></div>
+                <div class="col-12"><input class="form-control" name="label" placeholder="z.B. Rechnungsfreigaben"></div>
+                <div class="col-md-6"><select class="form-select" name="scope_type"><option value="general">Allgemein</option><option value="module">Modul</option><option value="customer">Kunde</option><option value="project">Projekt</option><option value="cost_center">Kostenstelle</option></select></div>
+                <div class="col-md-6"><input class="form-control" name="scope_key" placeholder="Scope-Key / Kürzel"></div>
+                <div class="col-md-6"><input class="form-control" name="target_value" type="number" step="0.01" placeholder="Zielwert"></div>
+                <div class="col-md-6"><input class="form-control" name="target_unit" placeholder="Einheit"></div>
+                <div class="col-12"><input class="form-control" name="note" placeholder="Hinweis / Verantwortung"></div>
+                <div class="col-12 d-flex align-items-center gap-3 flex-wrap"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_primary" id="respPrimary"><label class="form-check-label" for="respPrimary">Primär</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="respActive" checked><label class="form-check-label" for="respActive">Aktiv</label></div></div>
+                <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Verantwortung speichern</button></div>
+              </form>
+              <div id="responsibilityList" class="d-grid gap-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane-section d-none" data-pane="permissions">
+      <div class="card rounded-4 border-0 shadow-sm">
+        <div class="card-body">
+          {{ section_intro('Feingranulare Rechte-Matrix', 'Rollenbasiert je Modul und Aktion. Änderungen werden sofort pro Rolle gespeichert.') }}
+          <div class="table-responsive">
+            <table class="table align-middle" id="permissionsTable">
+              <thead><tr><th>Modul</th><th>Bereich</th><th>Rolle</th><th>Aktionen</th><th class="text-end">Speichern</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane-section d-none" data-pane="invites">
+      <div class="row g-3">
+        <div class="col-12 col-xl-4">
+          <div class="card rounded-4 border-0 shadow-sm h-100">
+            <div class="card-body">
+              {{ section_intro('Einladung erstellen', 'Invite-Link mit Rolle, Notiz und späterem Resend/Cancellation.') }}
+              <form id="inviteForm" class="row g-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-12"><input class="form-control" name="email" type="email" placeholder="mail@firma.de" required></div>
+                <div class="col-md-6"><select class="form-select" name="role" id="inviteRole"></select></div>
+                <div class="col-md-6"><input class="form-control" name="note" placeholder="z.B. Finance only"></div>
+                <div class="col-12 d-grid"><button class="btn btn-neo" type="submit">Einladung erstellen</button></div>
+              </form>
+              <div id="inviteUrlBox" class="small mt-3 text-break"></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-xl-8">
+          <div class="card rounded-4 border-0 shadow-sm h-100"><div class="card-body">
+            {{ section_intro('Einladungs-Historie', 'Pending, accepted, expired oder cancelled — mit direktem Resend.') }}
+            <div class="table-responsive"><table class="table align-middle" id="invitesTable"><thead><tr><th>E-Mail</th><th>Rolle</th><th>Status</th><th>Hinweis</th><th class="text-end">Aktionen</th></tr></thead><tbody></tbody></table></div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane-section d-none" data-pane="approvals">
+      <div class="row g-3">
+        <div class="col-12 col-xl-4">
+          <div class="card rounded-4 border-0 shadow-sm h-100"><div class="card-body">
+            {{ section_intro('Approval Policy', 'Betragsgrenzen, Rollen und Fallback-Regeln für Ausgaben, Rechnungen und Zahlungen.') }}
+            <form id="approvalPolicyForm" class="row g-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="policy_id" value="0">
+              <div class="col-12"><input class="form-control" name="name" placeholder="Policy-Name"></div>
+              <div class="col-md-6"><select class="form-select" name="entity_type"><option value="expense">Ausgabe</option><option value="invoice">Rechnung</option><option value="payable">Zahlung / Verbindlichkeit</option></select></div>
+              <div class="col-md-6"><input class="form-control" name="currency" value="EUR" placeholder="EUR"></div>
+              <div class="col-md-6"><input class="form-control" name="min_amount" type="number" step="0.01" placeholder="Min"></div>
+              <div class="col-md-6"><input class="form-control" name="max_amount" type="number" step="0.01" placeholder="Max"></div>
+              <div class="col-md-6"><select class="form-select" name="required_role"><option value="admin">Admin</option><option value="owner">Owner</option><option value="staff">Staff</option><option value="advisor">Advisor</option></select></div>
+              <div class="col-md-6"><select class="form-select" name="fallback_role"><option value="owner">Owner</option><option value="admin">Admin</option><option value="advisor">Advisor</option><option value="staff">Staff</option></select></div>
+              <div class="col-md-6"><input class="form-control" name="auto_approve_below" type="number" step="0.01" placeholder="Auto approve bis"></div>
+              <div class="col-md-6"><select class="form-select" name="approver_user_id" id="policyApprover"><option value="0">Spezifischer Approver optional</option></select></div>
+              <div class="col-12"><input class="form-control" name="note" placeholder="Hinweis"></div>
+              <div class="col-12 d-flex gap-3 flex-wrap align-items-center"><div class="form-check"><input class="form-check-input" type="checkbox" name="requires_two_step" id="policyTwoStep"><label class="form-check-label" for="policyTwoStep">2-Stufen</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="policyActive" checked><label class="form-check-label" for="policyActive">Aktiv</label></div></div>
+              <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Policy speichern</button></div>
+            </form>
+          </div></div>
+        </div>
+        <div class="col-12 col-xl-8 premium-stack-gap">
+          <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+            {{ section_intro('Policies', 'Aktive Regeln pro Entity-Typ inklusive Betragsspanne und Rollenvorgabe.') }}
+            <div id="approvalPoliciesList" class="d-grid gap-2"></div>
+          </div></div>
+          <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+            {{ section_intro('Approval Queue', 'Offene Entscheidungen inklusive schneller Approve/Reject-Aktion.') }}
+            <div class="table-responsive"><table class="table align-middle" id="approvalRequestsTable"><thead><tr><th>Objekt</th><th>Status</th><th>Betrag</th><th>Approver</th><th class="text-end">Aktionen</th></tr></thead><tbody></tbody></table></div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane-section d-none" data-pane="activity">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Team-Aktivität & Governance Feed', 'Änderungen an Rollen, Einladungen, Freigaben und Verantwortungen nachvollziehbar im Verlauf.') }}
+        <div id="activityFeed" class="d-grid gap-2"></div>
+      </div></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.TEAM_CONTROL_CFG = {
+  csrfToken: {{ csrf_token|tojson }},
+  initialTab: {{ (initial_tab or 'team')|tojson }},
+};
+</script>
+<script src="{{ url_for('static', filename='js/pages/team_control_page.js', v='20260308_step6_team_control') }}"></script>
+{% endblock %}

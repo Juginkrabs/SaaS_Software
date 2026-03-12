@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Dokumenten Upload Inbox{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Upload Inbox</h1>
+    <div class="text-muted">Zentrale Upload-Schleuse für Dokumente, Verträge und Dateien mit Zuordnung zu Kunde, Projekt oder Lieferant.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_templates') }}"><i class="bi bi-card-text me-1"></i>Vorlagen</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_contracts') }}"><i class="bi bi-file-earmark-lock me-1"></i>Verträge</a>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Inbox gesamt</div><div class="display-6">{{ counts.total }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Neu</div><div class="display-6">{{ counts.new }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Klassifiziert / Verknüpft</div><div class="display-6">{{ counts.classified + counts.linked }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Archiviert</div><div class="display-6">{{ counts.archived }}</div></div></div></div>
+</div>
+<form class="card rounded-4 mb-3" method="get">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-8"><label class="form-label small text-muted">Suche</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Dateiname, Typ, Partner, Tags"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Status</label><select class="form-select" name="status">{% for value,label in status_options %}<option value="{{ value }}" {% if filters.status==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2 d-grid"><button class="btn btn-neo" type="submit"><i class="bi bi-search me-1"></i>Filtern</button></div>
+  </div>
+</form>
+<div class="row g-3">
+  <div class="col-xl-5">
+    <form class="card rounded-4 mb-3" method="post" enctype="multipart/form-data" action="{{ url_for('main.workspace_live_documents_upload_inbox_upload') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="card-body">
+        <h2 class="h5 mb-3">Neue Datei hochladen</h2>
+        <div class="row g-3">
+          <div class="col-12"><label class="form-label">Datei</label><input class="form-control" type="file" name="file" required></div>
+          <div class="col-md-8"><label class="form-label">Titel</label><input class="form-control" name="title" placeholder="z. B. Rahmenvertrag 2026"></div>
+          <div class="col-md-4"><label class="form-label">Dokumenttyp</label><input class="form-control" name="doc_type" value="Dokument"></div>
+          <div class="col-md-6"><label class="form-label">Partnername</label><input class="form-control" name="partner_name" placeholder="Kunde / Lieferant"></div>
+          <div class="col-md-3"><label class="form-label">Datum</label><input class="form-control" type="date" name="doc_date"></div>
+          <div class="col-md-3"><label class="form-label">Betrag brutto</label><input class="form-control" type="number" step="0.01" name="total_gross"></div>
+          <div class="col-md-4"><label class="form-label">Ordnerlogik</label><select class="form-select" name="folder_key">{% for value,label in folder_options %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Tags</label><input class="form-control" name="tags" placeholder="vertrag, projekt"></div>
+          <div class="col-md-4"><label class="form-label">Währung</label><input class="form-control" name="currency" value="EUR"></div>
+          <div class="col-md-4"><label class="form-label">Kunde</label><select class="form-select" name="customer_id"><option value="">—</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Projekt</label><select class="form-select" name="project_id"><option value="">—</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Lieferant</label><select class="form-select" name="supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-12"><label class="form-label">Notiz</label><input class="form-control" name="note" placeholder="z. B. nach Vertragsprüfung ins Legal-Archiv"></div>
+          <div class="col-md-6 d-flex align-items-center"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="create_contract" value="1"><label class="form-check-label">Direkt als Vertrag anlegen</label></div></div>
+          <div class="col-md-6 d-flex align-items-center"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="contract_auto_renew" value="1"><label class="form-check-label">Vertrag mit Auto-Renew vormerken</label></div></div>
+        </div>
+      </div>
+      <div class="card-footer bg-transparent d-flex justify-content-end"><button class="btn btn-neo" type="submit"><i class="bi bi-cloud-upload me-1"></i>In Inbox legen</button></div>
+    </form>
+    {% if edit_row %}
+    {% set edit_doc = doc_map.get(edit_row.document_id) %}
+    <form class="card rounded-4" method="post" action="{{ url_for('main.workspace_live_documents_upload_inbox_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="item_id" value="{{ edit_row.id }}">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h5 mb-0">Inbox-Eintrag klassifizieren</h2>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_documents_upload_inbox', q=filters.q, status=filters.status) }}">Zurücksetzen</a>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-8"><label class="form-label">Titel</label><input class="form-control" name="title" value="{{ edit_doc.title if edit_doc else '' }}"></div>
+          <div class="col-md-4"><label class="form-label">Typ</label><input class="form-control" name="doc_type" value="{{ edit_doc.doc_type if edit_doc else 'Dokument' }}"></div>
+          <div class="col-md-6"><label class="form-label">Partnername</label><input class="form-control" name="partner_name" value="{{ edit_doc.partner_name if edit_doc else '' }}"></div>
+          <div class="col-md-3"><label class="form-label">Datum</label><input class="form-control" type="date" name="doc_date" value="{{ edit_doc.doc_date.isoformat() if edit_doc and edit_doc.doc_date else '' }}"></div>
+          <div class="col-md-3"><label class="form-label">Betrag brutto</label><input class="form-control" type="number" step="0.01" name="total_gross" value="{{ edit_doc.total_gross if edit_doc else 0 }}"></div>
+          <div class="col-md-4"><label class="form-label">Ordner</label><select class="form-select" name="folder_key">{% for value,label in folder_options %}<option value="{{ value }}" {% if edit_row.folder_key==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Status</label><select class="form-select" name="status">{% for value,label in status_options if value != 'all' %}<option value="{{ value }}" {% if edit_row.status==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">OCR/Analyse</label><select class="form-select" name="ocr_status">{% for value,label in [('pending','Pending'),('parsed','Parsed'),('manual','Manuell'),('n/a','Nicht relevant')] %}<option value="{{ value }}" {% if edit_row.ocr_status==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Kunde</label><select class="form-select" name="customer_id"><option value="">—</option>{% for c in customers %}<option value="{{ c.id }}" {% if edit_row.customer_id==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Projekt</label><select class="form-select" name="project_id"><option value="">—</option>{% for p in projects %}<option value="{{ p.id }}" {% if edit_row.project_id==p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label">Lieferant</label><select class="form-select" name="supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}" {% if edit_row.supplier_id==s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+          <div class="col-md-6"><label class="form-label">Entity-Typ</label><input class="form-control" name="entity_type" value="{{ edit_row.entity_type or '' }}" placeholder="customer / project / supplier / company"></div>
+          <div class="col-md-6"><label class="form-label">Entity-ID</label><input class="form-control" type="number" name="entity_id" value="{{ edit_row.entity_id or '' }}"></div>
+          <div class="col-md-6"><label class="form-label">Tags</label><input class="form-control" name="tags" value="{{ edit_row.tags or '' }}"></div>
+          <div class="col-md-6"><label class="form-label">Branchen-Scope</label><input class="form-control" name="industry_scope" value="{{ edit_row.meta_json.industry_scope if edit_row.meta_json and edit_row.meta_json.industry_scope is defined else 'all' }}"></div>
+          <div class="col-12"><label class="form-label">Notiz</label><textarea class="form-control" name="note" rows="3">{{ edit_row.note or '' }}</textarea></div>
+          <div class="col-md-6 d-flex align-items-center"><div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="create_contract" value="1"><label class="form-check-label">Zusätzlich als Vertrag anlegen</label></div></div>
+        </div>
+      </div>
+      <div class="card-footer bg-transparent d-flex justify-content-between flex-wrap gap-2">
+        <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Klassifizierung speichern</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+  <div class="col-xl-7">
+    <div class="card rounded-4">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark table-hover align-middle mb-0">
+            <thead><tr><th>Datei</th><th>Zuordnung</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {% for row in rows %}
+              {% set doc = doc_map.get(row.document_id) %}
+              {% set ver = ver_map.get(row.document_id) %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ doc.title if doc else 'Dokument' }}</div>
+                  <div class="text-muted small">{{ ver.original_filename if ver else '—' }} · {{ doc.doc_type if doc else '—' }}</div>
+                  <div class="text-muted small">{{ row.folder_key or 'general' }}{% if row.tags %} · {{ row.tags }}{% endif %}</div>
+                </td>
+                <td>
+                  {% if row.customer_id and customer_by.get(row.customer_id) %}<div><span class="badge text-bg-secondary">Kunde</span> {{ customer_by.get(row.customer_id).name }}</div>{% endif %}
+                  {% if row.project_id and project_by.get(row.project_id) %}<div><span class="badge text-bg-secondary">Projekt</span> {{ project_by.get(row.project_id).name }}</div>{% endif %}
+                  {% if row.supplier_id and supplier_by.get(row.supplier_id) %}<div><span class="badge text-bg-secondary">Lieferant</span> {{ supplier_by.get(row.supplier_id).name }}</div>{% endif %}
+                  {% if not row.customer_id and not row.project_id and not row.supplier_id %}<span class="text-muted">Noch offen</span>{% endif %}
+                </td>
+                <td>
+                  <span class="badge text-bg-info">{{ row.status }}</span>
+                  <div class="text-muted small">{{ doc.doc_date.strftime('%d.%m.%Y') if doc and doc.doc_date else 'ohne Datum' }}</div>
+                </td>
+                <td class="text-end">
+                  <div class="btn-group">
+                    {% if ver %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.document_version_download', version_id=ver.id) }}">Download</a>{% endif %}
+                    <a class="btn btn-sm btn-outline-info" href="{{ url_for('main.workspace_live_documents_upload_inbox', edit=row.id, q=filters.q, status=filters.status) }}">Bearbeiten</a>
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted py-5">Noch keine Dateien in der Upload Inbox.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

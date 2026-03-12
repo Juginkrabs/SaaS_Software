@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+{% block title %}Setup‑Wizard{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3" data-vt="hero">
+  <div>
+    <h1 class="h3 mb-1">Company Setup Wizard</h1>
+    <div class="text-muted">Einmal sauber konfigurieren – danach „weiß“ die Software alles über dein Unternehmen und kann überall Defaults setzen.</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_setup_studio') }}"><i class="bi bi-stars me-1"></i>Setup Studio</a>
+    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
+    <form method="post" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="{{ step }}">
+      <button class="btn btn-sm btn-outline-secondary" name="action" value="skip" type="submit"><i class="bi bi-skip-forward me-1"></i>Später</button>
+    </form>
+  </div>
+</div>
+
+<div class="card rounded-4 shadow-sm mb-3 vc-border">
+  <div class="card-body">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-3">
+        <div class="fw-semibold">Fortschritt</div>
+        <div class="text-muted small">{{ summary.percent }}% · Fehlend: {% if summary.missing %}{{ summary.missing|join(', ') }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        {% if summary.completed %}
+          <span class="badge text-bg-success">Setup OK</span>
+        {% else %}
+          <span class="badge text-bg-warning">Setup unvollständig</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="progress mt-3" role="progressbar" aria-label="Setup" aria-valuenow="{{ summary.percent }}" aria-valuemin="0" aria-valuemax="100" style="height:10px">
+      <div class="progress-bar" style="width: {{ summary.percent }}%"></div>
+    </div>
+
+    <div class="mt-3 d-flex flex-wrap gap-2">
+      {% set steps = [
+        {'n':1,'t':'Firma & Kontakt','i':'bi-buildings'},
+        {'n':2,'t':'Steuern & E‑Rechnung','i':'bi-percent'},
+        {'n':3,'t':'Zahlungen & Konten','i':'bi-credit-card'},
+        {'n':4,'t':'Ziele & KPIs','i':'bi-bullseye'},
+        {'n':5,'t':'Review & Finish','i':'bi-check2-circle'}
+      ] %}
+      {% for s in steps %}
+        <a class="btn btn-sm {% if step==s.n %}btn-primary{% else %}btn-neo-outline{% endif %}" href="{{ url_for('main.company_setup', step=s.n) }}">
+          <i class="bi {{ s.i }} me-1"></i>{{ s.n }}. {{ s.t }}
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body p-4">
+
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="step" value="{{ step }}">
+
+          {% if step == 1 %}
+            <h2 class="h5 mb-1">1) Firmenprofil (Basis)</h2>
+            <div class="text-muted mb-3">Diese Daten werden als Default in PDFs, Exporte, Steuer‑Center und allen zukünftigen Modulen verwendet.</div>
+
+            <div class="row g-3">
+              <div class="col-md-8">
+                <label class="form-label">Rechtlicher Firmenname</label>
+                <input class="form-control" name="company_name" value="{{ company.name or user.company_name or '' }}" placeholder="z.B. Nick GmbH" required>
+                <div class="form-text">Tipp: exakt so wie im Impressum/Handelsregister.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Rechtsform</label>
+                <input class="form-control" name="legal_form" value="{{ settings.legal_form or '' }}" placeholder="z.B. Einzelunternehmen, GmbH">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Branche / Betriebsart</label>
+                <input class="form-control" name="business_type" value="{{ company.business_type or user.business_type or '' }}" placeholder="z.B. Handwerk, Agentur, E‑Commerce" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Website (optional)</label>
+                <input class="form-control" name="website" value="{{ settings.website or '' }}" placeholder="https://…">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">USt‑IdNr. (optional)</label>
+                <input class="form-control" name="vat_id" value="{{ company.vat_id or '' }}" placeholder="DE123…">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Steuernummer (optional)</label>
+                <input class="form-control" name="tax_number" value="{{ company.tax_number or '' }}" placeholder="…/…/…">
+                <div class="form-text">Mindestens eine von beiden Angaben wird für vollständige Rechnungen empfohlen.</div>
+              </div>
+
+              <div class="col-12"><hr class="my-2"></div>
+
+              <div class="col-md-8">
+                <label class="form-label">Straße & Hausnummer</label>
+                <input class="form-control" name="street" value="{{ settings.street or '' }}" placeholder="Musterstraße 12">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Adresszusatz (optional)</label>
+                <input class="form-control" name="street2" value="{{ settings.street2 or '' }}" placeholder="c/o, Etage, …">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">PLZ</label>
+                <input class="form-control" name="postal_code" value="{{ settings.postal_code or '' }}" placeholder="12345">
+              </div>
+              <div class="col-md-5">
+                <label class="form-label">Stadt</label>
+                <input class="form-control" name="city" value="{{ settings.city or '' }}" placeholder="Berlin">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Bundesland (optional)</label>
+                <input class="form-control" name="state" value="{{ settings.state or '' }}" placeholder="NRW">
+              </div>
+
+              <div class="col-md-3">
+                <label class="form-label">Land</label>
+                <select class="form-select" name="country">
+                  {% set co = (settings.country or 'DE') %}
+                  <option value="DE" {% if co=='DE' %}selected{% endif %}>DE</option>
+                  <option value="AT" {% if co=='AT' %}selected{% endif %}>AT</option>
+                  <option value="CH" {% if co=='CH' %}selected{% endif %}>CH</option>
+                  <option value="NL" {% if co=='NL' %}selected{% endif %}>NL</option>
+                  <option value="FR" {% if co=='FR' %}selected{% endif %}>FR</option>
+                  <option value="IT" {% if co=='IT' %}selected{% endif %}>IT</option>
+                  <option value="ES" {% if co=='ES' %}selected{% endif %}>ES</option>
+                  <option value="US" {% if co=='US' %}selected{% endif %}>US</option>
+                  <option value="GB" {% if co=='GB' %}selected{% endif %}>GB</option>
+                  <option value="OTHER" {% if co not in ['DE','AT','CH','NL','FR','IT','ES','US','GB'] %}selected{% endif %}>Andere</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Sprache</label>
+                {% set la = (settings.language or 'de') %}
+                <select class="form-select" name="language">
+                  <option value="de" {% if la=='de' %}selected{% endif %}>Deutsch</option>
+                  <option value="en" {% if la=='en' %}selected{% endif %}>English</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Währung</label>
+                {% set cu = (settings.currency or 'EUR') %}
+                <select class="form-select" name="currency">
+                  <option value="EUR" {% if cu=='EUR' %}selected{% endif %}>EUR</option>
+                  <option value="CHF" {% if cu=='CHF' %}selected{% endif %}>CHF</option>
+                  <option value="USD" {% if cu=='USD' %}selected{% endif %}>USD</option>
+                  <option value="GBP" {% if cu=='GBP' %}selected{% endif %}>GBP</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Timezone</label>
+                {% set tz = (settings.timezone or 'Europe/Berlin') %}
+                <select class="form-select" name="timezone">
+                  <option value="Europe/Berlin" {% if tz=='Europe/Berlin' %}selected{% endif %}>Europe/Berlin</option>
+                  <option value="Europe/Vienna" {% if tz=='Europe/Vienna' %}selected{% endif %}>Europe/Vienna</option>
+                  <option value="Europe/Zurich" {% if tz=='Europe/Zurich' %}selected{% endif %}>Europe/Zurich</option>
+                  <option value="UTC" {% if tz=='UTC' %}selected{% endif %}>UTC</option>
+                </select>
+              </div>
+
+              <div class="col-12"><hr class="my-2"></div>
+
+              <div class="col-12">
+                <div class="card rounded-4 border-0" style="background:rgba(255,255,255,.03)">
+                  <div class="card-body">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 align-items-start mb-3">
+                      <div>
+                        <div class="fw-semibold">Branchenprofil / Starter-Kit</div>
+                        <div class="small text-muted">Dieses Profil setzt sinnvolle Defaults für Module, Workflows, Nummernkreise, Vorlagen, Zahlungsarten und Terminarten.</div>
+                      </div>
+                      <div class="small text-muted">Aktuell: <span class="badge text-bg-dark">{{ (current_profile.label if current_profile else '') or (suggested_preset or 'auto') }}</span></div>
+                    </div>
+                    <label class="form-label">Profil auswählen</label>
+                    <select class="form-select" name="preset_code">
+                      <option value="">Automatisch aus Branche ableiten</option>
+                      {% for preset in preset_summaries %}
+                        <option value="{{ preset.code }}" {% if ((current_profile.code if current_profile else '') or suggested_preset) == preset.code %}selected{% endif %}>{{ preset.label }} — {{ preset.description }}</option>
+                      {% endfor %}
+                    </select>
+                    <div class="form-text">Sicherer Merge: vorhandene Daten bleiben, fehlende Defaults werden ergänzt.</div>
+                    {% if setup_studio and setup_studio.dashboard_focus %}
+                      <div class="mt-3 d-flex flex-wrap gap-1">
+                        {% for focus in setup_studio.dashboard_focus %}
+                          <span class="badge text-bg-light border">{{ focus }}</span>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-12 mt-1">
+                <div class="alert alert-info mb-0">
+                  <div class="fw-semibold"><i class="bi bi-lightning-charge me-1"></i>Warum das wichtig ist</div>
+                  <div class="small">Deine Firmen‑Defaults werden später automatisch in Rechnungen, Belege, Steuerfälle, Reports und in die „Verbessere dein Unternehmen“-Checks übernommen.</div>
+                </div>
+              </div>
+            </div>
+
+          {% elif step == 2 %}
+            <h2 class="h5 mb-1">2) Steuern &amp; E‑Rechnung</h2>
+            <div class="text-muted mb-3">Setzt die Default‑Logik für USt‑Sätze, Steuerfälle und E‑Rechnungs‑Routing.</div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label">Default‑Steuerfall (für neue Belege/Rechnungen)</label>
+                {% set dtm = (settings.default_tax_mode or 'standard') %}
+                <select class="form-select" name="default_tax_mode">
+                  <option value="standard" {% if dtm=='standard' %}selected{% endif %}>Standard (USt 19%/7%)</option>
+                  <option value="small_business" {% if dtm=='small_business' %}selected{% endif %}>Kleinunternehmer (§19 UStG)</option>
+                  <option value="reverse_charge" {% if dtm=='reverse_charge' %}selected{% endif %}>Reverse Charge</option>
+                  <option value="eu_b2b" {% if dtm=='eu_b2b' %}selected{% endif %}>EU B2B (innergemeinschaftlich)</option>
+                  <option value="export" {% if dtm=='export' %}selected{% endif %}>Export / Drittland (steuerfrei)</option>
+                </select>
+                <div class="form-text">Du kannst pro Rechnung trotzdem jederzeit abweichen.</div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">USt‑Sätze (nur für Standard‑Fall)</label>
+                {% set vr = (settings.vat_rates_json or [19.0,7.0]) %}
+                <input class="form-control" name="vat_rates" value="{{ vr|join(', ') }}" placeholder="19, 7">
+                <div class="form-text">Komma‑getrennt, z.B. <span class="font-monospace">19, 7</span>.</div>
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label">Geschäftsjahr Start</label>
+                {% set fy = (settings.fiscal_year_start_month or 1) %}
+                <select class="form-select" name="fiscal_year_start_month">
+                  {% for m in range(1,13) %}
+                    <option value="{{ m }}" {% if fy==m %}selected{% endif %}>{{ m }}</option>
+                  {% endfor %}
+                </select>
+                <div class="form-text">1 = Januar, 4 = April, …</div>
+              </div>
+
+              <div class="col-md-8">
+                <label class="form-label">Kleinunternehmer‑Hinweis (wenn aktiv)</label>
+                <input class="form-control" name="small_business_note" value="{{ prof.small_business_note or '' }}" placeholder="Gemäß §19 UStG wird keine Umsatzsteuer berechnet.">
+              </div>
+
+              <div class="col-md-4">
+                <div class="form-check form-switch mt-4">
+                  <input class="form-check-input" type="checkbox" role="switch" id="sbToggle" name="small_business" value="1" {% if prof.small_business %}checked{% endif %}>
+                  <label class="form-check-label" for="sbToggle">Kleinunternehmer aktiv</label>
+                </div>
+              </div>
+
+              <div class="col-12"><hr class="my-2"></div>
+
+              <div class="col-md-4">
+                <label class="form-label">E‑Rechnung: Endpoint‑Scheme</label>
+                {% set es = (prof.issuer_endpoint_scheme or 'EM') %}
+                <select class="form-select" name="issuer_endpoint_scheme">
+                  <option value="EM" {% if es=='EM' %}selected{% endif %}>EM (E‑Mail)</option>
+                  <option value="0204" {% if es=='0204' %}selected{% endif %}>0204 (Leitweg‑ID)</option>
+                  <option value="0088" {% if es=='0088' %}selected{% endif %}>0088 (GLN)</option>
+                </select>
+              </div>
+              <div class="col-md-8">
+                <label class="form-label">E‑Rechnung: Endpoint‑ID (optional)</label>
+                <input class="form-control" name="issuer_endpoint_id" value="{{ prof.issuer_endpoint_id or '' }}" placeholder="z.B. Leitweg‑ID oder E‑Mail">
+              </div>
+
+              <div class="col-12">
+                <div class="alert alert-warning mb-0">
+                  <div class="fw-semibold"><i class="bi bi-shield-check me-1"></i>Compliance‑Hinweis</div>
+                  <div class="small">Für Rechnung‑Finalisierung prüft die App bereits Pflichtfelder (USt‑ID/Steuernr., Adresse, Positionen, Steuerfall). Diese Defaults minimieren Fehlermeldungen.</div>
+                </div>
+              </div>
+            </div>
+
+          {% elif step == 3 %}
+            <h2 class="h5 mb-1">3) Zahlungen &amp; Konten</h2>
+            <div class="text-muted mb-3">Zahlungsarten, Zahlungsziel und Bankdaten für Rechnungen. Optional: Konten anlegen (Geschäftskonto/Kasse/PayPal).</div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label">Standard‑Zahlungsziel (Tage)</label>
+                <input class="form-control" name="payment_terms_days" value="{{ prof.payment_terms_days or 14 }}" type="number" min="0" max="365">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Default Zahlungsart</label>
+                {% set dpm = (settings.default_payment_method or 'bank_transfer') %}
+                <select class="form-select" name="default_payment_method">
+                  <option value="bank_transfer" {% if dpm=='bank_transfer' %}selected{% endif %}>Überweisung</option>
+                  <option value="cash" {% if dpm=='cash' %}selected{% endif %}>Bar / Kasse</option>
+                  <option value="paypal" {% if dpm=='paypal' %}selected{% endif %}>PayPal</option>
+                  <option value="card" {% if dpm=='card' %}selected{% endif %}>Karte</option>
+                  <option value="sepa" {% if dpm=='sepa' %}selected{% endif %}>SEPA</option>
+                  <option value="stripe" {% if dpm=='stripe' %}selected{% endif %}>Stripe</option>
+                  <option value="invoice" {% if dpm=='invoice' %}selected{% endif %}>Rechnung</option>
+                </select>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label">Akzeptierte Zahlungsarten</label>
+                {% set pms = (settings.payment_methods_json or ['bank_transfer']) %}
+                <div class="d-flex flex-wrap gap-2">
+                  {% set opts = [
+                    ['bank_transfer','Überweisung'],
+                    ['cash','Bar/Kasse'],
+                    ['paypal','PayPal'],
+                    ['card','Karte'],
+                    ['sepa','SEPA'],
+                    ['stripe','Stripe'],
+                    ['invoice','Rechnung'],
+                    ['crypto','Crypto'],
+                    ['other','Sonstiges']
+                  ] %}
+                  {% for o in opts %}
+                    <div class="form-check form-check-inline">
+                      <input class="form-check-input" type="checkbox" name="payment_methods" id="pm_{{ o[0] }}" value="{{ o[0] }}" {% if o[0] in pms %}checked{% endif %}>
+                      <label class="form-check-label" for="pm_{{ o[0] }}">{{ o[1] }}</label>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="col-12"><hr class="my-2"></div>
+
+              <div class="col-md-4">
+                <label class="form-label">Bankname (für Rechnung)</label>
+                <input class="form-control" name="bank_name" value="{{ prof.bank_name or '' }}" placeholder="z.B. Sparkasse">
+              </div>
+              <div class="col-md-5">
+                <label class="form-label">IBAN (für Rechnung)</label>
+                <input class="form-control" name="iban" value="{{ prof.iban or '' }}" placeholder="DE…">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">BIC (optional)</label>
+                <input class="form-control" name="bic" value="{{ prof.bic or '' }}" placeholder="…">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Absender‑E‑Mail (optional)</label>
+                <input class="form-control" name="issuer_email" value="{{ prof.issuer_email or '' }}" placeholder="rechnung@…">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Absender‑Telefon (optional)</label>
+                <input class="form-control" name="issuer_phone" value="{{ prof.issuer_phone or '' }}" placeholder="+49 …">
+              </div>
+
+              <div class="col-12"><hr class="my-2"></div>
+
+              <div class="col-12">
+                <div class="fw-semibold mb-1">Konten anlegen (optional)</div>
+                <div class="text-muted small">Damit Geldfluss, Bank‑Import, Matching und Cash‑Book sofort sauber starten. Du kannst hier bis zu 3 Konten anlegen.</div>
+              </div>
+
+              {% for idx in [1,2,3] %}
+                <div class="col-12">
+                  <div class="card rounded-4" style="background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.08)">
+                    <div class="card-body p-3">
+                      <div class="fw-semibold">Konto {{ idx }}</div>
+                      <div class="row g-2 mt-1">
+                        <div class="col-md-4">
+                          <label class="form-label small">Name</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_name" placeholder="z.B. Geschäftskonto, PayPal, Kasse">
+                        </div>
+                        <div class="col-md-5">
+                          <label class="form-label small">IBAN (optional)</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_iban" placeholder="DE…">
+                        </div>
+                        <div class="col-md-3">
+                          <label class="form-label small">Währung</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_currency" value="{{ settings.currency or 'EUR' }}">
+                        </div>
+
+                        <div class="col-md-4">
+                          <label class="form-label small">Bankname (optional)</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_bank_name" placeholder="…">
+                        </div>
+                        <div class="col-md-3">
+                          <label class="form-label small">BIC (optional)</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_bic" placeholder="…">
+                        </div>
+                        <div class="col-md-3">
+                          <label class="form-label small">Typ</label>
+                          <select class="form-select form-select-sm" name="ba{{ idx }}_type">
+                            <option value="Geschäftskonto">Geschäftskonto</option>
+                            <option value="Privat">Privat</option>
+                            <option value="Kreditkarte">Kreditkarte</option>
+                            <option value="PayPal">PayPal</option>
+                            <option value="Kasse">Kasse</option>
+                          </select>
+                        </div>
+                        <div class="col-md-2">
+                          <label class="form-label small">Startsaldo</label>
+                          <input class="form-control form-control-sm" name="ba{{ idx }}_opening_balance" type="number" step="0.01" placeholder="0.00">
+                        </div>
+                      </div>
+                      <div class="form-text">Wenn du nichts einträgst, wird kein Konto erstellt.</div>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+
+              {% if bank_accounts %}
+              <div class="col-12">
+                <div class="small text-muted">Bereits vorhandene Konten: {% for a in bank_accounts %}<span class="badge text-bg-secondary me-1">{{ a.name }}</span>{% endfor %}</div>
+              </div>
+              {% endif %}
+            </div>
+
+          {% elif step == 4 %}
+            <h2 class="h5 mb-1">4) Ziele &amp; KPIs</h2>
+            <div class="text-muted mb-3">Diese Ziele werden später für automatische Verbesserungs‑Checks, Alerts und Dashboards genutzt.</div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label">Umsatzziel pro Monat ({{ settings.currency or 'EUR' }})</label>
+                <input class="form-control" name="monthly_revenue_target" value="{{ goals.monthly_revenue_target or 0 }}" type="number" step="0.01" min="0">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Ziel‑Gewinnmarge (%)</label>
+                <input class="form-control" name="target_profit_margin_pct" value="{{ goals.target_profit_margin_pct or 0 }}" type="number" step="0.1" min="0" max="100">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Ausgaben‑Cap pro Monat (optional)</label>
+                <input class="form-control" name="monthly_expense_cap" value="{{ goals.monthly_expense_cap or 0 }}" type="number" step="0.01" min="0">
+                <div class="form-text">Wenn 0, wird kein Cap‑Alert genutzt.</div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Liquiditäts‑Puffer ({{ settings.currency or 'EUR' }})</label>
+                <input class="form-control" name="liquidity_buffer" value="{{ goals.liquidity_buffer or 0 }}" type="number" step="0.01" min="0">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Minimum Runway (Tage)</label>
+                <input class="form-control" name="runway_min_days" value="{{ goals.runway_min_days or 0 }}" type="number" min="0" max="3650">
+                <div class="form-text">Beispiel: 30 Tage.</div>
+              </div>
+              <div class="col-md-6">
+                <div class="alert alert-info h-100 mb-0">
+                  <div class="fw-semibold"><i class="bi bi-graph-up me-1"></i>Was passiert damit?</div>
+                  <div class="small">Später: automatische Vorschläge („Kostenquote zu hoch“, „OPOS überfällig“, „Runway fällt unter Ziel“), plus Tasks im Workspace.</div>
+                </div>
+              </div>
+            </div>
+
+          {% elif step == 5 %}
+            <h2 class="h5 mb-1">5) Review &amp; Finish</h2>
+            <div class="text-muted mb-3">Checkliste, bevor du loslegst. Du kannst jederzeit wieder zurückspringen und Details ändern.</div>
+
+            <div class="row g-3">
+              <div class="col-12">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="fw-semibold mb-2">Zusammenfassung</div>
+                    <div class="row g-2 small">
+                      <div class="col-md-6"><span class="text-muted">Firma:</span> {{ company.name or '—' }}</div>
+                      <div class="col-md-6"><span class="text-muted">Branche:</span> {{ company.business_type or '—' }}</div>
+                      <div class="col-md-6"><span class="text-muted">Adresse:</span> {% if company.address %}<span class="font-monospace">{{ company.address.replace('\n',' · ') }}</span>{% else %}—{% endif %}</div>
+                      <div class="col-md-6"><span class="text-muted">Tax:</span> {{ settings.default_tax_mode or 'standard' }}{% if prof.small_business %} · Kleinunternehmer{% endif %}</div>
+                      <div class="col-md-6"><span class="text-muted">Zahlungsziel:</span> {{ prof.payment_terms_days or 14 }} Tage</div>
+                      <div class="col-md-6"><span class="text-muted">IBAN:</span> {{ prof.iban or '—' }}</div>
+                      <div class="col-md-6"><span class="text-muted">Zahlungsarten:</span> {{ (settings.payment_methods_json or [])|join(', ') or '—' }}</div>
+                      <div class="col-md-6"><span class="text-muted">Umsatzziel:</span> {{ goals.monthly_revenue_target or 0 }} {{ settings.currency or 'EUR' }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <div class="alert {% if summary.missing %}alert-warning{% else %}alert-success{% endif %} mb-0">
+                  <div class="fw-semibold"><i class="bi {% if summary.missing %}bi-exclamation-triangle{% else %}bi-check2-circle{% endif %} me-1"></i>Check</div>
+                  <div class="small">
+                    {% if summary.missing %}
+                      Noch offen: <span class="fw-semibold">{{ summary.missing|join(', ') }}</span>. Du kannst trotzdem fertigstellen – aber Rechnungs‑Compliance kann später warnen.
+                    {% else %}
+                      Alles Wichtige ist gesetzt. Du bist startklar.
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <div class="card rounded-4" style="background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.08)">
+                  <div class="card-body">
+                    <div class="fw-semibold mb-2">Starter-Kit Status</div>
+                    <div class="row g-2 small">
+                      <div class="col-md-6"><span class="text-muted">Profil:</span> {{ (setup_studio.current_profile.label if setup_studio.current_profile else '') or '—' }}</div>
+                      <div class="col-md-6"><span class="text-muted">Favoriten:</span> {{ setup_studio.counts.favorites if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">Nummernkreise:</span> {{ setup_studio.counts.numbering_rules if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">Kontierungsregeln:</span> {{ setup_studio.counts.account_mappings if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">Dokumentvorlagen:</span> {{ setup_studio.counts.document_templates if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">E-Mail-Vorlagen:</span> {{ setup_studio.counts.email_templates if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">Terminarten:</span> {{ setup_studio.counts.booking_types if setup_studio and setup_studio.counts else 0 }}</div>
+                      <div class="col-md-6"><span class="text-muted">Custom Fields:</span> {{ setup_studio.counts.custom_fields if setup_studio and setup_studio.counts else 0 }}</div>
+                    </div>
+                    {% if setup_studio and setup_studio.starter_checklist %}
+                      <div class="mt-3">
+                        <div class="small text-muted mb-1">Empfohlene nächste Schritte</div>
+                        <div class="d-flex flex-wrap gap-1">
+                          {% for item in setup_studio.starter_checklist[:6] %}
+                            <span class="badge text-bg-light border">{{ item }}</span>
+                          {% endfor %}
+                        </div>
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <div class="small text-muted">Finish markiert das Setup als abgeschlossen und blendet die „Setup unvollständig“-Hinweise aus (du kannst trotzdem jederzeit ändern).</div>
+              </div>
+            </div>
+
+          {% endif %}
+
+          <div class="mt-4 d-flex gap-2 flex-wrap">
+            {% if step > 1 %}
+              <button class="btn btn-neo-outline" name="action" value="prev" type="submit"><i class="bi bi-arrow-left me-1"></i>Zurück</button>
+            {% endif %}
+
+            {% if step < 5 %}
+              <button class="btn btn-primary" name="action" value="next" type="submit"><i class="bi bi-arrow-right me-1"></i>Weiter</button>
+              <button class="btn btn-neo-outline" name="action" value="save" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+            {% else %}
+              <button class="btn btn-success" name="action" value="finish" type="submit"><i class="bi bi-check2-circle me-1"></i>Finish</button>
+              <a class="btn btn-neo-outline" href="{{ url_for('main.workspace_live_settings_setup_studio') }}"><i class="bi bi-stars me-1"></i>Setup Studio</a>
+              <a class="btn btn-neo-outline" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+            {% endif %}
+          </div>
+
+        </form>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="fw-semibold">Setup Studio</div>
+            <div class="small text-muted mt-1">Starter-Kit, Branchenprofil, Quickstart und offene Punkte an einer Stelle.</div>
+          </div>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_setup_studio') }}"><i class="bi bi-arrow-right"></i></a>
+        </div>
+        {% if setup_studio and setup_studio.checklist %}
+          <div class="mt-3 vstack gap-2">
+            {% for item in setup_studio.checklist[:5] %}
+              <div class="d-flex justify-content-between gap-2 small">
+                <span>{{ item.label }}</span>
+                <span class="badge {% if item.ok %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ 'OK' if item.ok else 'Offen' }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mb-3">
+      <div class="card-body">
+        <div class="fw-semibold">Was wird dadurch möglich?</div>
+        <div class="text-muted small mt-1">Wenn die Defaults gesetzt sind, kann jede Seite automatisch:</div>
+        <ul class="small mb-0 mt-2">
+          <li>Rechnungen/Belege korrekt vorbelegen (Steuerfall, USt‑Sätze, Zahlungsziel)</li>
+          <li>KPIs und Health‑Checks erstellen („Verbesserungen“ im Workspace)</li>
+          <li>Reports pro Mandant sauber aggregieren (Währung/Zeitzone/Finanzjahr)</li>
+          <li>Automationen später robust auslösen (Mahnung, OPOS, Deadlines)</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm vc-border">
+      <div class="card-body">
+        <div class="fw-semibold">Pro‑Tipps</div>
+        <div class="small text-muted mt-1">
+          <div class="mb-2"><i class="bi bi-shield-check me-1"></i>Für „Rechnung finalisieren“ sind Firmenname, Adresse und USt‑ID/Steuernummer wichtig.</div>
+          <div class="mb-2"><i class="bi bi-credit-card me-1"></i>Wenn IBAN fehlt, bekommst du Warnungen im Compliance‑Check.</div>
+          <div><i class="bi bi-bullseye me-1"></i>Umsatzziel ist die Basis für „Runway“ und „Ziel‑Erreichung“.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

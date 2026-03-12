@@ -1,0 +1,7 @@
+/* Umsatz page styles (scoped) */
+body[data-page="main.umsatz"] .table{
+  --bs-table-bg: rgba(255,255,255,.018);
+}
+body[data-page="main.umsatz"] .badge{
+  letter-spacing: .15px;
+}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Steuer / Währungen{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Einstellungen · Steuer & Internationalisierung</div>
+    <h1 class="h3 mb-1">Steuer / Währungen</h1>
+    <div class="text-muted">Standardsteuersätze, Reverse-Charge-/EU-/Auslandslogik und vorbereitete Mehrwährungsfähigkeit für jede Branche.</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-xl-5">
+    <div class="card rounded-4 h-100"><div class="card-body">
+      <h2 class="h5 mb-3">Firmen-Defaults</h2>
+      <form method="post" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" name="action" value="save_defaults" class="d-none"></button>
+        <div class="col-md-6"><label class="form-label">Land</label><input class="form-control" name="country" value="{{ settings.country or 'DE' }}"></div>
+        <div class="col-md-6"><label class="form-label">Sprache</label><input class="form-control" name="language" value="{{ settings.language or 'de' }}"></div>
+        <div class="col-md-6"><label class="form-label">Basiswährung</label><input class="form-control" name="currency" value="{{ settings.currency or 'EUR' }}"></div>
+        <div class="col-md-6"><label class="form-label">Timezone</label><input class="form-control" name="timezone" value="{{ settings.timezone or 'Europe/Berlin' }}"></div>
+        <div class="col-md-6"><label class="form-label">Default Tax Mode</label><select class="form-select" name="default_tax_mode"><option value="standard" {% if settings.default_tax_mode=='standard' %}selected{% endif %}>Standard</option><option value="small_business" {% if settings.default_tax_mode=='small_business' %}selected{% endif %}>Kleinunternehmer</option><option value="reverse_charge" {% if settings.default_tax_mode=='reverse_charge' %}selected{% endif %}>Reverse Charge</option><option value="eu_b2b" {% if settings.default_tax_mode=='eu_b2b' %}selected{% endif %}>EU B2B</option><option value="export" {% if settings.default_tax_mode=='export' %}selected{% endif %}>Export</option></select></div>
+        <div class="col-md-6"><label class="form-label">Geschäftsjahr startet</label><input class="form-control" type="number" min="1" max="12" name="fiscal_year_start_month" value="{{ settings.fiscal_year_start_month or 1 }}"></div>
+        <div class="col-12"><label class="form-label">Standardsteuersätze</label><input class="form-control" name="vat_rates" value="{{ (settings.vat_rates_json or [])|join(', ') }}" placeholder="19, 7"></div>
+        <div class="col-md-4"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" name="small_business" id="small_business" {% if prof.small_business %}checked{% endif %}><label class="form-check-label" for="small_business">Kleinunternehmer aktiv</label></div></div>
+        <div class="col-md-8"><label class="form-label">Hinweis Kleinunternehmer</label><input class="form-control" name="small_business_note" value="{{ prof.small_business_note or '' }}" placeholder="z. B. Gemäß §19 UStG wird keine Umsatzsteuer berechnet."></div>
+        <div class="col-12 d-grid"><button class="btn btn-neo" type="submit" name="action" value="save_defaults">Defaults speichern</button></div>
+      </form>
+    </div></div>
+  </div>
+  <div class="col-xl-7">
+    <div class="card rounded-4 h-100"><div class="card-body">
+      <div class="d-flex align-items-center justify-content-between mb-3"><h2 class="h5 mb-0">Steuerregeln</h2><span class="text-muted small">{{ tax_rules|length }} Regeln</span></div>
+      <div class="table-responsive mb-4"><table class="table table-dark align-middle table-sm mb-0"><thead><tr><th>Code</th><th>Bezeichnung</th><th>Modus</th><th class="text-end">Satz</th><th>Region</th><th class="text-end">Aktion</th></tr></thead><tbody>{% for row in tax_rules %}<tr><td>{{ row.code }}</td><td>{{ row.name }}{% if row.is_default %} <span class="badge text-bg-success">Default</span>{% endif %}</td><td>{{ row.tax_mode }}</td><td class="text-end">{{ '%.2f'|format(row.tax_rate) }}%</td><td>{{ row.region_scope }}</td><td class="text-end"><a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_tax', edit_tax=row.id) }}">Bearbeiten</a></td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">Keine Regeln vorhanden.</td></tr>{% endfor %}</tbody></table></div>
+      {% set tax = edit_tax %}
+      <form method="post" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="tax_rule_id" value="{{ tax.id if tax else 0 }}">
+        <div class="col-md-4"><label class="form-label">Code</label><input class="form-control" name="code" value="{{ tax.code if tax else '' }}"></div>
+        <div class="col-md-8"><label class="form-label">Name</label><input class="form-control" name="name" value="{{ tax.name if tax else '' }}"></div>
+        <div class="col-md-3"><label class="form-label">Steuersatz</label><input class="form-control" name="tax_rate" value="{{ tax.tax_rate if tax else '0.0' }}"></div>
+        <div class="col-md-3"><label class="form-label">Tax Mode</label><select class="form-select" name="tax_mode"><option value="standard" {% if tax and tax.tax_mode=='standard' %}selected{% endif %}>standard</option><option value="small_business" {% if tax and tax.tax_mode=='small_business' %}selected{% endif %}>small_business</option><option value="reverse_charge" {% if tax and tax.tax_mode=='reverse_charge' %}selected{% endif %}>reverse_charge</option><option value="eu_b2b" {% if tax and tax.tax_mode=='eu_b2b' %}selected{% endif %}>eu_b2b</option><option value="export" {% if tax and tax.tax_mode=='export' %}selected{% endif %}>export</option><option value="taxfree" {% if tax and tax.tax_mode=='taxfree' %}selected{% endif %}>taxfree</option></select></div>
+        <div class="col-md-3"><label class="form-label">Region</label><select class="form-select" name="region_scope"><option value="domestic" {% if tax and tax.region_scope=='domestic' %}selected{% endif %}>domestic</option><option value="eu" {% if tax and tax.region_scope=='eu' %}selected{% endif %}>eu</option><option value="international" {% if tax and tax.region_scope=='international' %}selected{% endif %}>international</option><option value="custom" {% if tax and tax.region_scope=='custom' %}selected{% endif %}>custom</option></select></div>
+        <div class="col-md-3"><label class="form-label">Landscode</label><input class="form-control" name="country_code" value="{{ tax.country_code if tax else '' }}"></div>
+        <div class="col-md-4"><label class="form-label">Kontohinweis</label><input class="form-control" name="account_hint" value="{{ tax.account_hint if tax else '' }}"></div>
+        <div class="col-md-3"><label class="form-label">Tax Key</label><input class="form-control" name="tax_key" value="{{ tax.tax_key if tax else '' }}"></div>
+        <div class="col-md-2"><label class="form-label">Sort</label><input class="form-control" name="sort_order" value="{{ tax.sort_order if tax else '0' }}"></div>
+        <div class="col-md-3 d-flex align-items-end gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_default" id="tax_default" {% if tax and tax.is_default %}checked{% endif %}><label class="form-check-label" for="tax_default">Default</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="tax_active" {% if not tax or tax.is_active %}checked{% endif %}><label class="form-check-label" for="tax_active">Aktiv</label></div></div>
+        <div class="col-12"><label class="form-label">Hinweis</label><input class="form-control" name="note" value="{{ tax.note if tax else '' }}"></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-neo" type="submit" name="action" value="save_tax_rule">Steuerregel speichern</button>{% if tax %}<button class="btn btn-outline-danger" type="submit" name="action" value="delete_tax_rule">Löschen</button>{% endif %}</div>
+      </form>
+    </div></div>
+  </div>
+</div>
+
+<div class="card rounded-4"><div class="card-body">
+  <div class="d-flex align-items-center justify-content-between mb-3"><h2 class="h5 mb-0">Währungsprofile</h2><span class="text-muted small">Mehrwährungsfähigkeit vorbereitet</span></div>
+  <div class="table-responsive mb-4"><table class="table table-dark align-middle table-sm mb-0"><thead><tr><th>Code</th><th>Label</th><th>Symbol</th><th class="text-end">Rate zur Basis</th><th class="text-end">Aktion</th></tr></thead><tbody>{% for row in currency_rows %}<tr><td>{{ row.code }}{% if row.is_base %} <span class="badge text-bg-success">Basis</span>{% endif %}</td><td>{{ row.label }}</td><td>{{ row.symbol }}</td><td class="text-end">{{ '%.6f'|format(row.rate_to_base or 1.0) }}</td><td class="text-end"><a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_tax', edit_currency=row.id) }}">Bearbeiten</a></td></tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">Keine Währungen vorhanden.</td></tr>{% endfor %}</tbody></table></div>
+  {% set cur = edit_currency %}
+  <form method="post" class="row g-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="currency_id" value="{{ cur.id if cur else 0 }}">
+    <div class="col-md-2"><label class="form-label">Code</label><input class="form-control" name="code" value="{{ cur.code if cur else '' }}"></div>
+    <div class="col-md-4"><label class="form-label">Label</label><input class="form-control" name="label" value="{{ cur.label if cur else '' }}"></div>
+    <div class="col-md-2"><label class="form-label">Symbol</label><input class="form-control" name="symbol" value="{{ cur.symbol if cur else '' }}"></div>
+    <div class="col-md-2"><label class="form-label">Rate</label><input class="form-control" name="rate_to_base" value="{{ cur.rate_to_base if cur else '1.0' }}"></div>
+    <div class="col-md-2"><label class="form-label">Runden</label><input class="form-control" name="rounding_decimals" value="{{ cur.rounding_decimals if cur else '2' }}"></div>
+    <div class="col-md-3"><label class="form-label">Sort</label><input class="form-control" name="sort_order" value="{{ cur.sort_order if cur else '0' }}"></div>
+    <div class="col-md-9"><label class="form-label">Hinweis</label><input class="form-control" name="note" value="{{ cur.note if cur else '' }}"></div>
+    <div class="col-12 d-flex align-items-center gap-3 flex-wrap"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_base" id="currency_base" {% if cur and cur.is_base %}checked{% endif %}><label class="form-check-label" for="currency_base">Basiswährung</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="currency_active" {% if not cur or cur.is_active %}checked{% endif %}><label class="form-check-label" for="currency_active">Aktiv</label></div></div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-neo" type="submit" name="action" value="save_currency">Währungsprofil speichern</button>{% if cur %}<button class="btn btn-outline-danger" type="submit" name="action" value="delete_currency">Löschen</button>{% endif %}</div>
+  </form>
+</div></div>
+{% endblock %}

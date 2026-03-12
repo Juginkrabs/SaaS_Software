@@ -1,0 +1,819 @@
+{% extends "base.html" %}
+{% block title %}Angebot {{ quote.quote_no }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h3 mb-0">Angebot · {{ quote.quote_no }}</h1>
+      <span class="badge text-bg-info text-dark">Quote</span>
+      <span class="badge text-bg-dark">{{ quote.status or 'draft' }}</span>
+      {% if quote.converted_invoice_id %}<span class="badge text-bg-success">Konvertiert</span>{% endif %}
+    </div>
+    <div class="text-muted mt-1">Detailansicht inkl. Positionen-Editor, PDF, Status, Historie, Auftragserstellung und Konvertierung in Rechnung (branchenneutral).</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='sales/quotes') }}"><i class="bi bi-grid-1x2 me-1"></i>Zurück (Workspace)</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard_quotes') }}"><i class="bi bi-layout-text-window-reverse me-1"></i>Zurück (Vollseite)</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.quote_pdf', quote_id=quote.id) }}" target="_blank" rel="noopener"><i class="bi bi-filetype-pdf me-1"></i>PDF</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <form method="post" action="{{ url_for('main.quote_save', quote_id=quote.id) }}" class="card rounded-4" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" id="items_json" name="items_json" value="[]">
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div class="fw-semibold"><i class="bi bi-file-earmark-text me-1"></i>Header</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+          </div>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-12 col-md-4">
+            <label class="form-label small text-muted">Angebotsnummer</label>
+            <input class="form-control" name="quote_no" value="{{ quote.quote_no }}" required>
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small text-muted">Angebotsdatum</label>
+            <input class="form-control" type="date" name="quote_date" value="{{ quote.quote_date.isoformat() if quote.quote_date else '' }}">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small text-muted">Gültig bis</label>
+            <input class="form-control" type="date" name="valid_until" value="{{ quote.valid_until.isoformat() if quote.valid_until else '' }}">
+          </div>
+
+          <div class="col-12 col-md-3">
+            <label class="form-label small text-muted">Währung</label>
+            <input class="form-control" name="currency" value="{{ quote.currency or 'EUR' }}">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small text-muted">Status</label>
+            <select class="form-select" name="status">
+              {% for s in ['draft','sent','accepted','declined','converted'] %}
+                <option value="{{ s }}" {% if (quote.status or 'draft') == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12 col-md-5">
+            <label class="form-label small text-muted">Steuerfall</label>
+            <select class="form-select" name="tax_mode">
+              {% for s in ['standard','small_business','reverse_charge','eu_b2b','export'] %}
+                <option value="{{ s }}" {% if (quote.tax_mode or 'standard') == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <hr class="my-3" style="border-color:rgba(255,255,255,.12);">
+
+        <div class="fw-semibold mb-2"><i class="bi bi-person-badge me-1"></i>Kunde</div>
+        <div class="row g-2">
+          <div class="col-12">
+            <label class="form-label small text-muted">Kunde auswählen (optional)</label>
+            <select class="form-select" name="customer_id" id="customer_id">
+              <option value="0">— Freitext / ohne Verknüpfung —</option>
+              {% for c in customers %}
+                <option value="{{ c.id }}" {% if quote.customer_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.email %} · {{ c.email }}{% endif %}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Branchenneutral: Du kannst Kunden verknüpfen oder als Freitext nutzen (z.B. Laufkundschaft / Projektpartner).</div>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label small text-muted">Name / Firma</label>
+            <input class="form-control" name="customer_name" value="{{ quote.customer_name or '' }}" placeholder="z.B. Muster GmbH">
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label small text-muted">E-Mail</label>
+            <input class="form-control" name="customer_email" value="{{ quote.customer_email or '' }}" placeholder="kunde@example.de">
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label small text-muted">Telefon</label>
+            <input class="form-control" name="customer_phone" value="{{ quote.customer_phone or '' }}">
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label small text-muted">Adresse (Snapshot)</label>
+            <input class="form-control" name="customer_address" value="{{ quote.customer_address or '' }}" placeholder="Straße, PLZ Ort, Land">
+          </div>
+        </div>
+
+        <hr class="my-3" style="border-color:rgba(255,255,255,.12);">
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div class="fw-semibold"><i class="bi bi-list-check me-1"></i>Positionen</div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <span class="badge text-bg-info" id="quotePlBadge"><i class="bi bi-lightning-charge me-1"></i>Preisliste: automatisch</span>
+            <button class="btn btn-sm btn-outline-secondary" type="button" id="quotePlChangeBtn" data-bs-toggle="collapse" data-bs-target="#quotePlCollapse" aria-expanded="false" aria-controls="quotePlCollapse" title="Preisliste ändern (optional)"><i class="bi bi-sliders"></i></button>
+            <div class="collapse" id="quotePlCollapse">
+              <select class="form-select form-select-sm" id="quotePriceList" name="price_list_id" style="min-width: 220px;">
+                <option value="">Standard (Katalog)</option>
+              </select>
+              <div class="form-text small text-muted">Optional: Override der automatisch erkannten Preisliste.</div>
+            </div>
+            <button class="btn btn-outline-info" type="button" id="btnQuoteCatalog"><i class="bi bi-box-seam me-1"></i>Aus Katalog</button>
+            <button class="btn btn-outline-info" type="button" id="add_row"><i class="bi bi-plus-circle me-1"></i>Position</button>
+            <button class="btn btn-outline-secondary" type="button" id="fill_from_existing"><i class="bi bi-arrow-clockwise me-1"></i>Aus DB laden</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-dark table-hover align-middle mb-0" id="items_table">
+            <thead>
+              <tr>
+                <th style="min-width:260px;">Beschreibung</th>
+                <th style="min-width:160px;">Kategorie</th>
+                <th style="min-width:90px;">Menge</th>
+                <th style="min-width:140px;">Einzel netto</th>
+                <th style="min-width:90px;">MwSt %</th>
+                <th style="min-width:120px;">Netto</th>
+                <th style="min-width:120px;">MwSt</th>
+                <th style="min-width:120px;">Brutto</th>
+                <th style="width:52px;"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="text-muted small">Summen</td>
+                <td class="fw-semibold" id="sum_net">0,00 €</td>
+                <td class="fw-semibold" id="sum_vat">0,00 €</td>
+                <td class="fw-semibold" id="sum_gross">0,00 €</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <datalist id="quoteCatalogDl"></datalist>
+
+        <div class="row g-2 mt-2">
+          <div class="col-12">
+            <label class="form-label small text-muted">Notizen (intern)</label>
+            <textarea class="form-control" name="notes" rows="3" placeholder="z.B. Leistungsumfang / besondere Bedingungen / Projektnotizen">{{ quote.notes or '' }}</textarea>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+          <div class="text-muted small">
+            Totals werden live berechnet. Beim Speichern werden Positionen validiert und sauber normalisiert.
+          </div>
+          <button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-12 col-xl-4">
+    <div class="card rounded-4" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold mb-2"><i class="bi bi-lightning-charge me-1"></i>Aktionen</div>
+
+        {% if quote.converted_invoice_id %}
+          <a class="btn btn-outline-success w-100 mb-2" href="{{ url_for('main.invoice_detail', invoice_id=quote.converted_invoice_id) }}"><i class="bi bi-receipt me-1"></i>Rechnung öffnen</a>
+        {% else %}
+          <form method="post" action="{{ url_for('main.quote_convert_to_order', quote_id=quote.id) }}" class="d-grid gap-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="form-label small text-muted">Auftragsnummer (optional)</label>
+                <input class="form-control" name="order_no" placeholder="z.B. AUF-2026-0001">
+              </div>
+              <div class="col-12">
+                <label class="form-label small text-muted">Auftragsdatum</label>
+                <input class="form-control" type="date" name="order_date" value="">
+              </div>
+            </div>
+            <button class="btn btn-outline-info" type="submit"><i class="bi bi-clipboard-check me-1"></i>Auftrag aus Angebot</button>
+            <div class="text-muted small">Für Dienstleistung, Produkt, Projektgeschäft oder gemischte Branchenflows: zuerst Auftrag, dann Teilrechnungen.</div>
+          </form>
+          <form method="post" action="{{ url_for('main.quote_convert_to_invoice', quote_id=quote.id) }}" class="d-grid gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="form-label small text-muted">Rechnungsnummer (optional)</label>
+                <input class="form-control" name="invoice_no" placeholder="z.B. RE-2026-0001">
+              </div>
+              <div class="col-12">
+                <label class="form-label small text-muted">Rechnungsdatum</label>
+                <input class="form-control" type="date" name="invoice_date" value="">
+              </div>
+            </div>
+            <button class="btn btn-outline-success" type="submit"><i class="bi bi-arrow-repeat me-1"></i>In Rechnung umwandeln</button>
+            <div class="text-muted small">Empfohlen nach „accepted“ oder „sent“. Branchenneutral: aus Angebot wird Rechnung – ohne Umwege.</div>
+          </form>
+        {% endif %}
+
+        <hr class="my-3" style="border-color:rgba(255,255,255,.12);">
+
+        <div class="fw-semibold mb-2"><i class="bi bi-shield-check me-1"></i>Qualitätschecks</div>
+        <ul class="small text-muted ps-3 mb-0">
+          <li>{% if quote.customer_name %}✅{% else %}⚠️{% endif %} Kunde/Name gesetzt</li>
+          <li>{% if quote.valid_until %}✅{% else %}⚠️{% endif %} Gültig-bis Datum</li>
+          <li>{% if items|length > 0 %}✅{% else %}⚠️{% endif %} Positionen vorhanden</li>
+          <li>{% if (quote.gross_total or 0) > 0 %}✅{% else %}⚠️{% endif %} Gesamt > 0</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+    <div class="card rounded-4 mt-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold mb-2"><i class="bi bi-clipboard-data me-1"></i>Verknüpfte Aufträge</div>
+        {% for o in order_rows %}
+          <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(255,255,255,.10)!important;" href="{{ url_for('main.sales_order_detail', order_id=o.id) }}">
+            <div class="d-flex justify-content-between align-items-start gap-3">
+              <div>
+                <div class="fw-semibold">{{ o.order_no }}</div>
+                <div class="small text-muted">{{ o.status }} · fakturiert {{ o.invoiced_gross_fmt }} von {{ o.gross_total_fmt }}</div>
+              </div>
+              <span class="badge text-bg-secondary">{{ o.completion_pct }}%</span>
+            </div>
+          </a>
+        {% else %}
+          <div class="text-muted small">Noch kein Auftrag aus diesem Angebot erstellt.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card rounded-4 mt-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold mb-2"><i class="bi bi-clock-history me-1"></i>Historie</div>
+        {% for h in history_rows %}
+          <div class="border-start ps-3 mb-3" style="border-color:rgba(255,255,255,.18)!important;">
+            <div class="fw-semibold">{{ h.title }}</div>
+            <div class="small text-muted">{{ h.created_label }} · {{ h.actor }}</div>
+            {% if h.body %}<div class="small mt-1">{{ h.body }}</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="text-muted small">Noch keine Historie vorhanden.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+</div>
+
+
+<!-- Catalog Picker Modal (Quote) -->
+<div class="modal fade" id="quoteCatalogModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content" style="background: var(--surface2); border: 1px solid var(--border);">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-box-seam me-2"></i>Katalog auswählen</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Suche</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input class="form-control" id="qCatSearch" placeholder="Name, SKU, Tags …">
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select" id="qCatKind">
+              <option value="">Alle</option>
+              <option value="service">Leistung</option>
+              <option value="product">Produkt</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Menge</label>
+            <input class="form-control" id="qCatQty" type="number" step="0.01" value="1">
+          </div>
+        </div>
+
+        <div class="table-responsive mt-3" style="max-height: 420px; overflow:auto; border:1px solid rgba(255,255,255,.10); border-radius: 1rem;">
+          <table class="table table-dark table-hover align-middle mb-0" id="qCatTbl">
+            <thead style="position: sticky; top: 0; z-index: 1; background: rgba(10,14,20,.95);">
+              <tr>
+                <th style="width:52px;"></th>
+                <th style="min-width:260px;">Item</th>
+                <th style="min-width:160px;">Kategorie</th>
+                <th style="min-width:140px;">Preis netto</th>
+                <th style="min-width:100px;">MwSt</th>
+                <th style="min-width:110px;">Einheit</th>
+                <th style="min-width:120px;">Menge</th>
+                <th style="width:120px;"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+          <div class="small text-muted" id="qCatHint">Tipp: Die Preise berücksichtigen die ausgewählte Preisliste.</div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-secondary" type="button" id="qCatClearSel"><i class="bi bi-x-circle me-1"></i>Auswahl löschen</button>
+            <button class="btn btn-sm btn-info" type="button" id="qCatAddSel"><i class="bi bi-check2-square me-1"></i>Ausgewählte hinzufügen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const EUR = new Intl.NumberFormat('de-DE', { style:'currency', currency:'EUR' });
+
+  function fmtEUR(v){
+    try { return EUR.format(Number(v||0)); } catch(e){ return "0,00 €"; }
+  }
+
+  function rowTemplate(it){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><div class="input-group input-group-sm"><button class="btn btn-outline-info" type="button" data-act="pick" title="Aus Katalog"><i class="bi bi-box-seam"></i></button><input class="form-control form-control-sm" list="quoteCatalogDl" data-k="description" placeholder="z.B. Beratung, Montage, Design, Material ..." value="${(it.description||'').replaceAll('"','&quot;')}"></div></td>
+      <td><input class="form-control form-control-sm" data-k="category" placeholder="z.B. Service / Produkt / Projekt / Bereich" value="${(it.category||'').replaceAll('"','&quot;')}"></td>
+      <td><input class="form-control form-control-sm" data-k="qty" type="number" step="0.01" value="${it.qty ?? 1}"></td>
+      <td><input class="form-control form-control-sm" data-k="unit_price_net" type="number" step="0.01" value="${it.unit_price_net ?? 0}"></td>
+      <td><input class="form-control form-control-sm" data-k="vat_rate" type="number" step="0.01" value="${it.vat_rate ?? 19}"></td>
+      <td class="small text-muted" data-out="net">—</td>
+      <td class="small text-muted" data-out="vat">—</td>
+      <td class="small text-muted" data-out="gross">—</td>
+      <td><button class="btn btn-sm btn-outline-danger" type="button" data-act="del" title="Entfernen"><i class="bi bi-x-lg"></i></button></td>
+    `;
+    return tr;
+  }
+
+  const tbody = document.querySelector('#items_table tbody');
+  const itemsJsonEl = document.querySelector('#items_json');
+
+  // Catalog / price lists (Punkt 1)
+  const quotePriceList = document.getElementById('quotePriceList');
+  const quotePlBadge = document.getElementById('quotePlBadge');
+  let quotePriceListTouched = false;
+  const quoteDl = document.getElementById('quoteCatalogDl');
+  let quoteLastSuggestions = new Map(); // display -> item
+  const taxModeSel = document.querySelector('select[name="tax_mode"]');
+
+  const qCatModalEl = document.getElementById('quoteCatalogModal');
+  const qCatModal = qCatModalEl ? new bootstrap.Modal(qCatModalEl) : null;
+  const qCatSearch = document.getElementById('qCatSearch');
+  const qCatKind = document.getElementById('qCatKind');
+  const qCatQty = document.getElementById('qCatQty');
+  const qCatTblBody = document.querySelector('#qCatTbl tbody');
+  const qCatAddSelBtn = document.getElementById('qCatAddSel');
+  const qCatClearSelBtn = document.getElementById('qCatClearSel');
+  let qCatTargetIdx = null;
+  let qCatResultMap = new Map();
+  let qCatTimer = null;
+  let qCatLastArr = [];
+  let qCatSelected = new Map(); // id -> qty
+
+  function updateQuotePlBadge(){
+    if(!quotePlBadge) return;
+    const plId = (quotePriceList?.value || '').trim();
+    if(!plId){
+      quotePlBadge.innerHTML = '<i class="bi bi-lightning-charge me-1"></i>Preisliste: Standard (Katalog)';
+      return;
+    }
+    const txt = quotePriceList?.options[quotePriceList.selectedIndex]?.textContent || 'Preisliste';
+    quotePlBadge.innerHTML = '<i class="bi bi-lightning-charge me-1"></i>Preisliste: ' + escapeHtml(txt);
+  }
+
+  function quoteZeroVatMode(){
+    const mode = String(taxModeSel?.value || 'standard');
+    return (mode==='small_business' || mode==='reverse_charge' || mode==='eu_b2b' || mode==='export');
+  }
+
+  function quotePlId(){
+    const v = (quotePriceList?.value || '').trim();
+    return v ? v : '';
+  }
+
+  async function loadQuoteCatalogBootstrap(){
+    try{
+      const res = await apiGet('/api/catalog/bootstrap');
+      if(res.ok && quotePriceList){
+        const current = quotePriceList.value || '';
+        const opts = ['<option value="">Standard (Katalog)</option>']
+          .concat((res.price_lists||[]).map(pl=>`<option value="${pl.id}">${escapeHtml(pl.name)}${pl.active?'' :' (inaktiv)'}</option>`));
+        quotePriceList.innerHTML = opts.join('');
+        quotePriceList.value = current || '';
+        updateQuotePlBadge();
+      }
+    }catch(e){}
+  }
+
+  async function fetchCustomerPriceList(customerId){
+    if(!customerId) return null;
+    try{
+      const url = new URL(location.origin + '/api/catalog/customer-price-list/get');
+      url.searchParams.set('customer_id', String(customerId));
+      const res = await apiGet(url.toString().replace(location.origin,''));
+      if(res.ok && res.price_list_id) return String(res.price_list_id);
+    }catch(e){}
+    return null;
+  }
+
+  async function resolveCustomerPriceListByName(customerName){
+    if(!customerName) return null;
+    try{
+      const fd = new FormData();
+      fd.append('customer_name', customerName);
+      const res = await apiPost('/api/catalog/customer-price-list/resolve', fd);
+      if(res && res.ok && res.price_list_id) return String(res.price_list_id);
+    }catch(e){}
+    return null;
+  }
+
+  async function quoteCatalogSearch(q){
+    const url = new URL(location.origin + '/api/catalog/items/search');
+    url.searchParams.set('q', q);
+    const pl = quotePlId();
+    if(pl) url.searchParams.set('price_list_id', pl);
+    const k = (qCatKind?.value || '').trim();
+    if(k) url.searchParams.set('kind', k);
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    return res.ok ? (res.items||[]) : [];
+  }
+
+  function toDlValue(it){
+    const key = (it.sku && it.sku.trim()) ? it.sku.trim() : ('#' + it.id);
+    return key + ' | ' + (it.name || '');
+  }
+
+  async function updateQuoteDatalist(q){
+    if(!quoteDl) return;
+    if(!q || q.length < 2){
+      quoteDl.innerHTML = '';
+      quoteLastSuggestions = new Map();
+      return;
+    }
+    const url = new URL(location.origin + '/api/catalog/items/search');
+    url.searchParams.set('q', q);
+    const pl = quotePlId();
+    if(pl) url.searchParams.set('price_list_id', pl);
+    const res = await apiGet(url.toString().replace(location.origin,''));
+    const arr = res.ok ? (res.items||[]) : [];
+    quoteLastSuggestions = new Map();
+    quoteDl.innerHTML = arr.map(it=>{
+      const val = toDlValue(it);
+      quoteLastSuggestions.set(val, it);
+      return `<option value="${escapeHtml(val)}"></option>`;
+    }).join('');
+  }
+
+
+  const existing = {{ items_payload|tojson }};
+  let items = (existing||[]).map(x => ({
+    description: x.description || '',
+    category: x.category || '',
+    qty: Number(x.qty || 1),
+    unit_price_net: Number(x.unit_price_net || 0),
+    vat_rate: Number(x.vat_rate || 19),
+  }));
+
+  function applyQuoteCatalogToIdx(idx, it, qtyOverride){
+    if(!it || idx===null || idx===undefined) return;
+    const qty = (qtyOverride===null || qtyOverride===undefined) ? (Number(items[idx]?.qty||1) || 1) : Number(qtyOverride||1);
+    items[idx] = {
+      ...(items[idx] || {}),
+      catalog_item_id: it.id,
+      sku: it.sku || '',
+      unit: it.unit || '',
+      item_type: it.kind || it.type || '',
+      description: it.name || items[idx]?.description || '',
+      category: it.category || items[idx]?.category || '',
+      qty: qty,
+      unit_price_net: Number(it.price_net || 0),
+      vat_rate: quoteZeroVatMode() ? 0 : Number(it.vat_rate || 0),
+    };
+    render();
+  }
+
+  function rowIndexFromEl(el){
+    const tr = el.closest('tr');
+    return Array.from(tbody.children).indexOf(tr);
+  }
+
+  function recalc(){
+    let netSum=0, vatSum=0, grossSum=0;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.forEach((tr, idx) => {
+      const get = (k) => tr.querySelector(`[data-k="${k}"]`);
+      const desc = (get('description').value || '').trim();
+      const cat = (get('category').value || '').trim();
+      const qty = Number(get('qty').value || 0) || 0;
+      const unit = Number(get('unit_price_net').value || 0) || 0;
+      const vr = Number(get('vat_rate').value || 0) || 0;
+
+      const net = qty * unit;
+      const vat = net * (vr/100);
+      const gross = net + vat;
+
+      tr.querySelector('[data-out="net"]').textContent = fmtEUR(net);
+      tr.querySelector('[data-out="vat"]').textContent = fmtEUR(vat);
+      tr.querySelector('[data-out="gross"]').textContent = fmtEUR(gross);
+
+      netSum += net; vatSum += vat; grossSum += gross;
+
+      items[idx] = { description: desc, category: cat, qty: qty || 1, unit_price_net: unit, vat_rate: vr };
+    });
+
+    document.querySelector('#sum_net').textContent = fmtEUR(netSum);
+    document.querySelector('#sum_vat').textContent = fmtEUR(vatSum);
+    document.querySelector('#sum_gross').textContent = fmtEUR(grossSum);
+
+    itemsJsonEl.value = JSON.stringify(items);
+  }
+
+  function render(){
+    tbody.innerHTML = '';
+    if(!items.length){
+      items.push({ description:'', category:'', qty:1, unit_price_net:0, vat_rate:19 });
+    }
+    items.forEach(it => tbody.appendChild(rowTemplate(it)));
+    recalc();
+  }
+
+  tbody.addEventListener('input', (e) => {
+    if(e.target && e.target.matches('[data-k]')) recalc();
+  });
+
+  tbody.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act="del"]');
+    if(!btn) return;
+    const tr = btn.closest('tr');
+    const idx = Array.from(tbody.children).indexOf(tr);
+    if(idx >= 0){
+      items.splice(idx, 1);
+      render();
+    }
+  });
+
+  document.querySelector('#add_row').addEventListener('click', () => {
+    items.push({ description:'', category:'', qty:1, unit_price_net:0, vat_rate:19 });
+    render();
+  });
+
+  document.querySelector('#fill_from_existing').addEventListener('click', () => {
+    // reload from initial server snapshot (in case user wants to reset)
+    items = (existing||[]).map(x => ({
+      description: x.description || '',
+      category: x.category || '',
+      qty: Number(x.qty || 1),
+      unit_price_net: Number(x.unit_price_net || 0),
+      vat_rate: Number(x.vat_rate || 19),
+    }));
+    render();
+  });
+
+
+
+  function openQuoteCatalogModal(targetIdx){
+    qCatTargetIdx = (targetIdx===null || targetIdx===undefined) ? null : Number(targetIdx);
+    qCatSelected = new Map();
+    if(qCatQty) qCatQty.value = '1';
+    if(qCatSearch) qCatSearch.value = '';
+    if(qCatKind) qCatKind.value = '';
+    if(qCatTblBody) qCatTblBody.innerHTML = '<tr><td colspan="8" class="text-muted small">Tippe zum Suchen…</td></tr>';
+    updateQCatSelectionUi();
+    qCatModal?.show();
+    setTimeout(()=>qCatSearch?.focus(), 200);
+  }
+
+  function updateQCatSelectionUi(){
+    const n = qCatSelected ? qCatSelected.size : 0;
+    if(qCatAddSelBtn) qCatAddSelBtn.disabled = (n===0);
+    if(qCatClearSelBtn) qCatClearSelBtn.disabled = (n===0);
+    const base = 'Tipp: Die Preise berücksichtigen die ausgewählte Preisliste.';
+    const hintEl = document.getElementById('qCatHint');
+    if(hintEl){
+      hintEl.textContent = n ? (`${n} ausgewählt · ` + base) : base;
+    }
+  }
+
+  async function renderQuoteCatResults(){
+    const q = (qCatSearch?.value || '').trim();
+    if(!q || q.length < 1){
+      if(qCatTblBody) qCatTblBody.innerHTML = '<tr><td colspan="8" class="text-muted small">Tippe zum Suchen…</td></tr>';
+      updateQCatSelectionUi();
+      return;
+    }
+    const arr = await quoteCatalogSearch(q);
+    qCatResultMap = new Map((arr||[]).map(it=>[Number(it.id), it]));
+    if(!arr.length){
+      if(qCatTblBody) qCatTblBody.innerHTML = '<tr><td colspan="8" class="text-muted small">Keine Treffer.</td></tr>';
+      updateQCatSelectionUi();
+      return;
+    }
+    qCatLastArr = arr;
+    qCatTblBody.innerHTML = arr.map(it=>{
+      const selQty = qCatSelected.get(Number(it.id));
+      const qv = (selQty===null || selQty===undefined) ? (Number(qCatQty?.value||1)||1) : Number(selQty||1);
+      const checked = (selQty!==null && selQty!==undefined) ? 'checked' : '';
+      return `
+      <tr>
+        <td>
+          <div class="form-check">
+            <input class="form-check-input qcat-sel" type="checkbox" data-id="${it.id}" ${checked}>
+          </div>
+        </td>
+        <td>
+          <div class="fw-semibold">${escapeHtml(it.name||'')}</div>
+          <div class="text-muted small">${escapeHtml(it.sku||'')} · ${escapeHtml(it.kind||'')}</div>
+        </td>
+        <td class="small">${escapeHtml(it.category||'')}</td>
+        <td class="small">${Number(it.price_net||0).toFixed(2)}</td>
+        <td class="small">${Number(it.vat_rate||0)}%</td>
+        <td class="small">${escapeHtml(it.unit||'')}</td>
+        <td style="max-width:140px;">
+          <input class="form-control form-control-sm qcat-qty" type="number" step="0.01" min="0" data-id="${it.id}" value="${qv}">
+        </td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-info" type="button" data-qcat-add="${it.id}"><i class="bi bi-plus-lg"></i></button></td>
+      </tr>
+      `;
+    }).join('');
+    updateQCatSelectionUi();
+  }
+
+  qCatSearch?.addEventListener('input', ()=>{
+    clearTimeout(qCatTimer);
+    qCatTimer = setTimeout(renderQuoteCatResults, 220);
+  });
+  qCatKind?.addEventListener('change', renderQuoteCatResults);
+
+  // Multi-select handling
+  qCatTblBody?.addEventListener('change', (e)=>{
+    const cb = e.target.closest('input.qcat-sel');
+    if(!cb) return;
+    const id = Number(cb.getAttribute('data-id')||0);
+    if(!id) return;
+    if(cb.checked){
+      const qi = qCatTblBody.querySelector(`input.qcat-qty[data-id="${id}"]`);
+      const qv = Number(qi?.value || qCatQty?.value || 1) || 1;
+      qCatSelected.set(id, qv);
+    } else {
+      qCatSelected.delete(id);
+    }
+    updateQCatSelectionUi();
+  });
+
+  qCatTblBody?.addEventListener('input', (e)=>{
+    const qi = e.target.closest('input.qcat-qty');
+    if(!qi) return;
+    const id = Number(qi.getAttribute('data-id')||0);
+    if(!id) return;
+    if(qCatSelected.has(id)){
+      qCatSelected.set(id, Number(qi.value||1)||1);
+      updateQCatSelectionUi();
+    }
+  });
+
+  qCatClearSelBtn?.addEventListener('click', ()=>{
+    qCatSelected = new Map();
+    renderQuoteCatResults();
+  });
+
+  qCatAddSelBtn?.addEventListener('click', ()=>{
+    if(!qCatSelected || !qCatSelected.size) return;
+    const ordered = (qCatLastArr||[]).filter(it => qCatSelected.has(Number(it.id)));
+    if(!ordered.length){ updateQCatSelectionUi(); return; }
+
+    const addOne = (it0, qty)=>{
+      const it = { ...it0, price_net: Number(it0.price_net||0), vat_rate: Number(it0.vat_rate||0) };
+      items.push({ description: it.name || '', category: it.category || '', qty: qty, unit_price_net: Number(it.price_net||0), vat_rate: quoteZeroVatMode()?0:Number(it.vat_rate||0), item_type: it.kind||'', catalog_item_id: it.id, sku: it.sku||'', unit: it.unit||'' });
+    };
+
+    if(qCatTargetIdx===null || qCatTargetIdx===undefined){
+      ordered.forEach(it0 => addOne(it0, Number(qCatSelected.get(Number(it0.id))||1)||1));
+      render();
+    } else {
+      const first = ordered[0];
+      applyQuoteCatalogToIdx(qCatTargetIdx, first, Number(qCatSelected.get(Number(first.id))||1)||1);
+      ordered.slice(1).forEach(it0 => addOne(it0, Number(qCatSelected.get(Number(it0.id))||1)||1));
+      render();
+    }
+    qCatModal?.hide();
+  });
+
+  qCatTblBody?.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-qcat-add]');
+    if(!btn) return;
+    const id = Number(btn.getAttribute('data-qcat-add')||0);
+    const it0 = qCatResultMap.get(Number(id));
+    const qty = Number(qCatQty?.value || 1) || 1;
+    if(!it0) return;
+    const it = { ...it0, price_net: Number(it0.price_net||0), vat_rate: Number(it0.vat_rate||0) };
+    if(qCatTargetIdx===null || qCatTargetIdx===undefined){
+      items.push({ description: it.name || '', category: it.category || '', qty: qty, unit_price_net: Number(it.price_net||0), vat_rate: quoteZeroVatMode()?0:Number(it.vat_rate||0), item_type: it.kind||'', catalog_item_id: it.id, sku: it.sku||'', unit: it.unit||'' });
+      render();
+    } else {
+      applyQuoteCatalogToIdx(qCatTargetIdx, it, qty);
+    }
+    qCatModal?.hide();
+  });
+
+  document.getElementById('btnQuoteCatalog')?.addEventListener('click', ()=>openQuoteCatalogModal(null));
+
+  // Price list: touched flag + auto resolve from customer selection (only if user did not override)
+  quotePriceList?.addEventListener('change', ()=>{ quotePriceListTouched = true; updateQuotePlBadge(); });
+
+  document.getElementById('customer_id')?.addEventListener('change', async (e)=>{
+    if(quotePriceListTouched) return;
+    const cid = Number(e.target.value||0);
+    if(!cid){
+      if(quotePriceList) quotePriceList.value = '';
+      updateQuotePlBadge();
+      return;
+    }
+    const pl = await fetchCustomerPriceList(cid);
+    if(quotePriceList) quotePriceList.value = pl ? pl : '';
+    updateQuotePlBadge();
+  });
+
+  // Free-text customer name → price list resolve (optional)
+  document.querySelector('input[name="customer_name"]')?.addEventListener('change', async (e)=>{
+    if(quotePriceListTouched) return;
+    // If a linked customer is selected, that has priority.
+    const cid = Number(document.getElementById('customer_id')?.value || 0);
+    if(cid) return;
+    const name = String(e.target.value||'').trim();
+    if(!name){
+      if(quotePriceList) quotePriceList.value='';
+      updateQuotePlBadge();
+      return;
+    }
+    const pl = await resolveCustomerPriceListByName(name);
+    if(quotePriceList) quotePriceList.value = pl ? pl : '';
+    updateQuotePlBadge();
+  });
+
+  // Inline typeahead: update datalist + apply on change/blur
+  tbody.addEventListener('input', (e) => {
+    if(e.target && e.target.matches('input[data-k="description"]')){
+      clearTimeout(e.target._catTimer);
+      const v = String(e.target.value||'').trim();
+      e.target._catTimer = setTimeout(()=>updateQuoteDatalist(v), 220);
+    }
+  });
+
+  tbody.addEventListener('change', (e) => {
+    if(e.target && e.target.matches('input[data-k="description"]')){
+      const idx = rowIndexFromEl(e.target);
+      const val = String(e.target.value||'').trim();
+      const it = quoteLastSuggestions.get(val);
+      if(it && idx>=0){
+        // normalize to name only
+        e.target.value = it.name || e.target.value;
+        applyQuoteCatalogToIdx(idx, it, items[idx]?.qty || 1);
+      }
+    }
+  });
+
+  tbody.addEventListener('blur', (e)=>{
+    if(e.target && e.target.matches('input[data-k="description"]')){
+      const idx = rowIndexFromEl(e.target);
+      const val = String(e.target.value||'').trim();
+      const it = quoteLastSuggestions.get(val);
+      if(it && idx>=0){
+        e.target.value = it.name || e.target.value;
+        applyQuoteCatalogToIdx(idx, it, items[idx]?.qty || 1);
+      }
+    }
+  }, true);
+
+  // Per-row picker button
+  tbody.addEventListener('click', (e)=>{
+    const pick = e.target.closest('button[data-act="pick"]');
+    if(!pick) return;
+    const idx = rowIndexFromEl(pick);
+    openQuoteCatalogModal(idx);
+  });
+
+  // bootstrap fill price lists
+  loadQuoteCatalogBootstrap().then(async ()=>{
+    try{
+      if(quotePriceListTouched) return;
+      const cid = Number(document.getElementById('customer_id')?.value || 0);
+      if(cid){
+        const pl = await fetchCustomerPriceList(cid);
+        if(quotePriceList) quotePriceList.value = pl ? pl : '';
+        updateQuotePlBadge();
+        return;
+      }
+      const nm = String(document.querySelector('input[name="customer_name"]')?.value || '').trim();
+      if(nm){
+        const pl = await resolveCustomerPriceListByName(nm);
+        if(quotePriceList) quotePriceList.value = pl ? pl : '';
+        updateQuotePlBadge();
+      }
+    }catch(e){}
+  });
+
+  // Initialize
+  render();
+
+  // Ensure serialization on submit
+  document.querySelector('form').addEventListener('submit', () => recalc());
+})();
+</script>
+{% endblock %}

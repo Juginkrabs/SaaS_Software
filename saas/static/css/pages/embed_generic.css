@@ -1,0 +1,41 @@
+/* =====================================================
+   Generic Embed Mode (for 3D cockpit iframes)
+   - Keep pages lightweight and click-friendly inside portals
+   - Hide global chrome (navbar/sidebar/huds/fx)
+   ===================================================== */
+
+body.app.is-embed{
+  overflow: hidden;
+}
+
+body.app.is-embed nav.navbar,
+body.app.is-embed .sidebar,
+body.app.is-embed #cmdk,
+body.app.is-embed #kmuHud,
+body.app.is-embed #kmuDemo,
+body.app.is-embed #kmuDemoSpot,
+body.app.is-embed #kmuConfirmModal,
+body.app.is-embed #pagefx,
+body.app.is-embed #navProgress,
+body.app.is-embed .cursor-glow,
+body.app.is-embed .kmu-toast-stack,
+body.app.is-embed canvas#vcBg,
+body.app.is-embed canvas#vcShader,
+body.app.is-embed canvas#vcFluid,
+body.app.is-embed canvas#vc3dScene,
+body.app.is-embed #vcVolumetric{
+  display:none !important;
+}
+
+body.app.is-embed .container-fluid{ padding: 0 !important; }
+body.app.is-embed main{ padding: 0 !important; }
+body.app.is-embed .container-lg{ max-width: none !important; padding: .5rem !important; }
+body.app.is-embed #kmuShellView{ padding: 0 !important; }
+body.app.is-embed .main-card-3d{ min-height: auto !important; }
+body.app.is-embed .main-card-inner{ padding: 0 !important; }
+body.app.is-embed .main-card-fx{ display:none !important; }
+
+/* Avoid accidental scroll lock in iframe */
+body.app.is-embed #pageRoot{
+  min-height: 100vh;
+}

@@ -1,0 +1,270 @@
+{% extends 'base.html' %}
+{% block title %}Workflows / Status{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Workflows / Status</h2>
+      <div class="text-muted small">Status‑Modelle für Angebote & Rechnungen (Labels, Reihenfolge, Farben, Default).</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-secondary btn-sm" id="wfReload">Neu laden</button>
+      <button class="btn btn-outline-danger btn-sm" id="wfReset">Reset</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+            <label class="form-label mb-0">Entity</label>
+            <select class="form-select" id="wfEntity" style="max-width:220px">
+              <option value="quote">Angebot</option>
+              <option value="invoice">Rechnung</option>
+            </select>
+            <div class="small text-muted">Tipp: Du kannst Labels passend zu deiner Branche umbenennen (z.B. „In Prüfung“, „Freigegeben“).</div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table align-middle" id="wfTable">
+              <thead>
+                <tr>
+                  <th style="width:120px">Reihenf.</th>
+                  <th>Status</th>
+                  <th>Vorschau</th>
+                  <th>Default</th>
+                  <th>Aktiv</th>
+                  <th>Aktionen</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="small text-muted">Hinweis: Status‑Keys bleiben stabil (core), damit nichts im System „bricht“.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="mb-3" id="wfFormTitle">Status bearbeiten</h5>
+          <form id="wfForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="id" id="wfId">
+            <input type="hidden" name="entity_type" id="wfEntityForm" value="quote">
+
+            <div class="col-12">
+              <label class="form-label small mb-1">Key (fix)</label>
+              <input class="form-control" id="wfKey" disabled>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small mb-1">Label</label>
+              <input class="form-control" name="label" id="wfLabel" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Farbe</label>
+              <select class="form-select" name="color" id="wfColor">
+                <option value="primary">primary</option>
+                <option value="secondary">secondary</option>
+                <option value="success">success</option>
+                <option value="info">info</option>
+                <option value="warning">warning</option>
+                <option value="danger">danger</option>
+                <option value="dark">dark</option>
+                <option value="light">light</option>
+              </select>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Preview</label>
+              <div class="p-2 rounded border">
+                <span class="badge" id="wfPreviewBadge">Preview</span>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small mb-1">Beschreibung</label>
+              <input class="form-control" name="description" id="wfDesc" placeholder="Optional">
+            </div>
+
+            <div class="col-6">
+              <label class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_default" id="wfDefault">
+                <span class="form-check-label">Default</span>
+              </label>
+            </div>
+            <div class="col-6">
+              <label class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_active" id="wfActive" checked>
+                <span class="form-check-label">Aktiv</span>
+              </label>
+            </div>
+
+            <div class="col-12 d-flex gap-2 pt-1">
+              <button class="btn btn-primary" type="submit">Speichern</button>
+              <button class="btn btn-outline-secondary" type="button" id="wfClear">Abbrechen</button>
+            </div>
+          </form>
+          <div id="wfMsg" class="small mt-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const state = { statusesByEntity: {quote:[], invoice:[]}, selectedId: null };
+  const msg = (t, ok=true)=>{ const e=$('#wfMsg'); e.textContent=t||''; e.className='small mt-2 '+(ok?'text-success':'text-danger'); };
+  const esc = s => String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const entity = ()=> $('#wfEntity').value;
+
+  function updatePreview(){
+    const tone = $('#wfColor').value || 'secondary';
+    const label = $('#wfLabel').value || 'Preview';
+    const b = $('#wfPreviewBadge');
+    b.className = `badge text-bg-${tone}`;
+    b.textContent = label;
+  }
+
+  function resetForm(){
+    state.selectedId = null;
+    $('#wfId').value='';
+    $('#wfKey').value='';
+    $('#wfLabel').value='';
+    $('#wfDesc').value='';
+    $('#wfColor').value='secondary';
+    $('#wfDefault').checked=false;
+    $('#wfActive').checked=true;
+    $('#wfFormTitle').textContent='Status bearbeiten';
+    updatePreview();
+  }
+
+  function fillForm(row){
+    state.selectedId = row.id;
+    $('#wfId').value = String(row.id);
+    $('#wfEntityForm').value = row.entity_type;
+    $('#wfKey').value = row.status_key;
+    $('#wfLabel').value = row.label || '';
+    $('#wfDesc').value = row.description || '';
+    $('#wfColor').value = row.color || 'secondary';
+    $('#wfDefault').checked = !!row.is_default;
+    $('#wfActive').checked = !!row.is_active;
+    $('#wfFormTitle').textContent = `Status bearbeiten: ${row.status_key}`;
+    updatePreview();
+  }
+
+  function rows(){
+    return (state.statusesByEntity[entity()] || []).slice().sort((a,b)=> (a.sort_order||0)-(b.sort_order||0));
+  }
+
+  async function loadAll(){
+    msg('');
+    const r = await fetch('/api/settings/workflows');
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error || 'Laden fehlgeschlagen');
+    state.statusesByEntity = j.statuses_by_entity || {quote:[], invoice:[]};
+    render();
+  }
+
+  async function saveOrder(){
+    const ids = rows().map(x=>x.id);
+    const fd = new FormData();
+    fd.append('csrf_token', '{{ csrf_token }}');
+    fd.append('entity_type', entity());
+    fd.append('order_json', JSON.stringify({ids}));
+    await fetch('/api/settings/workflows/reorder', { method:'POST', body: fd });
+  }
+
+  function render(){
+    $('#wfEntityForm').value = entity();
+    const tbody = $('#wfTable tbody');
+    tbody.innerHTML = '';
+    const rs = rows();
+    if(!rs.length){
+      tbody.innerHTML = '<tr><td colspan="6" class="text-muted">Keine Status vorhanden.</td></tr>';
+      return;
+    }
+    rs.forEach(r=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-secondary" data-act="up">↑</button>
+            <button class="btn btn-outline-secondary" data-act="down">↓</button>
+          </div>
+        </td>
+        <td>
+          <div class="fw-semibold">${esc(r.label)}</div>
+          <div class="small text-muted">Key: ${esc(r.status_key)}${r.description ? ' · '+esc(r.description) : ''}</div>
+        </td>
+        <td><span class="badge text-bg-${esc(r.color||'secondary')}">${esc(r.label||r.status_key)}</span></td>
+        <td>${r.is_default ? '<span class="badge text-bg-primary">Default</span>' : ''}</td>
+        <td>${r.is_active ? '<span class="badge text-bg-success">aktiv</span>' : '<span class="badge text-bg-secondary">inaktiv</span>'}</td>
+        <td>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-primary" data-act="edit">Bearbeiten</button>
+          </div>
+        </td>
+      `;
+      tr.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=> onRowAction(r, b.dataset.act)));
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function onRowAction(r, act){
+    if(act === 'edit') return fillForm(r);
+    const rs = rows();
+    const i = rs.findIndex(x=>x.id===r.id);
+    const j = act==='up' ? i-1 : i+1;
+    if(j<0 || j>=rs.length) return;
+    const tmp = rs[i].sort_order; rs[i].sort_order = rs[j].sort_order; rs[j].sort_order = tmp;
+    state.statusesByEntity[entity()] = rs;
+    render();
+    await saveOrder();
+  }
+
+  $('#wfEntity').addEventListener('change', ()=>{ render(); resetForm(); msg(''); });
+  $('#wfReload').addEventListener('click', ()=> loadAll().catch(e=>msg(e.message,false)));
+  $('#wfReset').addEventListener('click', async ()=>{
+    const ok = confirm('Workflows für diese Entity auf Defaults zurücksetzen?');
+    if(!ok) return;
+    const fd = new FormData();
+    fd.append('csrf_token','{{ csrf_token }}');
+    fd.append('entity_type', entity());
+    const res = await fetch('/api/settings/workflows/reset', { method:'POST', body: fd });
+    const j = await res.json();
+    if(!j.ok) return msg(j.error || 'Reset fehlgeschlagen', false);
+    await loadAll();
+    resetForm();
+    msg('Zurückgesetzt.');
+  });
+
+  $('#wfClear').addEventListener('click', ()=>{ resetForm(); msg(''); });
+  $('#wfColor').addEventListener('change', updatePreview);
+  $('#wfLabel').addEventListener('input', updatePreview);
+
+  $('#wfForm').addEventListener('submit', async (ev)=>{
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    try{
+      const res = await fetch('/api/settings/workflows/save', { method:'POST', body: fd });
+      const j = await res.json();
+      if(!j.ok) throw new Error(j.error || 'Speichern fehlgeschlagen');
+      await loadAll();
+      const saved = j.status || null;
+      if(saved) fillForm(saved);
+      msg('Gespeichert.');
+    }catch(e){ msg(e.message,false); }
+  });
+
+  resetForm();
+  loadAll().catch(e=>msg(e.message,false));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,272 @@
+{% extends 'base.html' %}
+{% block title %}Lieferanten-Dokumente{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Lieferanten-Dokumente</h2>
+      <div class="text-muted small">Verträge, Preislisten, Zertifikate, Belege und weitere Dateien zentral pro Lieferant verknüpfen.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_documents_upload_inbox') }}">Upload Inbox</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_documents_contracts') }}">Dokumenten-Zentrale</a>
+      <button class="btn btn-outline-primary btn-sm" id="sdReloadBtn" type="button">Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Verknüpfte Dokumente</div><div class="fs-4 fw-semibold" id="sdKpiDocs">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Lieferanten mit Dateien</div><div class="fs-4 fw-semibold" id="sdKpiSuppliers">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Dokumenttypen</div><div class="fs-4 fw-semibold" id="sdKpiTypes">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Gesamtwert</div><div class="fs-4 fw-semibold" id="sdKpiGross">0 €</div></div></div></div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Filter & Suche</div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label">Lieferant</label>
+          <select class="form-select" id="sdSupplierFilter"><option value="">Alle Lieferanten</option></select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Suche</label>
+          <input class="form-control" id="sdSearch" placeholder="Titel, Typ, Lieferant, Tags ...">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Dokumenttyp</label>
+          <input class="form-control" id="sdDocTypeFilter" placeholder="z. B. Vertrag">
+        </div>
+        <div class="col-md-2 d-grid"><button class="btn btn-outline-secondary" type="button" id="sdResetBtn">Reset</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0 h-100">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+          <div class="fw-semibold">Dokumentliste</div>
+          <div class="small text-muted" id="sdResultInfo">—</div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table align-middle" id="sdTable">
+              <thead>
+                <tr>
+                  <th>Dokument</th>
+                  <th>Lieferant</th>
+                  <th>Typ / Datum</th>
+                  <th>Wert</th>
+                  <th>Datei</th>
+                  <th style="width:1%">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="small mt-2" id="sdListMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Bestehendes Dokument verknüpfen</div>
+        <div class="card-body">
+          <form id="sdLinkForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="col-12">
+              <label class="form-label">Lieferant</label>
+              <select class="form-select" name="supplier_id" id="sdLinkSupplier" required><option value="">Bitte wählen ...</option></select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Vorhandenes Dokument</label>
+              <select class="form-select" name="document_id" id="sdLinkDocument" required><option value="">Bitte wählen ...</option></select>
+            </div>
+            <div class="col-md-6"><label class="form-label">Label</label><input class="form-control" name="label" id="sdLinkLabel" placeholder="z. B. Rahmenvertrag"></div>
+            <div class="col-md-6"><label class="form-label">Tags</label><input class="form-control" name="tags" id="sdLinkTags" placeholder="vertrag, supplier, 2026"></div>
+            <div class="col-12"><label class="form-label">Notiz</label><input class="form-control" name="note" id="sdLinkNote" placeholder="optional"></div>
+            <div class="col-12 d-grid"><button class="btn btn-primary" type="submit">Dokument verknüpfen</button></div>
+          </form>
+          <div class="small mt-2" id="sdLinkMsg"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary fw-semibold">Neues Dokument hochladen</div>
+        <div class="card-body">
+          <form id="sdCreateForm" class="row g-2" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="col-12"><label class="form-label">Lieferant</label><select class="form-select" name="supplier_id" id="sdCreateSupplier" required><option value="">Bitte wählen ...</option></select></div>
+            <div class="col-md-8"><label class="form-label">Titel</label><input class="form-control" name="title" id="sdCreateTitle" placeholder="z. B. Wartungsvertrag 2026"></div>
+            <div class="col-md-4"><label class="form-label">Typ</label><input class="form-control" name="doc_type" id="sdCreateType" value="Lieferantenbeleg"></div>
+            <div class="col-md-4"><label class="form-label">Belegdatum</label><input class="form-control" type="date" name="doc_date" id="sdCreateDate"></div>
+            <div class="col-md-4"><label class="form-label">Brutto</label><input class="form-control" name="total_gross" id="sdCreateGross" placeholder="0.00"></div>
+            <div class="col-md-4"><label class="form-label">Währung</label><input class="form-control" name="currency" id="sdCreateCurrency" value="EUR"></div>
+            <div class="col-md-6"><label class="form-label">Label</label><input class="form-control" name="label" id="sdCreateLabel" placeholder="z. B. Zertifikat"></div>
+            <div class="col-md-6"><label class="form-label">Tags</label><input class="form-control" name="tags" id="sdCreateTags"></div>
+            <div class="col-12"><label class="form-label">Notiz</label><input class="form-control" name="note" id="sdCreateNote"></div>
+            <div class="col-12"><label class="form-label">Datei</label><input class="form-control" type="file" name="file" id="sdCreateFile"></div>
+            <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Dokument hochladen und verknüpfen</button></div>
+          </form>
+          <div class="small mt-2" id="sdCreateMsg"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Fokus & Typen</div>
+        <div class="card-body" id="sdAsidePane"><div class="text-muted">Wähle einen Lieferanten aus oder verknüpfe ein Dokument.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = { rows: [], suppliers: [], docs: [], typeCounts: [], selectedSupplierId: Number('{{ selected_supplier_id|default("") }}' || 0) || 0 };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = '{{ csrf_token }}';
+  const fmtMoney = (v, cur='EUR') => { try { return new Intl.NumberFormat('de-DE',{style:'currency', currency:cur||'EUR'}).format(Number(v||0)); } catch { return `${Number(v||0).toFixed(2)} ${cur||'EUR'}`; } };
+
+  const apiGet = async (url) => { const r = await fetch(url, { credentials:'same-origin' }); let j={}; try{j=await r.json();}catch{} if(!r.ok||j.ok===false) throw new Error(j.error||`HTTP ${r.status}`); return j; };
+  const apiPost = async (url, fd) => { const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' }); let j={}; try{j=await r.json();}catch{} if(!r.ok||j.ok===false) throw new Error(j.error||`HTTP ${r.status}`); return j; };
+  const setMsg = (sel, txt, ok=true) => { const el=$(sel); if(!el) return; el.textContent=txt||''; el.className='small mt-2 '+(ok?'text-success':'text-danger'); };
+
+  function populateSupplierSelects(){
+    const base = ['<option value="">Alle Lieferanten</option>'].concat(state.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`)).join('');
+    $('#sdSupplierFilter').innerHTML = base;
+    const linked = ['<option value="">Bitte wählen ...</option>'].concat(state.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`)).join('');
+    $('#sdLinkSupplier').innerHTML = linked;
+    $('#sdCreateSupplier').innerHTML = linked;
+    if (state.selectedSupplierId) {
+      $('#sdSupplierFilter').value = String(state.selectedSupplierId);
+      $('#sdLinkSupplier').value = String(state.selectedSupplierId);
+      $('#sdCreateSupplier').value = String(state.selectedSupplierId);
+    }
+  }
+
+  function populateDocumentSelect(){
+    $('#sdLinkDocument').innerHTML = ['<option value="">Bitte wählen ...</option>'].concat((state.docs || []).map(d => `<option value="${d.id}">${esc(d.title)} · ${esc(d.doc_type || 'Dokument')} · ${esc(d.doc_date || '')}</option>`)).join('');
+  }
+
+  function renderKpis(k){
+    $('#sdKpiDocs').textContent = String(k?.linked_documents || 0);
+    $('#sdKpiSuppliers').textContent = String(k?.suppliers_with_documents || 0);
+    $('#sdKpiTypes').textContent = String(k?.doc_types || 0);
+    $('#sdKpiGross').textContent = fmtMoney(k?.gross_total || 0, 'EUR');
+  }
+
+  function renderAside(){
+    const sup = state.suppliers.find(x => Number(x.id) === Number(state.selectedSupplierId));
+    const rows = sup ? state.rows.filter(x => Number(x.supplier_id) === Number(sup.id)) : [];
+    $('#sdAsidePane').innerHTML = `
+      ${sup ? `
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+          <div>
+            <div class="fw-semibold">${esc(sup.name)}</div>
+            <div class="small text-muted">${rows.length} verknüpfte Dokumente</div>
+          </div>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_suppliers') }}?supplier_id=${sup.id}">Stammdaten</a>
+        </div>` : '<div class="text-muted mb-3">Kein Lieferant ausgewählt.</div>'}
+      <div class="mb-2 fw-semibold">Dokumenttypen</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">${(state.typeCounts || []).length ? state.typeCounts.map(t => `<span class="badge text-bg-light border">${esc(t.name)} · ${t.count}</span>`).join('') : '<span class="text-muted small">Noch keine Typen.</span>'}</div>
+      <div class="small text-muted">Diese Ansicht ist mit Upload Inbox und Dokumenten-Zentrale kompatibel. Neue Uploads werden als Dokument gespeichert und direkt mit dem Lieferanten verknüpft.</div>`;
+  }
+
+  function renderTable(){
+    const tbody = $('#sdTable tbody');
+    tbody.innerHTML = '';
+    $('#sdResultInfo').textContent = `${state.rows.length} Einträge`;
+    if (!state.rows.length) { $('#sdListMsg').textContent = 'Keine Dokumente gefunden.'; return; }
+    $('#sdListMsg').textContent = '';
+    tbody.innerHTML = state.rows.map(r => `
+      <tr>
+        <td>
+          <div class="fw-semibold">${esc(r.title)}</div>
+          <div class="small text-muted">${esc(r.label || r.tags || '')}</div>
+        </td>
+        <td>
+          <div>${esc(r.supplier_name)}</div>
+          <div class="small text-muted">${esc(r.note || '')}</div>
+        </td>
+        <td>
+          <div>${esc(r.doc_type || '—')}</div>
+          <div class="small text-muted">${esc(r.doc_date || '—')}</div>
+        </td>
+        <td>${fmtMoney(r.total_gross || 0, r.currency || 'EUR')}</td>
+        <td>
+          ${r.current_version ? `<a href="${r.current_version.download_url}" class="btn btn-outline-secondary btn-sm">${esc(r.current_version.original_filename || 'Download')}</a>` : '<span class="text-muted small">Keine Datei</span>'}
+          ${r.locked ? '<div class="small text-muted mt-1">GoBD-locked</div>' : ''}
+        </td>
+        <td>
+          <div class="d-flex flex-column gap-1">
+            ${r.current_version ? `<a class="btn btn-outline-secondary btn-sm" href="${r.current_version.download_url}">Öffnen</a>` : ''}
+            <button class="btn btn-outline-danger btn-sm" type="button" data-unlink="${r.id}">Unlink</button>
+          </div>
+        </td>
+      </tr>`).join('');
+    document.querySelectorAll('[data-unlink]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Diese Verknüpfung lösen? Das Dokument bleibt in der Dokumentenablage erhalten.')) return;
+      const fd = new FormData(); fd.set('csrf_token', csrf); fd.set('id', btn.dataset.unlink);
+      try { await apiPost('/api/purchases/supplier_documents/unlink', fd); setMsg('#sdListMsg', 'Verknüpfung entfernt.'); await loadData(); }
+      catch (err) { setMsg('#sdListMsg', err.message || String(err), false); }
+    }));
+  }
+
+  async function loadData(){
+    const qs = new URLSearchParams();
+    if ($('#sdSupplierFilter').value) qs.set('supplier_id', $('#sdSupplierFilter').value);
+    if ($('#sdSearch').value.trim()) qs.set('q', $('#sdSearch').value.trim());
+    if ($('#sdDocTypeFilter').value.trim()) qs.set('doc_type', $('#sdDocTypeFilter').value.trim());
+    const j = await apiGet(`/api/purchases/supplier_documents?${qs.toString()}`);
+    state.rows = j.rows || [];
+    state.suppliers = j.suppliers || [];
+    state.docs = j.available_documents || [];
+    state.typeCounts = j.type_counts || [];
+    if ($('#sdSupplierFilter').value) state.selectedSupplierId = Number($('#sdSupplierFilter').value) || 0;
+    populateSupplierSelects();
+    populateDocumentSelect();
+    renderKpis(j.kpis || {});
+    renderTable();
+    renderAside();
+  }
+
+  $('#sdSupplierFilter').addEventListener('change', async () => { state.selectedSupplierId = Number($('#sdSupplierFilter').value) || 0; await loadData(); });
+  $('#sdSearch').addEventListener('input', () => { clearTimeout(window.__sdTimer); window.__sdTimer = setTimeout(loadData, 180); });
+  $('#sdDocTypeFilter').addEventListener('input', () => { clearTimeout(window.__sdTypeTimer); window.__sdTypeTimer = setTimeout(loadData, 180); });
+  $('#sdResetBtn').addEventListener('click', async () => { $('#sdSearch').value=''; $('#sdDocTypeFilter').value=''; state.selectedSupplierId=0; $('#sdSupplierFilter').value=''; await loadData(); });
+  $('#sdReloadBtn').addEventListener('click', loadData);
+
+  $('#sdLinkSupplier').addEventListener('change', () => { state.selectedSupplierId = Number($('#sdLinkSupplier').value) || 0; if (state.selectedSupplierId) { $('#sdSupplierFilter').value = String(state.selectedSupplierId); $('#sdCreateSupplier').value = String(state.selectedSupplierId); } });
+  $('#sdCreateSupplier').addEventListener('change', () => { state.selectedSupplierId = Number($('#sdCreateSupplier').value) || 0; if (state.selectedSupplierId) { $('#sdSupplierFilter').value = String(state.selectedSupplierId); $('#sdLinkSupplier').value = String(state.selectedSupplierId); } });
+
+  $('#sdLinkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiPost('/api/purchases/supplier_documents/link', new FormData(e.currentTarget));
+      setMsg('#sdLinkMsg', 'Dokument verknüpft.');
+      await loadData();
+    } catch (err) {
+      setMsg('#sdLinkMsg', err.message || String(err), false);
+    }
+  });
+
+  $('#sdCreateForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiPost('/api/purchases/supplier_documents/create', new FormData(e.currentTarget));
+      setMsg('#sdCreateMsg', 'Dokument hochgeladen und verknüpft.');
+      e.currentTarget.reset();
+      if (state.selectedSupplierId) $('#sdCreateSupplier').value = String(state.selectedSupplierId);
+      await loadData();
+    } catch (err) {
+      setMsg('#sdCreateMsg', err.message || String(err), false);
+    }
+  });
+
+  loadData().then(() => renderAside()).catch(err => setMsg('#sdListMsg', err.message || String(err), false));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,818 @@
+{% extends "base.html" %}
+{% block title %}{{ active_page.title if active_page else 'Workspace Seite' }} · Workspace OS{% endblock %}
+
+{% block content %}
+<style>
+  .workspace-shell{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:1rem;align-items:start}
+  .workspace-nav-sticky{position:sticky;top:1rem}
+  .workspace-main-grid{display:grid;gap:1rem}
+  .workspace-live-frame-wrap{position:relative;border:1px solid rgba(255,255,255,.08);border-radius:1rem;overflow:hidden;background:rgba(255,255,255,.015);--ws-split-left:50%;--ws-split-gap:10px}
+  .workspace-live-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
+  .workspace-live-toolbar .meta{min-width:0}
+  .workspace-live-toolbar .meta .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .workspace-live-stage{height:calc(100vh - 300px);min-height:520px;position:relative;background:rgba(6,10,16,.65)}
+  .workspace-live-split-grid{display:grid;grid-template-columns:minmax(0,1fr);height:100%}
+  .workspace-live-split-grid.is-split{grid-template-columns:minmax(0,var(--ws-split-left)) var(--ws-split-gap) minmax(0,1fr)}
+  .workspace-live-pane{position:relative;min-width:0;background:rgba(6,10,16,.45)}
+  .workspace-live-pane + .workspace-live-pane{border-left:1px solid rgba(255,255,255,.08)}
+  .workspace-split-resizer{display:none;position:relative;cursor:col-resize;background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.02));border-left:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.08)}
+  .workspace-split-resizer::before{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:68px;border-radius:999px;background:rgba(255,255,255,.24);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+  .workspace-live-split-grid.is-split .workspace-split-resizer{display:block}
+  .workspace-live-split-grid.is-split .workspace-live-pane + .workspace-live-pane{border-left:0}
+  .workspace-live-split-grid.is-dragging{user-select:none;cursor:col-resize}
+  .workspace-live-split-grid.is-dragging iframe{pointer-events:none}
+  .workspace-live-pane-toolbar{position:absolute;left:.65rem;right:.65rem;top:.65rem;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.35rem .5rem;border-radius:.7rem;background:rgba(6,10,16,.7);border:1px solid rgba(255,255,255,.08);backdrop-filter: blur(4px)}
+  .workspace-live-pane-toolbar .title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.82rem}
+  .workspace-live-pane-toolbar .title .badge{vertical-align:middle}
+  .workspace-live-frame{width:100%;height:100%;border:0;opacity:0;transition:opacity .18s ease;background:transparent}
+  .workspace-live-frame.is-ready{opacity:1}
+  .workspace-live-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.75rem;color:rgba(255,255,255,.75);font-size:.95rem;background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));z-index:2}
+  .workspace-live-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1.25rem;color:rgba(255,255,255,.7);z-index:2}
+  .workspace-panel{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);content-visibility:auto;contain-intrinsic-size:1px 420px}
+  .workspace-quick-card{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);border-radius:1rem;padding:.95rem;height:100%}
+  .workspace-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .55rem;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);font-size:.8rem}
+  .workspace-nav-desc{font-size:.78rem;line-height:1.2}
+  .workspace-toolbar-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+  .workspace-split-note{font-size:.78rem;color:rgba(255,255,255,.65)}
+  @media (max-width: 1199px){.workspace-shell{grid-template-columns:1fr}.workspace-live-stage{height:70vh;min-height:460px}.workspace-live-split-grid.is-split{grid-template-columns:1fr}.workspace-split-resizer{display:none !important}.workspace-live-pane + .workspace-live-pane{border-left:0;border-top:1px solid rgba(255,255,255,.08)}}
+</style>
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="small text-muted">{{ active_page.section_title if active_page else 'Workspace' }}</div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h3 mb-0">{{ active_page.title if active_page else 'Seite' }}</h1>
+      {% if has_live_embed %}
+        <span class="badge text-bg-success">Live im Workspace</span>
+      {% elif active_page and (active_page.status == 'implemented' or active_page.endpoint) %}
+        <span class="badge text-bg-success">Live-Modul vorhanden</span>
+      {% else %}
+        <span class="badge text-bg-warning text-dark">Provisorische Struktur</span>
+      {% endif %}
+    </div>
+    <div class="text-muted mt-1">{{ active_page.desc if active_page else '' }}</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-neo-outline" href="{{ url_for('main.workspace_os', section=active_page.section_key if active_page else None) }}" data-ws-link="1" data-ws-code="__hub__" data-ws-title="Workspace Hub"><i class="bi bi-arrow-left me-1"></i>Hub</a>
+    {% if live_href %}
+      {% if active_page and active_page.code == 'dashboard/open-items' %}
+        <a class="btn btn-outline-info" href="{{ live_href }}"><i class="bi bi-arrows-angle-expand me-1"></i>OPOS Vollseite</a>
+        <a class="btn btn-neo-outline" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+      {% elif active_page and active_page.code == 'dashboard/tasks-reminders' %}
+        <a class="btn btn-outline-info" href="{{ live_href }}"><i class="bi bi-arrows-angle-expand me-1"></i>Tasks Vollseite</a>
+        <a class="btn btn-neo-outline" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+      {% elif active_page and active_page.code == 'dashboard/recent-activity' %}
+        <a class="btn btn-outline-info" href="{{ live_href }}"><i class="bi bi-arrows-angle-expand me-1"></i>Aktivität Vollseite</a>
+        <a class="btn btn-neo-outline" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+      {% elif active_page and active_page.code == 'sales/quotes' %}
+        <a class="btn btn-outline-info" href="{{ live_href }}"><i class="bi bi-arrows-angle-expand me-1"></i>Angebote Vollseite</a>
+        <a class="btn btn-neo-outline" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+      {% else %}
+        <a class="btn btn-neo-outline" href="{{ live_href }}"><i class="bi bi-box-arrow-up-right me-1"></i>Außerhalb öffnen</a>
+      {% endif %}
+    {% endif %}
+    <form method="post" action="{{ url_for('main.workspace_action_favorite_toggle') }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="module_code" value="{{ active_page.code if active_page else '' }}">
+      <input type="hidden" name="return_to" value="{{ request.full_path if request.query_string else request.path }}">
+      <button class="btn {{ 'btn-outline-warning' if workspace_is_favorite else 'btn-neo-outline' }}" type="submit"><i class="bi {{ 'bi-star-fill' if workspace_is_favorite else 'bi-star' }} me-1"></i>{{ 'Favorit' if workspace_is_favorite else 'Zu Favoriten' }}</button>
+    </form>
+    <button class="btn btn-neo" type="button" id="workspaceReloadBtn"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+    {% if active_page and active_page.code == "work/projects" %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='finance/cost-centers') }}" data-ws-link="1" data-ws-related="1" data-ws-code="finance/cost-centers" data-ws-title="Kostenstellen"><i class="bi bi-diagram-2 me-1"></i>Kostenstellen</a>
+    {% elif active_page and active_page.code == "finance/cost-centers" %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/projects') }}" data-ws-link="1" data-ws-related="1" data-ws-code="work/projects" data-ws-title="Projekte"><i class="bi bi-kanban me-1"></i>Projekte</a>
+    {% endif %}
+  </div>
+</div>
+
+{% include "_workspace_tabs_bar.html" %}
+
+<div class="row g-3 mt-1 mb-3">
+  <div class="col-12 col-xl-4">
+    <div class="workspace-quick-card">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div>
+          <div class="fw-semibold">Gespeicherte Views</div>
+          <div class="small text-muted">Filtersets für dieses Modul speichern und wieder öffnen.</div>
+        </div>
+        <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='settings/saved-views') }}" data-ws-link="1" data-ws-code="settings/saved-views" data-ws-title="Gespeicherte Views">Zentrale</a>
+      </div>
+      <form method="post" action="{{ url_for('main.workspace_action_saved_view_save') }}" class="row g-2 mb-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="module_code" value="{{ active_page.code if active_page else '' }}">
+        <input type="hidden" name="return_to" value="{{ request.full_path if request.query_string else request.path }}">
+        <input type="hidden" name="query_string" id="workspaceSavedViewQuery" value="{{ forwarded_query_string }}">
+        <div class="col-12"><input class="form-control form-control-sm" name="name" placeholder="View-Name, z.B. Fällige Termine" required></div>
+        <div class="col-12"><input class="form-control form-control-sm" name="description" placeholder="Kurzbeschreibung (optional)"></div>
+        <div class="col-12 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+          <div class="form-check small"><input class="form-check-input" type="checkbox" name="is_default" id="svDefault"><label class="form-check-label" for="svDefault">Als Default setzen</label></div>
+          <button class="btn btn-sm btn-neo" type="submit"><i class="bi bi-save me-1"></i>Aktuelle View speichern</button>
+        </div>
+      </form>
+      {% if workspace_saved_views %}
+        <div class="d-flex flex-column gap-2">
+          {% for view in workspace_saved_views[:5] %}
+          <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">{{ view.name }}</div>
+                <div class="small text-muted">{{ view.description or (view.query_string or 'Ohne zusätzliche Filter') }}</div>
+              </div>
+              <div class="d-flex gap-2">
+                {% if view.is_default %}<span class="badge text-bg-info text-dark">Default</span>{% endif %}
+                <a class="btn btn-sm btn-neo-outline" href="{{ view.open_href }}">Öffnen</a>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="small text-muted">Noch keine gespeicherten Views für dieses Modul.</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-12 col-xl-4">
+    <div class="workspace-quick-card">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div>
+          <div class="fw-semibold">Quick Actions</div>
+          <div class="small text-muted">Weniger Klicks zu logisch verbundenen Modulen.</div>
+        </div>
+        <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='settings/workspace-favorites') }}" data-ws-link="1" data-ws-code="settings/workspace-favorites" data-ws-title="Workspace Favoriten">Favoriten</a>
+      </div>
+      {% if workspace_related_actions %}
+      <div class="d-flex flex-wrap gap-2">
+        {% for action in workspace_related_actions %}
+          <a class="btn btn-sm {{ 'btn-neo-outline' if action.is_live else 'btn-outline-secondary' }}" href="{{ action.href }}" data-ws-link="1" data-ws-code="{{ action.code }}" data-ws-title="{{ action.title }}">{{ action.title }}</a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="small text-muted">Für dieses Modul gibt es gerade keine vordefinierten Quick Actions.</div>
+      {% endif %}
+      <div class="mt-3 small text-muted">Tipp: Ctrl+K öffnet die Command Palette mit Favoriten und gespeicherten Views.</div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-4">
+    <div class="workspace-quick-card">
+      <div class="fw-semibold mb-2">UX / Performance</div>
+      <div class="small text-muted mb-3">Aktive Workspace-Einstellungen für dich und diesen Mandanten.</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="workspace-chip"><i class="bi bi-grid"></i>{{ workspace_pref.density if workspace_pref else 'comfortable' }}</span>
+        <span class="workspace-chip"><i class="bi bi-table"></i>{{ workspace_pref.table_density if workspace_pref else 'comfortable' }}</span>
+        <span class="workspace-chip"><i class="bi bi-lightning-charge"></i>{{ (workspace_pref.default_per_page if workspace_pref else 25) }} / Seite</span>
+        <span class="workspace-chip"><i class="bi bi-layout-split"></i>{{ (workspace_pref.split_ratio if workspace_pref else 50) }} / 50</span>
+      </div>
+      <a class="btn btn-sm btn-neo" href="{{ url_for('main.workspace_page', page_code='settings/workspace-experience') }}" data-ws-link="1" data-ws-code="settings/workspace-experience" data-ws-title="Workspace Experience"><i class="bi bi-sliders me-1"></i>Workspace Experience</a>
+    </div>
+  </div>
+</div>
+
+<div class="workspace-shell mt-3">
+  <div class="workspace-nav-sticky">
+    {% set focus_section = active_page.section_key if active_page else '' %}
+    {% include "_workspace_nav.html" %}
+  </div>
+  <div class="workspace-main-grid">
+    {% if has_live_embed %}
+    <div class="workspace-live-frame-wrap" id="workspaceLiveWrap"
+         data-current-code="{{ active_page.code }}"
+         data-current-title="{{ active_page.title }}"
+         data-current-embed="{{ embed_live_href }}"
+         data-current-live="{{ live_href or '' }}"
+         data-user-id="{{ user.id if user and user.is_authenticated else 'anon' }}">
+      <div class="workspace-live-toolbar">
+        <div class="meta">
+          <div class="fw-semibold">Workspace Fenster · {{ active_page.title }}</div>
+          <div class="small text-muted">Eingebettete Live-Seite (embed mode) – du bleibst im Workspace OS · Tabs bleiben oben erhalten</div>
+        </div>
+        <div class="workspace-toolbar-row">
+          <span class="workspace-chip"><i class="bi bi-layout-text-window-reverse"></i>Embed</span>
+          <span class="workspace-chip"><i class="bi bi-lightning-charge"></i>Workspace Flow</span>
+          <span class="workspace-chip"><i class="bi bi-arrows-angle-expand"></i>Resizable Split</span>
+          <button type="button" class="btn btn-sm btn-neo-outline" id="workspaceSplitToggleLocalBtn"><i class="bi bi-layout-split me-1"></i>Split</button>
+          <button type="button" class="btn btn-sm btn-neo-outline" id="workspaceSplitSwapBtn" style="display:none;"><i class="bi bi-arrow-left-right me-1"></i>Tauschen</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" id="workspaceSplitCloseBtn" style="display:none;"><i class="bi bi-x-lg me-1"></i>Split schließen</button>
+          {% if live_href %}<a class="btn btn-sm btn-neo-outline" href="{{ live_href }}">Vollseite</a>{% endif %}
+        </div>
+      </div>
+      <div class="px-3 pt-2 workspace-split-note" id="workspaceSplitInlineNote" style="display:none;"><i class="bi bi-info-circle me-1"></i>Split View aktiv. Rechten Tab oben im Workspace-Tab-Bereich wählen (Split View / Rechts).</div>
+      <div class="workspace-live-stage" id="workspaceLiveStage">
+        <div class="workspace-live-split-grid" id="workspaceSplitGrid">
+          <div class="workspace-live-pane" id="workspacePanePrimary">
+            <div class="workspace-live-pane-toolbar">
+              <div class="title fw-semibold text-truncate"><span class="badge text-bg-success me-2">Links</span>{{ active_page.title }}</div>
+              <div class="d-flex gap-2"><span class="badge text-bg-dark">Aktiver Tab</span></div>
+            </div>
+            <div class="workspace-live-loading" id="workspaceFrameLoading"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div><span>Lade Modul im Workspace…</span></div>
+            <iframe class="workspace-live-frame" id="workspaceLiveFrame" src="{{ embed_live_href }}" loading="eager" referrerpolicy="same-origin"></iframe>
+          </div>
+          <div class="workspace-split-resizer" id="workspaceSplitResizer" role="separator" aria-orientation="vertical" aria-label="Split-Größe ändern" title="Split-Größe ziehen · Doppelklick = 50/50"></div>
+          <div class="workspace-live-pane" id="workspacePaneSecondary" style="display:none;">
+            <div class="workspace-live-pane-toolbar">
+              <div class="title fw-semibold text-truncate" id="workspaceSecondaryPaneTitle"><span class="badge text-bg-info text-dark me-2">Rechts</span>Kein Tab gewählt</div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-neo-outline" id="workspaceSecondaryOpenTabBtn" title="Rechten Tab als Haupt-Tab öffnen"><i class="bi bi-arrow-up-right-square"></i></button>
+              </div>
+            </div>
+            <div class="workspace-live-empty" id="workspaceSecondaryEmpty">Öffne oben mindestens einen weiteren <strong class="mx-1">Live-Tab</strong> und wähle ihn als rechten Split-Tab.</div>
+            <div class="workspace-live-loading" id="workspaceSecondaryLoading" style="display:none;"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div><span>Lade rechten Tab…</span></div>
+            <iframe class="workspace-live-frame" id="workspaceSecondaryFrame" src="about:blank" loading="eager" referrerpolicy="same-origin"></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if workspace_runtime_data and active_page and active_page.code == 'dashboard/open-items' %}
+    {% set opos_panel_title = "Live-Workspace · Offene Posten Steuerung (Phase 1 / Punkt 1)" %}
+    {% set opos_panel_subtitle = "Branchenneutrale OPOS-Steuerung mit Navigation, KPI-Übersicht, Aging, Workflow-Lanes, Mahnstufen und Status-Aktionen." %}
+    {% set opos_return_to = "" %}
+    {% set opos_nav_dashboard_open_href = url_for('main.dashboard_open_items') %}
+    {% set opos_nav_dashboard_home_href = url_for('main.dashboard') %}
+    {% set opos_nav_workspace_href = "" %}
+    {% include "_opos_phase1_panel.html" %}
+    {% endif %}
+
+{% if workspace_runtime_data and active_page and active_page.code == 'dashboard/tasks-reminders' %}
+    {% set tasks_panel_title = "Live-Workspace · Aufgaben / Erinnerungen Steuerung (Phase 1 / Punkt 2)" %}
+    {% set tasks_panel_subtitle = "Branchenneutrale Task-Queue mit Neuerfassung, Filtern, Statuswechseln, Prioritäten und OPOS-Generator." %}
+    {% set tasks_return_to = "" %}
+    {% set tasks_nav_dashboard_open_href = url_for('main.dashboard_tasks_reminders') %}
+    {% set tasks_nav_dashboard_home_href = url_for('main.dashboard') %}
+    {% set tasks_nav_workspace_href = "" %}
+    {% include "_tasks_phase1_panel.html" %}
+    {% endif %}
+
+    {% if workspace_runtime_data and active_page and active_page.code == 'dashboard/recent-activity' %}
+    {% set activity_panel_title = "Live-Workspace · Letzte Aktivitäten / Audit (Phase 1 / Punkt 3)" %}
+    {% set activity_panel_subtitle = "Branchenneutrale Timeline + Audit-Log mit Filtern, Export und Hash-Status – direkt im Workspace steuerbar." %}
+    {% set activity_return_to = "" %}
+    {% set activity_nav_dashboard_open_href = url_for('main.dashboard_recent_activity') %}
+    {% set activity_nav_dashboard_home_href = url_for('main.dashboard') %}
+    {% set activity_nav_workspace_href = "" %}
+    {% include "_activity_phase1_panel.html" %}
+    {% endif %}
+
+    {% if workspace_runtime_data and active_page and active_page.code == 'sales/quotes' %}
+    {% set quotes_panel_title = "Live-Workspace · Angebote Steuerung (Phase 2 / Punkt 4)" %}
+    {% set quotes_panel_subtitle = "Branchenneutrale Angebotsliste mit Status-/Ablaufsteuerung, Konvertierungsfokus und CSV-Export – direkt im Workspace steuerbar." %}
+    {% set quotes_return_to = "" %}
+    {% set quotes_nav_dashboard_open_href = url_for('main.dashboard_quotes') %}
+    {% set quotes_nav_dashboard_home_href = url_for('main.dashboard') %}
+    {% set quotes_nav_workspace_href = "" %}
+    {% include "_quotes_phase2_panel.html" %}
+    {% endif %}
+
+    <div class="card rounded-4 workspace-panel">
+      <div class="card-body p-3 p-xl-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Status / Ausbauhinweis</div>
+            <div class="text-muted small">Fertige Module laufen jetzt im Workspace-Fenster. Nicht ausgebaute Seiten bleiben bewusst als Struktur-Platzhalter.</div>
+            {% set _is_live = (active_page and (active_page.status == 'implemented' or active_page.endpoint)) %}
+            <div class="mt-3" data-ws-dod="1">
+              <div class="small text-muted mb-2">Definition of Done (Premium‑V1)</div>
+              <div class="d-flex flex-wrap gap-2">
+                <span class="workspace-chip">{% if _is_live %}<i class="bi bi-check2-circle"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}Liste</span>
+                <span class="workspace-chip">{% if _is_live %}<i class="bi bi-check2-circle"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}Anlegen</span>
+                <span class="workspace-chip">{% if _is_live %}<i class="bi bi-check2-circle"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}Bearbeiten</span>
+                <span class="workspace-chip">{% if _is_live %}<i class="bi bi-check2-circle"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}Archiv</span>
+                <span class="workspace-chip"><i class="bi bi-shield-check"></i>Mandant (Company)</span>
+                <span class="workspace-chip">{% if _is_live %}<i class="bi bi-circle"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}CSV‑Export</span>
+              </div>
+              <div class="mt-2 small text-muted">CSV‑Export ist optional – wird bei vielen Live‑Modulen später ergänzt.</div>
+            </div>
+
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <span class="badge text-bg-secondary">Code: {{ active_page.code }}</span>
+            <span class="badge text-bg-secondary">Bereich: {{ active_page.section_key }}</span>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-lg-6">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); min-height:160px;">
+              <div class="fw-semibold mb-2">Provisorischer Inhalt / Spezifikation</div>
+              <div class="text-muted small">Diese Spezifikationskarte bleibt auch bei Live-Modulen sichtbar, damit du die Premium-Struktur + nächste Ausbauschritte im selben Workspace siehst.</div>
+              <div class="mt-3 small text-muted">Wenn ein Modul noch leer ist, ist das Absicht (provisorisch) – Struktur bleibt aber komplett navigierbar.</div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+              <div class="fw-semibold mb-2">Empfohlene nächste Bauschritte</div>
+              <ol class="small mb-0 ps-3">
+                {% for step in build_steps %}
+                  <li class="mb-1">{{ step }}</li>
+                {% endfor %}
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 workspace-panel">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold">Branchenübergreifende Mindestfelder</div>
+        <div class="text-muted small">Default-Schema für alle Branchen – später über Custom Fields erweiterbar.</div>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-2 mt-2">
+          {% for f in placeholder_fields %}
+          <div class="col">
+            <div class="p-2 rounded-3" style="border:1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.01);">
+              <i class="bi bi-dot"></i>{{ f }}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+
+
+    {% if workspace_plan_spec %}
+    <div class="card rounded-4 workspace-panel">
+      <div class="card-body p-3 p-xl-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">{{ workspace_plan_spec.title }}</div>
+            <div class="text-muted small">{{ workspace_plan_spec.subtitle }}</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <span class="workspace-chip"><i class="bi bi-diagram-3"></i>Branchenübergreifend</span>
+            <span class="workspace-chip"><i class="bi bi-sliders"></i>Plan + Live-Signale</span>
+            <span class="workspace-chip"><i class="bi bi-shield-check"></i>Mandantenfähig</span>
+          </div>
+        </div>
+
+        <div class="row g-2 mt-2">
+          {% for card in (workspace_plan_spec.summary_cards or []) %}
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small fw-semibold"><i class="bi {{ card.icon or 'bi-dot' }} me-1"></i>{{ card.label }}</div>
+              </div>
+              <div class="h6 mb-0 mt-1">{{ card.value }}</div>
+              <div class="text-muted" style="font-size:.78rem;">{{ card.note }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-xl-4">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); height:100%;">
+              <div class="fw-semibold mb-2">Views / Filter / Status</div>
+              <div class="small text-muted mb-1">Standardansichten</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                {% for x in (workspace_plan_spec.views or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+              <div class="small text-muted mb-1">Filtersets</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                {% for x in (workspace_plan_spec.filters or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+              <div class="small text-muted mb-1">Statusmodell</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for x in (workspace_plan_spec.statuses or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); height:100%;">
+              <div class="fw-semibold mb-2">Automationen / Integrationen</div>
+              <div class="small text-muted mb-1">Automationen</div>
+              <ol class="small ps-3 mb-2">
+                {% for x in (workspace_plan_spec.automations or []) %}<li class="mb-1">{{ x }}</li>{% endfor %}
+              </ol>
+              <div class="small text-muted mb-1">Integrationen</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                {% for x in (workspace_plan_spec.integrations or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+              <div class="small text-muted mb-1">Rechte</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for x in (workspace_plan_spec.permissions or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); height:100%;">
+              <div class="fw-semibold mb-2">Felder / Branchenkompatibilität</div>
+              <div class="small text-muted mb-1">Pflichtfelder</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                {% for x in (workspace_plan_spec.required_fields or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+              <div class="small text-muted mb-1">Optionale Felder</div>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                {% for x in (workspace_plan_spec.optional_fields or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+              <div class="small text-muted mb-1">Branchen-Presets</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for x in (workspace_plan_spec.branch_presets or []) %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-xl-8">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+              <div class="fw-semibold mb-2">Preview-Tabelle / Arbeitslogik</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      {% for c in (workspace_plan_spec.table_columns or []) %}<th class="text-nowrap">{{ c }}</th>{% endfor %}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in (workspace_plan_spec.table_rows or []) %}
+                    <tr>
+                      {% for cell in r %}<td>{{ cell }}</td>{% endfor %}
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02); height:100%;">
+              <div class="fw-semibold mb-2">Roadmap / nächste Ausbauschritte</div>
+              <ol class="small ps-3 mb-0">
+                {% for x in (workspace_plan_spec.roadmap or []) %}<li class="mb-1">{{ x }}</li>{% endfor %}
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+          {% for block in (workspace_plan_spec.secondary_blocks or []) %}
+          <div class="col-lg-4">
+            <div class="p-3 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.015); height:100%;">
+              <div class="fw-semibold mb-2">{{ block.title }}</div>
+              <ul class="small mb-0 ps-3">
+                {% for x in (block.get('items') or []) %}<li class="mb-1">{{ x }}</li>{% endfor %}
+              </ul>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card rounded-4 workspace-panel">
+      <div class="card-body p-3 p-xl-4">
+        <div class="fw-semibold">Integration mit der Premium Modulstruktur</div>
+        <div class="text-muted small mb-2">Diese Seite bleibt in Navigation, Hub und Workspace-Flow eingebunden.</div>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_os', section=active_page.section_key) }}" data-ws-link="1" data-ws-code="__hub__" data-ws-title="Workspace Hub"><i class="bi bi-compass me-1"></i>Bereich fokussieren</a>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='dashboard/overview') }}" data-ws-link="1" data-ws-code="dashboard/overview" data-ws-title="Dashboard Übersicht"><i class="bi bi-speedometer2 me-1"></i>Dashboard im Workspace</a>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='purchases/suppliers') }}" data-ws-link="1" data-ws-code="purchases/suppliers" data-ws-title="Lieferanten"><i class="bi bi-truck me-1"></i>Lieferanten-Struktur</a>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='settings/custom-fields') }}" data-ws-link="1" data-ws-code="settings/custom-fields" data-ws-title="Custom Fields"><i class="bi bi-input-cursor-text me-1"></i>Custom Fields</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  try{
+    var closeBtn = document.querySelector('[data-split-close]');
+    if (closeBtn && !sessionStorage.getItem('kmu_workspace_split_closed_once')){
+      closeBtn.click();
+      sessionStorage.setItem('kmu_workspace_split_closed_once', '1');
+    }
+  }catch(e){}
+
+  var frame = document.getElementById('workspaceLiveFrame');
+  var loader = document.getElementById('workspaceFrameLoading');
+  var reloadBtn = document.getElementById('workspaceReloadBtn');
+
+  var splitGrid = document.getElementById('workspaceSplitGrid');
+  var splitPane = document.getElementById('workspacePaneSecondary');
+  var splitNote = document.getElementById('workspaceSplitInlineNote');
+  var splitToggleLocalBtn = document.getElementById('workspaceSplitToggleLocalBtn');
+  var splitSwapBtn = document.getElementById('workspaceSplitSwapBtn');
+  var splitCloseBtn = document.getElementById('workspaceSplitCloseBtn');
+
+  var secondaryFrame = document.getElementById('workspaceSecondaryFrame');
+  var secondaryLoading = document.getElementById('workspaceSecondaryLoading');
+  var secondaryEmpty = document.getElementById('workspaceSecondaryEmpty');
+  var secondaryTitle = document.getElementById('workspaceSecondaryPaneTitle');
+  var secondaryOpenTabBtn = document.getElementById('workspaceSecondaryOpenTabBtn');
+  var liveWrap = document.getElementById('workspaceLiveWrap');
+  var splitResizer = document.getElementById('workspaceSplitResizer');
+
+  var wsUserId = (liveWrap && liveWrap.getAttribute('data-user-id')) || 'anon';
+  var layoutStorageKey = 'kmu_workspace_layout_v1_user_' + wsUserId;
+  var layoutState = { splitRatio: 50 };
+
+  function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
+  function loadLayoutState(){
+    try{
+      var raw = localStorage.getItem(layoutStorageKey);
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      if (parsed.splitRatio != null){
+        var ratio = Number(parsed.splitRatio);
+        if (isFinite(ratio)) layoutState.splitRatio = clamp(ratio, 28, 72);
+      }
+    }catch(e){}
+  }
+  function saveLayoutState(){
+    try{ localStorage.setItem(layoutStorageKey, JSON.stringify(layoutState)); }catch(e){}
+  }
+  function applySplitRatio(ratio){
+    if (!liveWrap) return;
+    var r = clamp(Number(ratio || layoutState.splitRatio || 50), 28, 72);
+    layoutState.splitRatio = r;
+    liveWrap.style.setProperty('--ws-split-left', r.toFixed(2) + '%');
+    if (splitResizer){
+      try { splitResizer.setAttribute('aria-valuenow', String(Math.round(r))); } catch(e){}
+    }
+  }
+
+  function normalizeHref(href){
+    try{ var u = new URL(href, window.location.origin); return u.pathname + (u.search || ''); }catch(e){ return href || ''; }
+  }
+  function currentWorkspaceCode(){
+    var root = document.getElementById('workspaceTabsBar');
+    return root ? (root.getAttribute('data-current-code') || '') : '';
+  }
+  function currentWorkspacePageHref(){
+    var root = document.getElementById('workspaceTabsBar');
+    return root ? (root.getAttribute('data-current-href') || (location.pathname + location.search)) : (location.pathname + location.search);
+  }
+  function setPrimaryFrameLoading(show){
+    if (!loader || !frame) return;
+    loader.style.display = show ? 'flex' : 'none';
+    if (show) frame.classList.remove('is-ready');
+  }
+  function setSecondaryLoading(show){
+    if (secondaryLoading) secondaryLoading.style.display = show ? 'flex' : 'none';
+    if (secondaryFrame && show) secondaryFrame.classList.remove('is-ready');
+  }
+  function markPrimaryReady(){
+    try{ if (frame) frame.classList.add('is-ready'); }catch(e){}
+    try{ if (loader) loader.style.display = 'none'; }catch(e){}
+  }
+  function markSecondaryReady(){
+    try{ if (secondaryFrame) secondaryFrame.classList.add('is-ready'); }catch(e){}
+    try{ if (secondaryLoading) secondaryLoading.style.display = 'none'; }catch(e){}
+  }
+  function frameLooksReady(iframeEl){
+    if (!iframeEl) return false;
+    try{
+      var src = iframeEl.getAttribute('src') || '';
+      if (!src || src === 'about:blank') return false;
+    }catch(e){}
+    try{
+      var doc = iframeEl.contentDocument;
+      var rs = (doc && doc.readyState) ? String(doc.readyState) : '';
+      if (rs === 'interactive' || rs === 'complete') return true;
+    }catch(e){}
+    try{ if (iframeEl.contentWindow) return true; }catch(e){}
+    return false;
+  }
+  function armFrameReadyFallback(iframeEl, markReadyFn){
+    if (!iframeEl || !markReadyFn) return;
+    var tries = 0;
+    var maxTries = 28;
+    var tick = function(){
+      tries += 1;
+      if (frameLooksReady(iframeEl)){ markReadyFn(); return; }
+      if (tries < maxTries){ try{ setTimeout(tick, tries < 8 ? 120 : 250); }catch(e){} }
+    };
+    try{ setTimeout(tick, 0); }catch(e){}
+  }
+  function getTabsAPI(){ return window.KMUWorkspaceTabs || null; }
+  function getLiveTabCandidates(){
+    var api = getTabsAPI();
+    if (!api || !api.getLiveTabs) return [];
+    return (api.getLiveTabs() || []).filter(function(t){ return t && t.embedHref && t.code !== currentWorkspaceCode(); });
+  }
+  function getSplitState(){
+    var api = getTabsAPI();
+    return (api && api.getSplitState) ? api.getSplitState() : {enabled:false, secondaryCode:null};
+  }
+  function getSecondaryTab(){
+    var api = getTabsAPI();
+    if (!api || !api.getTab) return null;
+    var split = getSplitState();
+    var tab = split.secondaryCode ? api.getTab(split.secondaryCode) : null;
+    if (tab && tab.code !== currentWorkspaceCode() && tab.embedHref) return tab;
+    var candidates = getLiveTabCandidates();
+    if (candidates.length){
+      if (api.setSplitSecondary) api.setSplitSecondary(candidates[0].code, false);
+      return candidates[0];
+    }
+    return null;
+  }
+  function applySplitView(){
+    if (!splitGrid || !splitPane) return;
+    var api = getTabsAPI();
+    var split = getSplitState();
+    var enabled = !!split.enabled;
+    var tab = enabled ? getSecondaryTab() : null;
+
+    if (enabled && tab){
+      splitGrid.classList.add('is-split');
+      splitPane.style.display = '';
+      if (splitNote) splitNote.style.display = 'block';
+      if (splitSwapBtn) splitSwapBtn.style.display = '';
+      if (splitCloseBtn) splitCloseBtn.style.display = '';
+      if (secondaryTitle){
+        secondaryTitle.innerHTML = '<span class="badge text-bg-info text-dark me-2">Rechts</span>' + String(tab.title || tab.code);
+      }
+      if (secondaryOpenTabBtn){
+        secondaryOpenTabBtn.disabled = false;
+        secondaryOpenTabBtn.setAttribute('data-href', tab.href || '');
+      }
+      if (secondaryEmpty) secondaryEmpty.style.display = 'none';
+      if (secondaryFrame){
+        var nextSrc = tab.embedHref;
+        if (secondaryFrame.getAttribute('src') !== nextSrc){
+          setSecondaryLoading(true);
+          secondaryFrame.setAttribute('src', nextSrc);
+          armFrameReadyFallback(secondaryFrame, markSecondaryReady);
+        } else {
+          armFrameReadyFallback(secondaryFrame, markSecondaryReady);
+        }
+      }
+      applySplitRatio(layoutState.splitRatio || 50);
+      return;
+    }
+
+    splitGrid.classList.remove('is-split');
+    splitPane.style.display = 'none';
+    if (splitNote) splitNote.style.display = enabled ? 'block' : 'none';
+    if (splitSwapBtn) splitSwapBtn.style.display = 'none';
+    if (splitCloseBtn) splitCloseBtn.style.display = 'none';
+    if (enabled && !tab && splitNote){
+      splitNote.innerHTML = '<i class="bi bi-info-circle me-1"></i>Split View aktiv, aber es gibt noch keinen zweiten <strong class="mx-1">Live-Tab</strong>. Öffne oben ein weiteres Live-Modul und wähle es als rechten Tab.';
+      splitNote.style.display = 'block';
+    } else if (splitNote) {
+      splitNote.innerHTML = '<i class="bi bi-info-circle me-1"></i>Split View aktiv. Rechten Tab oben im Workspace-Tab-Bereich wählen (Split View / Rechts).';
+    }
+    if (secondaryFrame){
+      secondaryFrame.classList.remove('is-ready');
+      secondaryFrame.setAttribute('src', 'about:blank');
+    }
+    setSecondaryLoading(false);
+  }
+
+  if (reloadBtn){
+    reloadBtn.addEventListener('click', function(){
+      try{
+        if (frame){ setPrimaryFrameLoading(true); frame.src = frame.src; armFrameReadyFallback(frame, markPrimaryReady); }
+        else { location.reload(); }
+        if (splitPane && splitPane.style.display !== 'none' && secondaryFrame && secondaryFrame.src && secondaryFrame.src !== 'about:blank'){
+          setSecondaryLoading(true);
+          secondaryFrame.src = secondaryFrame.src;
+          armFrameReadyFallback(secondaryFrame, markSecondaryReady);
+        }
+      }catch(e){ location.reload(); }
+    });
+  }
+
+  function syncSavedViewQuery(){
+    try{
+      var input = document.getElementById('workspaceSavedViewQuery');
+      if (!input || !frame) return;
+      var raw = '';
+      try{ raw = (frame.contentWindow && frame.contentWindow.location && frame.contentWindow.location.search) ? String(frame.contentWindow.location.search || '') : ''; }catch(e){ raw = ''; }
+      if (!raw){
+        try{ var src = frame.getAttribute('src') || ''; var url = new URL(src, window.location.origin); raw = url.search || ''; }catch(e){ raw = ''; }
+      }
+      raw = String(raw || '').replace(/^\?/, '');
+      input.value = raw;
+    }catch(e){}
+  }
+
+  if (frame){
+    frame.addEventListener('load', function(){ markPrimaryReady(); syncSavedViewQuery(); });
+    frame.addEventListener('error', function(){ markPrimaryReady(); });
+    armFrameReadyFallback(frame, markPrimaryReady);
+  } else if (reloadBtn) {
+    reloadBtn.style.display = 'none';
+  }
+
+  if (secondaryFrame){
+    secondaryFrame.addEventListener('load', function(){ markSecondaryReady(); });
+    secondaryFrame.addEventListener('error', function(){ markSecondaryReady(); });
+  }
+
+  if (splitToggleLocalBtn){
+    splitToggleLocalBtn.addEventListener('click', function(){
+      var api = getTabsAPI(); if (!api || !api.setSplitEnabled) return;
+      var split = getSplitState();
+      if (!split.enabled){
+        var candidates = getLiveTabCandidates();
+        if ((!split.secondaryCode) && candidates.length && api.setSplitSecondary){
+          try{ api.setSplitSecondary(candidates[0].code, false); }catch(e){}
+        }
+      }
+      api.setSplitEnabled(!split.enabled);
+      try{ applySplitView(); }catch(e){}
+    });
+  }
+
+  if (splitCloseBtn){
+    splitCloseBtn.addEventListener('click', function(){
+      var api = getTabsAPI(); if (!api || !api.setSplitEnabled) return;
+      api.setSplitEnabled(false);
+    });
+  }
+
+  if (splitSwapBtn){
+    splitSwapBtn.addEventListener('click', function(){
+      var api = getTabsAPI(); if (!api || !api.getSplitState || !api.getTab || !api.setSplitSecondary) return;
+      var split = api.getSplitState();
+      if (!split || !split.secondaryCode) return;
+      var sec = api.getTab(split.secondaryCode);
+      if (!sec || !sec.href) return;
+      var currentCode = currentWorkspaceCode();
+      if (currentCode){ api.setSplitSecondary(currentCode, true); }
+      if (normalizeHref(location.pathname + location.search) !== normalizeHref(sec.href)){
+        window.location.href = sec.href;
+      }
+    });
+  }
+
+  if (secondaryOpenTabBtn){
+    secondaryOpenTabBtn.addEventListener('click', function(){
+      var href = secondaryOpenTabBtn.getAttribute('data-href');
+      if (href){ window.location.href = href; }
+    });
+  }
+
+  if (splitResizer && splitGrid){
+    var dragState = {active:false};
+    var onMove = function(ev){
+      if (!dragState.active || !splitGrid || !liveWrap) return;
+      try{
+        var rect = splitGrid.getBoundingClientRect();
+        var x = (ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX);
+        if (!rect || !rect.width) return;
+        var ratio = ((x - rect.left) / rect.width) * 100;
+        applySplitRatio(ratio);
+      }catch(e){}
+    };
+    var onUp = function(){
+      if (!dragState.active) return;
+      dragState.active = false;
+      try{ splitGrid.classList.remove('is-dragging'); }catch(e){}
+      saveLayoutState();
+      try{ window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); }catch(e){}
+      try{ window.removeEventListener('touchmove', onMove); window.removeEventListener('touchend', onUp); window.removeEventListener('touchcancel', onUp); }catch(e){}
+    };
+    var onDown = function(ev){
+      var split = getSplitState();
+      if (!split || !split.enabled) return;
+      dragState.active = true;
+      try{ splitGrid.classList.add('is-dragging'); }catch(e){}
+      try{ ev.preventDefault(); }catch(e){}
+      try{ window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp); }catch(e){}
+      try{ window.addEventListener('touchmove', onMove, {passive:false}); window.addEventListener('touchend', onUp); window.addEventListener('touchcancel', onUp); }catch(e){}
+    };
+    splitResizer.addEventListener('mousedown', onDown);
+    splitResizer.addEventListener('touchstart', onDown, {passive:false});
+    splitResizer.addEventListener('dblclick', function(){ applySplitRatio(50); saveLayoutState(); });
+    splitResizer.addEventListener('keydown', function(ev){
+      var step = (ev.shiftKey ? 4 : 2);
+      if (ev.key === 'ArrowLeft'){ ev.preventDefault(); applySplitRatio((layoutState.splitRatio||50)-step); saveLayoutState(); }
+      else if (ev.key === 'ArrowRight'){ ev.preventDefault(); applySplitRatio((layoutState.splitRatio||50)+step); saveLayoutState(); }
+      else if (ev.key === 'Home'){ ev.preventDefault(); applySplitRatio(50); saveLayoutState(); }
+    });
+    try{
+      splitResizer.setAttribute('tabindex','0');
+      splitResizer.setAttribute('aria-valuemin','28');
+      splitResizer.setAttribute('aria-valuemax','72');
+    }catch(e){}
+  }
+
+  document.addEventListener('kmu:workspace-tabs-updated', function(){
+    applySplitView();
+    var split = getSplitState();
+    if (splitToggleLocalBtn){
+      splitToggleLocalBtn.className = split.enabled ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-neo-outline';
+      splitToggleLocalBtn.innerHTML = split.enabled ? '<i class="bi bi-layout-split me-1"></i>Split an' : '<i class="bi bi-layout-split me-1"></i>Split';
+    }
+  });
+
+  // initial
+  syncSavedViewQuery();
+  loadLayoutState();
+  applySplitRatio(layoutState.splitRatio || 50);
+  applySplitView();
+  armFrameReadyFallback(frame, markPrimaryReady);
+})();
+</script>
+{% endblock %}

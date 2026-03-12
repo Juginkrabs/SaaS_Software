@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% block title %}Automationen · Erinnerungen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Automationen</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-alarm"></i>Erinnerungen</h2>
+      <div class="text-muted small">Run/Queue Reminder-Scan, Überblick über fällige Dinge & letzte Runs.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/rules') }}"><i class="bi bi-sliders me-1"></i>Regeln</a>
+      <button class="btn btn-outline-secondary btn-sm" id="rReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-neo btn-sm" id="rRun"><i class="bi bi-lightning-charge me-1"></i>Run Now</button>
+      <button class="btn btn-neo btn-sm" id="rQueue"><i class="bi bi-cpu me-1"></i>Queue Worker</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Live-Checks</div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge text-bg-warning text-dark" id="sOverdue">0 überfällig</span>
+            <span class="badge text-bg-info" id="sDue7">0 ≤7 Tage</span>
+            <span class="badge text-bg-secondary" id="sReceipts">0 Inbox</span>
+            <span class="badge text-bg-success" id="sTasksToday">0 Tasks heute</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Letzter Run</div>
+          <div class="small text-muted" id="lastRun">—</div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Quick Links</div>
+          <div class="d-grid gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.dashboard_open_items') }}"><i class="bi bi-bank me-1"></i>OPOS</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='purchases/receipts-inbox') }}"><i class="bi bi-inbox me-1"></i>Beleg-Inbox</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.dashboard_tasks_reminders') }}"><i class="bi bi-check2-square me-1"></i>Task Queue</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/workflow-logs') }}"><i class="bi bi-journal-text me-1"></i>Logs</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="fw-semibold">Ausgabe</div>
+            <div class="small text-muted">Run erzeugt Tasks (idempotent-ish, capped)</div>
+          </div>
+          <div class="mt-2" id="rOut"><div class="text-muted small">Lade…</div></div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Letzte Logs</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th style="width:150px">Zeit</th>
+                  <th style="width:140px">Kind</th>
+                  <th>Status</th>
+                  <th style="width:90px" class="text-end">Details</th>
+                </tr>
+              </thead>
+              <tbody id="logTbody"><tr><td colspan="4" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const out = document.getElementById('rOut');
+  const lastRun = document.getElementById('lastRun');
+  const logTbody = document.getElementById('logTbody');
+
+  const sOverdue = document.getElementById('sOverdue');
+  const sDue7 = document.getElementById('sDue7');
+  const sReceipts = document.getElementById('sReceipts');
+  const sTasksToday = document.getElementById('sTasksToday');
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function iso(d){ return d.toISOString().slice(0,10); }
+
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function loadStats(){
+    // OPOS + tasks via calendar feed (next 14 days)
+    const start = new Date(); start.setDate(start.getDate()-7);
+    const end = new Date(); end.setDate(end.getDate()+14);
+    const r = await fetch('/api/work/calendar/feed?start='+iso(start)+'&end='+iso(end), {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(j.ok){
+      const ev = j.events||[];
+      const today = iso(new Date());
+      const overdue = ev.filter(x=>x.kind==='open_item' && x.date && x.date < today).length;
+      const due7 = ev.filter(x=>x.kind==='open_item' && x.date && x.date >= today && x.date <= iso(new Date(Date.now()+7*86400000))).length;
+      const tasksToday = ev.filter(x=>x.kind==='task' && x.date===today && ['open','planned','in_progress','waiting'].includes(x.status)).length;
+      sOverdue.textContent = overdue + ' überfällig';
+      sDue7.textContent = due7 + ' ≤7 Tage';
+      sTasksToday.textContent = tasksToday + ' Tasks heute';
+    }
+
+    // receipts inbox count
+    try{
+      const rr = await fetch('/api/purchases/receipts-inbox/list?status=new', {headers:{'X-Requested-With':'fetch'}});
+      const jj = await rr.json().catch(()=>({}));
+      const n = (jj.items||[]).length;
+      sReceipts.textContent = n + ' Inbox';
+    }catch(e){ sReceipts.textContent = '— Inbox'; }
+  }
+
+  async function loadLogs(){
+    const r = await fetch('/api/automation/logs?limit=60', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok){ logTbody.innerHTML = '<tr><td colspan="4" class="text-danger small">Fehler</td></tr>'; return; }
+
+    const runs = (j.automation_runs||[]);
+    if(!runs.length){ logTbody.innerHTML = '<tr><td colspan="4" class="text-muted small">Keine Logs.</td></tr>'; lastRun.textContent='—'; return; }
+
+    lastRun.textContent = esc(runs[0].created_at || '');
+
+    logTbody.innerHTML = runs.slice(0,20).map(x=>{
+      const ok = x.ok ? '<span class="badge text-bg-success">ok</span>' : '<span class="badge text-bg-danger">fail</span>';
+      return `<tr>
+        <td><span class="text-muted small">${esc((x.created_at||'').replace('T',' ').slice(0,19))}</span></td>
+        <td><code>${esc(x.kind||'')}</code></td>
+        <td>${ok} <span class="text-muted small">${esc(x.message||'')}</span></td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-json='${esc(JSON.stringify(x.result||{}))}'>JSON</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function runNow(){
+    out.innerHTML = '<div class="text-muted small">Running…</div>';
+    try{
+      const j = await api('/api/automation/reminders/run_now', {});
+      out.innerHTML = `<div class="alert alert-success">Scan fertig. Created: <b>${j.created||0}</b></div>` +
+        `<pre class="small text-muted" style="white-space:pre-wrap">${esc(JSON.stringify(j.details||[], null, 2))}</pre>`;
+      await loadLogs();
+      await loadStats();
+    }catch(e){
+      out.innerHTML = '<div class="alert alert-danger">'+esc(e.message||'Fehler')+'</div>';
+    }
+  }
+
+  async function queue(){
+    try{
+      const j = await api('/api/automation/jobs/queue', {kind:'automation_scan'});
+      alert('Queued Job: ' + (j.job_id||''));
+      await loadLogs();
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  document.getElementById('rReload')?.addEventListener('click', ()=>{ loadStats(); loadLogs(); });
+  document.getElementById('rRun')?.addEventListener('click', runNow);
+  document.getElementById('rQueue')?.addEventListener('click', queue);
+
+  logTbody.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button[data-json]');
+    if(!b) return;
+    try{ alert(b.getAttribute('data-json')); }catch(e){}
+  });
+
+  (async function boot(){
+    await loadStats();
+    await loadLogs();
+    out.innerHTML = '<div class="text-muted small">Bereit.</div>';
+  })();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Chef-Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Dashboard · Executive</div>
+    <h1 class="h3 mb-1">Chef-Dashboard</h1>
+    <div class="text-muted">Management-Cockpit mit Ergebnis, Liquidität, Forderungen, Verträgen, Projekt-Watchlist und Prioritätenliste.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_reports_profit', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end','')) }}"><i class="bi bi-bar-chart me-1"></i>Gewinn / Marge</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_reports_projects', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end','')) }}"><i class="bi bi-kanban me-1"></i>Projektprofit</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard') }}"><i class="bi bi-house me-1"></i>Standard-Dashboard</a>
+  </div>
+</div>
+
+<form class="card rounded-4 mb-4" method="get">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-md-3"><label class="form-label small text-muted">Zeitraum</label><select class="form-select" name="preset">{% for value,label in [('month','Monat'),('quarter','Quartal'),('ytd','YTD'),('12m','Letzte 12 Monate'),('year','Kalenderjahr'),('custom','Benutzerdefiniert')] %}<option value="{{ value }}" {% if period.preset==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small text-muted">Start</label><input class="form-control" type="date" name="start" value="{{ request.args.get('start','') }}"></div>
+    <div class="col-md-3"><label class="form-label small text-muted">Ende</label><input class="form-control" type="date" name="end" value="{{ request.args.get('end','') }}"></div>
+    <div class="col-md-3 d-grid"><button class="btn btn-neo" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Neu berechnen</button></div>
+  </div>
+  <div class="card-footer bg-transparent text-muted small">Aktiver Zeitraum: {{ period.label }}</div>
+</form>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Umsatz netto</div><div class="display-6">{{ '%.2f'|format(data.summary.revenue_net) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Profit netto</div><div class="display-6 {% if data.summary.profit_net < 0 %}text-danger{% endif %}">{{ '%.2f'|format(data.summary.profit_net) }} €</div><div class="small text-muted">Marge {{ '%.1f'|format(data.summary.margin_pct) }}%</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Cash / Kontostand</div><div class="display-6">{{ '%.2f'|format(data.summary.cash_balance) }} €</div><div class="small {% if data.summary.netflow < 0 %}text-warning{% else %}text-success{% endif %}">Netflow {{ '%.2f'|format(data.summary.netflow) }} €</div></div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Runway</div><div class="display-6">{{ data.summary.runway_days }} Tage</div><div class="small text-muted">Forderungen {{ '%.2f'|format(data.summary.receivables_open) }} € · Verbindlichkeiten {{ '%.2f'|format(data.summary.payables_open) }} €</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Alerts</h2>{% for row in data.alerts %}<div class="alert alert-{{ 'danger' if row.level=='danger' else 'warning' }} py-2 mb-2"><div class="fw-semibold">{{ row.title }}</div><div class="small mb-0">{{ row.text }}</div></div>{% else %}<div class="text-muted">Keine kritischen Alerts im Zeitraum.</div>{% endfor %}</div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Ziele</h2><div class="d-flex justify-content-between mb-2"><span>Monatsumsatz</span><strong>{{ '%.2f'|format(data.targets.monthly_revenue_target) }} €</strong></div><div class="d-flex justify-content-between mb-2"><span>Margenziel</span><strong>{{ '%.1f'|format(data.targets.profit_margin_target_pct) }}%</strong></div><div class="d-flex justify-content-between mb-2"><span>Expense Cap</span><strong>{{ '%.2f'|format(data.targets.expense_cap) }} €</strong></div><div class="d-flex justify-content-between mb-2"><span>Liquiditätspuffer</span><strong>{{ '%.2f'|format(data.targets.liquidity_buffer) }} €</strong></div><div class="d-flex justify-content-between"><span>Runway Minimum</span><strong>{{ data.targets.runway_min_days }} Tage</strong></div></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Top-Kunden</h2><div class="table-responsive"><table class="table table-dark table-sm align-middle mb-0"><thead><tr><th>Kunde</th><th class="text-end">Netto</th><th class="text-end">Anteil</th></tr></thead><tbody>{% for row in data.top_customers[:6] %}<tr><td>{{ row.label }}</td><td class="text-end">{{ '%.2f'|format(row.net) }} €</td><td class="text-end">{{ '%.1f'|format(row.share_pct) }}%</td></tr>{% else %}<tr><td colspan="3" class="text-center text-muted py-4">Keine Daten</td></tr>{% endfor %}</tbody></table></div></div></div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-5">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Prioritätenliste</h2><div class="list-group list-group-flush">{% for row in data.priorities %}<div class="list-group-item bg-transparent px-0"><div class="d-flex justify-content-between gap-3"><div><div class="fw-semibold">{{ row.kind }} · {{ row.title }}</div><div class="text-muted small">{{ row.meta }}</div></div><div class="text-end small {% if row.severity=='danger' %}text-danger{% elif row.severity=='warning' %}text-warning{% else %}text-muted{% endif %}">{% if row.due_date %}{{ row.due_date.strftime('%d.%m.%Y') }}{% else %}ohne Datum{% endif %}</div></div></div>{% else %}<div class="text-muted">Keine Prioritäten erkannt.</div>{% endfor %}</div></div></div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Vertragsfristen</h2><div class="table-responsive"><table class="table table-dark table-sm align-middle mb-0"><thead><tr><th>Vertrag</th><th class="text-end">Nächstes Datum</th><th class="text-end">Wert</th></tr></thead><tbody>{% for row in data.contract_watch %}<tr><td><div class="fw-semibold">{{ row.title }}</div><div class="text-muted small">{{ row.status }}{% if row.auto_renew %} · Auto-Renew{% endif %}</div></td><td class="text-end">{{ row.next_date.strftime('%d.%m.%Y') if row.next_date else '—' }}</td><td class="text-end">{{ '%.2f'|format(row.value_net) }} {{ row.currency }}</td></tr>{% else %}<tr><td colspan="3" class="text-center text-muted py-4">Keine nahen Fristen.</td></tr>{% endfor %}</tbody></table></div></div></div>
+  </div>
+  <div class="col-xl-3">
+    <div class="card rounded-4 h-100"><div class="card-body"><h2 class="h5">Projekt-Watchlist</h2><div class="list-group list-group-flush">{% for row in data.project_watch[:6] %}<div class="list-group-item bg-transparent px-0"><div class="fw-semibold">{{ row.label }}</div><div class="text-muted small">Profit {{ '%.2f'|format(row.profit_net) }} {{ row.currency }} · Marge {{ '%.1f'|format(row.margin_pct) }}%</div><div class="small">{% if row.alerts %}{% for alert in row.alerts[:2] %}<span class="badge text-bg-warning">{{ alert }}</span>{% endfor %}{% else %}<span class="badge text-bg-success">On track</span>{% endif %}</div></div>{% else %}<div class="text-muted">Keine Watchlist-Daten.</div>{% endfor %}</div></div></div>
+  </div>
+</div>
+{% endblock %}

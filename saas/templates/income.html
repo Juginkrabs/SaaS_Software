@@ -1,0 +1,1509 @@
+{% extends "base.html" %}
+{% block title %}Einnahmen{% endblock %}
+
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="income">
+{{ ui.page_hero(
+  'Einnahmen',
+  'Cash-in mit schneller Erfassung, Zahlungsarten, Steuertrennung und Verknüpfung zu Kunden, Rechnungen und wiederkehrenden Erlösen.',
+  actions=[
+    {'label':'Umsatz · Rechnungen','href': url_for('main.umsatz'),'icon':'bi-graph-up-arrow','variant':'outline'},
+    {'label':'Geld · Konten','href': url_for('main.money'),'icon':'bi-cash-coin','variant':'outline'},
+    {'label':'Neue Einnahme','href':'#','icon':'bi-plus-lg','variant':'neo','onclick':"document.getElementById('tab-new-btn')?.click(); return false;"}
+  ],
+  eyebrow='Cash-In & Zahlungsströme',
+  badge=(rows|length|string ~ ' Buchungen im Zeitraum')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Brutto','value': '%.2f €'|format(stats.total_gross or 0), 'sub': start.isoformat() ~ ' bis ' ~ end.isoformat(), 'icon':'bi-cash-stack'},
+  {'label':'Netto','value': '%.2f €'|format(stats.total_net or 0), 'sub': 'ohne USt', 'icon':'bi-receipt-cutoff'},
+  {'label':'USt Anteil','value': '%.2f €'|format(stats.total_vat or 0), 'sub': (stats.top_methods|length|string) ~ ' Zahlungsarten im Fokus', 'icon':'bi-percent'},
+  {'label':'Kunden im Mix','value': (stats.top_customers|length), 'sub': (customers|length|string) ~ ' Kunden auswählbar', 'icon':'bi-people','tone':'info'}
+], '4') }}
+
+<ul class="nav nav-pills gap-2 mt-1" id="incTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" id="tab-overview-btn" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button" role="tab">Übersicht</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-new-btn" data-bs-toggle="tab" data-bs-target="#tab-new" type="button" role="tab">Erfassen</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-list-btn" data-bs-toggle="tab" data-bs-target="#tab-list" type="button" role="tab">Liste</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-invoices-btn" data-bs-toggle="tab" data-bs-target="#tab-invoices" type="button" role="tab">Rechnungen</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-rec-btn" data-bs-toggle="tab" data-bs-target="#tab-recurring" type="button" role="tab">Abos</button>
+  </li>
+
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-tax-btn" data-bs-toggle="tab" data-bs-target="#tab-tax" type="button" role="tab">Steuern</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-payments-btn" data-bs-toggle="tab" data-bs-target="#tab-payments" type="button" role="tab">Zahlungen</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-insights-btn" data-bs-toggle="tab" data-bs-target="#tab-insights" type="button" role="tab">Insights</button>
+  </li>
+</ul>
+
+<div class="tab-content mt-3">
+
+  <!-- ===== Übersicht ===== -->
+  <div class="tab-pane fade show active" id="tab-overview" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-xl-8">
+        <div class="card rounded-4 h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+              <div>
+                <div class="fw-semibold">Analytics</div>
+                <div class="text-muted small">Zeitraum: {{ start.isoformat() }} bis {{ end.isoformat() }}</div>
+              </div>
+              <form class="d-flex gap-2 flex-wrap" method="get" action="{{ url_for('main.einnahmen') }}">
+                <input class="form-control form-control-sm" name="start" value="{{ start.isoformat() }}" style="max-width: 160px" />
+                <input class="form-control form-control-sm" name="end" value="{{ end.isoformat() }}" style="max-width: 160px" />
+                <button class="btn btn-sm btn-neo-outline" type="submit"><i class="bi bi-funnel me-1"></i>Filter</button>
+              </form>
+            </div>
+
+            <div class="row g-2 mt-2">
+              <div class="col-md-4">
+                <div class="kpi-tile reveal" style="min-height: 110px;">
+                  <div class="kpi-top">
+                    <div class="kpi-label"><i class="bi bi-cash-stack"></i> Brutto</div>
+                    <div class="kpi-chip">Summe</div>
+                  </div>
+                  <div class="kpi-value">{{ '%.2f'|format(stats.total_gross or 0) }} €</div>
+                  <div class="kpi-sub">{{ rows|length }} Buchungen</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="kpi-tile reveal" style="min-height: 110px;">
+                  <div class="kpi-top">
+                    <div class="kpi-label"><i class="bi bi-receipt-cutoff"></i> Netto</div>
+                    <div class="kpi-chip">ohne USt</div>
+                  </div>
+                  <div class="kpi-value">{{ '%.2f'|format(stats.total_net or 0) }} €</div>
+                  <div class="kpi-sub">Basis für Auswertung</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="kpi-tile reveal" style="min-height: 110px;">
+                  <div class="kpi-top">
+                    <div class="kpi-label"><i class="bi bi-percent"></i> Umsatzsteuer</div>
+                    <div class="kpi-chip">USt</div>
+                  </div>
+                  <div class="kpi-value">{{ '%.2f'|format(stats.total_vat or 0) }} €</div>
+                  <div class="kpi-sub">DE‑Ready Light</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3" style="height: 320px;">
+              <canvas id="incomeSeriesChart" height="320"></canvas>
+            </div>
+            <div class="text-muted small mt-2">Tipp: Rechnungen findest du hier unter <b>Rechnungen</b> (oder im Umsatz‑Cockpit). Einnahmen = Cash‑In (Ist).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xl-4">
+        <div class="card rounded-4 h-100">
+          <div class="card-body">
+            <div class="fw-semibold">Top Kategorien</div>
+            <div class="text-muted small">nach Brutto</div>
+            <div class="mt-2">
+              {% if stats.top_categories %}
+                {% for name, amt in stats.top_categories %}
+                  <div class="d-flex align-items-center justify-content-between py-1">
+                    <div class="small text-truncate" style="max-width: 70%">{{ name }}</div>
+                    <div class="small fw-semibold">{{ '%.2f'|format(amt) }} €</div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <div class="text-muted small">Noch keine Daten im Zeitraum.</div>
+              {% endif %}
+            </div>
+
+            <hr class="my-3" />
+
+            <div class="fw-semibold">Top Kunden</div>
+            <div class="text-muted small">nach Brutto</div>
+            <div class="mt-2">
+              {% if stats.top_customers %}
+                {% for c in stats.top_customers %}
+                  <div class="d-flex align-items-center justify-content-between py-1">
+                    <div class="small text-truncate" style="max-width: 70%">{{ c.name }}</div>
+                    <div class="small fw-semibold">{{ '%.2f'|format(c.amount) }} €</div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <div class="text-muted small">(Optional) Kunden verknüpfen für bessere Auswertung.</div>
+              {% endif %}
+            </div>
+
+            <hr class="my-3" />
+
+            <div class="fw-semibold">Zahlungsarten</div>
+            <div class="text-muted small">nach Brutto</div>
+            <div class="mt-2">
+              {% if stats.top_methods %}
+                {% for name, amt in stats.top_methods %}
+                  <div class="d-flex align-items-center justify-content-between py-1">
+                    <div class="small text-truncate" style="max-width: 70%">{{ name }}</div>
+                    <div class="small fw-semibold">{{ '%.2f'|format(amt) }} €</div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <div class="text-muted small">—</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Erfassen ===== -->
+  <div class="tab-pane fade" id="tab-new" role="tabpanel">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <form id="incomeForm" class="row g-2" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+          <div class="col-12">
+            <div class="form-section-title">Basis</div>
+            <div class="form-section-sub">Cash‑In Erfassung (Ist). Rechnungen/Angebote bitte unter <b>Umsatz</b>.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Datum</label>
+            <input class="form-control" name="date" placeholder="YYYY-MM-DD" value="{{ end.isoformat() }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="status" id="incomeStatus">
+              <option value="received" selected>Erhalten</option>
+              <option value="open">Offen</option>
+              <option value="partial">Teilweise</option>
+              <option value="void">Storniert</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" name="customer_id">
+              <option value="">— Kein Kunde —</option>
+              {% for c in customers %}
+                <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Für Branchen wie Agentur/Handwerk/Coaching: verknüpfe Kunden für Top‑Listen & Reports.</div>
+          </div>
+
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Beschreibung *</label>
+            <input class="form-control" name="description" required placeholder="z.B. Zahlung: Website Projekt, Shop Bestellung #123, Mieteingang …">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <input class="form-control" name="category" placeholder="Dienstleistung, Produktverkauf, Provision …">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Art (branchenneutral)</label>
+            <select class="form-select" name="income_type">
+              <option value="service" selected>Dienstleistung</option>
+              <option value="product_physical">Physisches Produkt</option>
+              <option value="product_digital">Digitales Produkt</option>
+              <option value="license">Lizenz</option>
+              <option value="commission">Provision</option>
+              <option value="rent">Miete</option>
+              <option value="project">Projektumsatz</option>
+              <option value="participation">Beteiligung</option>
+              <option value="oneoff">Einmalzahlung</option>
+              <option value="installment">Ratenzahlung</option>
+            </select>
+            <div class="form-text">Damit Reports in jeder Branche sauber funktionieren.</div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Steuer & Beträge</div>
+            <div class="form-section-sub">Branchenneutral: Standard (19/7/0) + Kleinunternehmer/Reverse/Steuerfrei.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Steuermodus</label>
+            <select class="form-select" name="tax_mode" id="taxMode">
+              <option value="standard" selected>Standard</option>
+              <option value="small_business">Kleinunternehmer (§19)</option>
+              <option value="reverse_charge">Reverse Charge</option>
+              <option value="eu_b2b">EU B2B</option>
+              <option value="export">Drittland/Export</option>
+              <option value="taxfree">Steuerfrei</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Steuersatz %</label>
+            <input class="form-control" name="vat_rate" id="vatRate" value="19">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Netto</label>
+            <input class="form-control" name="net_amount" id="netAmount" placeholder="0,00">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">USt</label>
+            <input class="form-control" name="vat_amount" id="vatAmount" placeholder="0,00">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Brutto</label>
+            <input class="form-control" name="gross_amount" id="grossAmount" placeholder="0,00">
+          </div>
+
+          <div class="col-md-3" id="partialWrap" style="display:none">
+            <label class="form-label small text-muted mb-1">Eingang (Brutto) bei Teilzahlung</label>
+            <input class="form-control" name="received_gross" id="receivedGross" placeholder="0,00">
+            <div class="form-text">Wenn „Teilweise“: nur dieser Betrag wird als Cashflow (Transaktion) gebucht.</div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Zahlung & Dimensionen</div>
+            <div class="form-section-sub">Damit es in jeder Branche passt: Projekt, Kostenstelle, Kanal, Vertrieb, Land.</div>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Zahlungsart</label>
+            <input class="form-control" name="payment_method" placeholder="Überweisung, Bar, PayPal, Stripe …">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Referenz</label>
+            <input class="form-control" name="reference" placeholder="z.B. Order-ID, Verwendungszweck">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" value="EUR">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Land</label>
+            <input class="form-control" name="country" value="DE">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Kanal</label>
+            <input class="form-control" name="channel" placeholder="Shop, POS, Referral …">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Projekt</label>
+            <input class="form-control" name="project" placeholder="z.B. Kunde X · Website">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Kostenstelle</label>
+            <input class="form-control" name="cost_center" placeholder="z.B. Filiale 1">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Sales / Mitarbeiter</label>
+            <input class="form-control" name="salesperson" placeholder="optional">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" name="notes" rows="3" placeholder="Interne Notiz (z.B. Deal-Details, Quelle, Besonderheiten)"></textarea>
+          </div>
+
+          <!-- ===== Branchenmodule Add-ons (Punkt 10) ===== -->
+          <input type="hidden" name="module_json" id="incomeModuleJson" value="">
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Branchen‑Add‑ons (optional)</div>
+            <div class="form-section-sub">Aktivierbar pro Firma unter <a href="{{ url_for('main.modules') }}">Module</a>. Zusatzfelder werden als Meta gespeichert (audit‑safe).</div>
+          </div>
+
+          <div class="col-12">
+            <div class="accordion" id="modAccIncome">
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="mHandwerkH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mHandwerk" aria-expanded="false">
+                    <i class="bi bi-hammer me-2"></i>Handwerk / Bau
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="handwerk" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="mHandwerk" class="accordion-collapse collapse" data-bs-parent="#modAccIncome">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="handwerk" style="display:none">
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Bauabschnitt</label>
+                        <input class="form-control" id="hw_stage" placeholder="z.B. Rohbau">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Leistungsstand %</label>
+                        <input class="form-control" id="hw_progress" placeholder="0">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Retention %</label>
+                        <input class="form-control" id="hw_retention" placeholder="0">
+                      </div>
+                      <div class="col-12">
+                        <label class="form-label small text-muted mb-1">LV / Referenz</label>
+                        <input class="form-control" id="hw_lv" placeholder="z.B. LV‑Nr., Auftrags‑Ref">
+                      </div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="handwerk">Modul ist aus. Aktivieren unter <b>Module</b> für Handwerk‑Felder.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="mEcomH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mEcom" aria-expanded="false">
+                    <i class="bi bi-bag-check me-2"></i>E‑Commerce
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="ecom" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="mEcom" class="accordion-collapse collapse" data-bs-parent="#modAccIncome">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="ecom" style="display:none">
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Marketplace</label>
+                        <input class="form-control" id="ec_market" placeholder="Shop, Amazon, eBay…">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Order‑ID</label>
+                        <input class="form-control" id="ec_order" placeholder="#123">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Retour?</label>
+                        <select class="form-select" id="ec_return">
+                          <option value="no" selected>Nein</option>
+                          <option value="yes">Ja</option>
+                        </select>
+                      </div>
+
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Umsatz (Brutto)</label>
+                        <input class="form-control" id="ec_sale" placeholder="optional">
+                        <div class="form-text">Wenn gesetzt, wird Brutto hieraus befüllt.</div>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Auszahlung (Payout)</label>
+                        <input class="form-control" id="ec_payout" placeholder="Bankbetrag">
+                        <div class="form-text">Cashflow nutzt diesen Betrag (received_gross).</div>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Plattform‑Fee</label>
+                        <input class="form-control" id="ec_fee" placeholder="optional">
+                        <div class="form-text">Als Ausgabe „netted“ gespeichert (kein extra Cashflow).</div>
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Fee‑Provider</label>
+                        <input class="form-control" id="ec_fee_provider" placeholder="z.B. Shopify / Amazon">
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Versand (Brutto)</label>
+                        <input class="form-control" id="ec_ship" placeholder="optional">
+                      </div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="ecom">Modul ist aus. Aktivieren unter <b>Module</b> für Marketplace‑Felder.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="mAgencyH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mAgency" aria-expanded="false">
+                    <i class="bi bi-briefcase me-2"></i>Agentur / Beratung
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="agency" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="mAgency" class="accordion-collapse collapse" data-bs-parent="#modAccIncome">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="agency" style="display:none">
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Stunden</label>
+                        <input class="form-control" id="ag_hours" placeholder="z.B. 12">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Stundensatz (Netto)</label>
+                        <input class="form-control" id="ag_rate" placeholder="z.B. 90">
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Milestone</label>
+                        <input class="form-control" id="ag_milestone" placeholder="z.B. Phase 2">
+                      </div>
+                      <div class="col-12">
+                        <div class="form-text">Optional: Hours×Rate kann Netto/Gross automatisch befüllen (JS).</div>
+                      </div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="agency">Modul ist aus. Aktivieren unter <b>Module</b> für Agentur‑Felder.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="mREH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mRE" aria-expanded="false">
+                    <i class="bi bi-building me-2"></i>Immobilien
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="realestate" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="mRE" class="accordion-collapse collapse" data-bs-parent="#modAccIncome">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="realestate" style="display:none">
+                      <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Objekt</label>
+                        <input class="form-control" id="re_property" placeholder="z.B. Wohnung 3">
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Zeitraum</label>
+                        <input class="form-control" id="re_period" placeholder="z.B. 02/2026">
+                      </div>
+                      <div class="col-12">
+                        <div class="form-text">Pro‑Tipp: Mietverträge & Auto‑Abo unter <a href="{{ url_for('main.modules') }}">Module → Immobilien</a>.</div>
+                      </div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="realestate">Modul ist aus. Aktivieren unter <b>Module</b> für Immobilien‑Felder.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="mSaasH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mSaas" aria-expanded="false">
+                    <i class="bi bi-cpu me-2"></i>SaaS
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="saas" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="mSaas" class="accordion-collapse collapse" data-bs-parent="#modAccIncome">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="saas" style="display:none">
+                      <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Plan</label>
+                        <input class="form-control" id="ss_plan" placeholder="Starter/Pro/Enterprise">
+                      </div>
+                      <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">Seats</label>
+                        <input class="form-control" id="ss_seats" placeholder="z.B. 10">
+                      </div>
+                      <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">Trial?</label>
+                        <select class="form-select" id="ss_trial">
+                          <option value="no" selected>Nein</option>
+                          <option value="yes">Ja</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="saas">Modul ist aus. Aktivieren unter <b>Module</b> für SaaS‑Felder.</div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Beleg</div>
+            <div class="form-section-sub">PDF/Bild Upload (GoBD‑Beleg wird automatisch angelegt). Premium‑Plan nötig.</div>
+          </div>
+
+          <div class="col-md-6">
+            <input class="form-control" type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp">
+          </div>
+
+          <div class="col-12">
+            <div class="card card-neo">
+              <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h6 class="mb-0">Custom Fields (Rechnung)</h6>
+                  <span class="badge text-bg-light border" id="invoiceCustomFieldsBadge">lädt…</span>
+                </div>
+                <div id="invoiceCustomFieldsWrap" class="row g-2"></div>
+                <div class="small text-muted mt-2">Felder kommen aus Einstellungen → Custom Fields.</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="reset">Reset</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Liste ===== -->
+  <div class="tab-pane fade" id="tab-list" role="tabpanel">
+    <div class="card rounded-4">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Buchungen</div>
+            <div class="text-muted small">Zeitraum: {{ start.isoformat() }} bis {{ end.isoformat() }}</div>
+          </div>
+          <div class="d-flex gap-2">
+            <input class="form-control form-control-sm" id="incSearch" placeholder="Suchen (Text/Kategorie/Kunde)" style="max-width: 320px" />
+            <button class="btn btn-sm btn-neo-outline" type="button" onclick="exportCsvHint()"><i class="bi bi-download me-1"></i>Export</button>
+          </div>
+        </div>
+
+        <div class="table-responsive mt-3">
+          <table class="table table-sm align-middle" id="incomeTable">
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Kunde</th>
+                <th>Beschreibung</th>
+                <th>Kategorie</th>
+                <th class="text-end">Brutto</th>
+                <th>Status</th>
+                <th>Zahlung</th>
+                <th class="text-end">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in rows %}
+              <tr data-search="{{ (r.description or '')|lower }} {{ (r.category or '')|lower }} {{ (r.income_type or '')|lower }} {{ (customer_map.get(r.customer_id) if r.customer_id else '')|lower }}">
+                <td class="text-muted">{{ r.date.isoformat() if r.date else '' }}</td>
+                <td>{{ customer_map.get(r.customer_id) if r.customer_id else '—' }}</td>
+                <td class="text-truncate" style="max-width: 420px">
+                  {{ r.description }}
+                  {% if r.income_type %}
+                    <span class="badge text-bg-dark ms-2">{{ r.income_type }}</span>
+                  {% endif %}
+                  {% if r.document_id %}
+                    <span class="badge text-bg-secondary ms-2">GoBD</span>
+                  {% endif %}
+                </td>
+                <td>{{ r.category or '—' }}</td>
+                <td class="text-end fw-semibold">{{ '%.2f'|format(r.gross_amount or 0) }} {{ r.currency or 'EUR' }}</td>
+                <td>
+                  {% set st = (r.status or 'received') %}
+                  {% if st == 'received' %}
+                    <span class="badge text-bg-success">Erhalten</span>
+                  {% elif st == 'open' %}
+                    <span class="badge text-bg-warning">Offen</span>
+                  {% elif st == 'partial' %}
+                    <span class="badge text-bg-info">Teilweise</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">Storniert</span>
+                  {% endif %}
+                </td>
+                <td class="text-muted">{{ r.payment_method or '—' }}</td>
+                <td class="text-end">
+                  <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteIncome({{ r.id }})"><i class="bi bi-trash"></i></button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if not rows %}
+          <div class="text-muted small">Keine Einnahmen im Zeitraum. Wechsel zu <b>Erfassen</b> um die erste Buchung anzulegen.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+<!-- ===== Rechnungen (Punkt 4) ===== -->
+<div class="tab-pane fade" id="tab-invoices" role="tabpanel">
+  <div class="row g-3">
+    <div class="col-xl-4">
+      <div class="card rounded-4 h-100">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="fw-semibold">Rechnungen</div>
+              <div class="text-muted small">Erstellen, finalisieren, PDF/XRechnung/ZUGFeRD.</div>
+            </div>
+            <button class="btn btn-neo btn-sm" type="button" onclick="openInvoiceCreate()"><i class="bi bi-file-earmark-plus me-1"></i>Neu</button>
+          </div>
+          <div class="mt-3 small text-muted">
+            Profi‑Workflow: <span class="badge text-bg-secondary">Entwurf</span> → <span class="badge text-bg-success">Final</span> → Zahlungen buchen → OPOS automatisch.
+            <div class="mt-2">Für tiefes KPI‑Cockpit kannst du jederzeit zu <a href="{{ url_for('main.umsatz') }}">Umsatz</a> springen.</div>
+          </div>
+
+          <hr class="my-3"/>
+
+          <div class="fw-semibold">Schnellaktionen</div>
+          <div class="d-grid gap-2 mt-2">
+            <a class="btn btn-neo-outline" href="{{ url_for('main.umsatz') }}"><i class="bi bi-graph-up-arrow me-1"></i>Umsatz‑Cockpit öffnen</a>
+            <button class="btn btn-neo-outline" type="button" onclick="refreshInvoices(true)"><i class="bi bi-arrow-repeat me-1"></i>Liste aktualisieren</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-8">
+      <div class="card rounded-4">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Letzte Rechnungen</div>
+              <div class="text-muted small">Aus deinem aktiven Mandanten (max. 200).</div>
+            </div>
+            <input class="form-control form-control-sm" id="invSearch" placeholder="Suchen (Nr/Kunde/Projekt)" style="max-width: 360px"/>
+          </div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle" id="invoicesTable">
+              <thead>
+                <tr>
+                  <th>Nr</th>
+                  <th>Datum</th>
+                  <th>Kunde</th>
+                  <th>Status</th>
+                  <th class="text-end">Brutto</th>
+                  <th class="text-end">Offen</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="text-muted small" id="invEmpty" style="display:none">Noch keine Rechnungen. Klicke auf <b>Neu</b>.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Abos / Wiederkehrende Einnahmen (Punkt 5) ===== -->
+<div class="tab-pane fade" id="tab-recurring" role="tabpanel">
+  <div class="row g-3">
+    <div class="col-xl-4">
+      <div class="card rounded-4 h-100">
+        <div class="card-body">
+          <div class="d-flex align-items-start justify-content-between gap-2">
+            <div>
+              <div class="fw-semibold">Abos / Wiederkehrend</div>
+              <div class="text-muted small">Automatisch Entwürfe/Rechnungen oder Cash‑In erzeugen.</div>
+            </div>
+            <button class="btn btn-neo btn-sm" type="button" onclick="openRecurringCreate()"><i class="bi bi-plus-lg me-1"></i>Neue Regel</button>
+          </div>
+
+          <div class="kpi-tile reveal mt-3" style="min-height: 110px;">
+            <div class="kpi-top">
+              <div class="kpi-label"><i class="bi bi-repeat"></i> MRR</div>
+              <div class="kpi-chip">Schätzung</div>
+            </div>
+            <div class="kpi-value" id="mrrValue">0.00 €</div>
+            <div class="kpi-sub">Monatlicher wiederkehrender Umsatz</div>
+          </div>
+
+          <div class="d-grid gap-2 mt-3">
+            <button class="btn btn-neo-outline" type="button" onclick="runRecurringDue()"><i class="bi bi-lightning me-1"></i>Fällige Läufe erzeugen</button>
+            <button class="btn btn-neo-outline" type="button" onclick="refreshRecurring(true)"><i class="bi bi-arrow-repeat me-1"></i>Liste aktualisieren</button>
+          </div>
+
+          <div class="text-muted small mt-3">
+            Tipp: Setze <b>Modus = Rechnung</b>, wenn du OPOS/Journal im Finanz‑Workflow willst.
+            Für schnelle Cash‑In Buchungen wähle <b>Modus = Einnahme</b>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-8">
+      <div class="card rounded-4">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Regeln</div>
+              <div class="text-muted small">Erzeugt automatisch Entwürfe/Rechnungen oder Einnahmen.</div>
+            </div>
+            <input class="form-control form-control-sm" id="recSearch" placeholder="Suchen (Name/Kunde/RRULE)" style="max-width: 360px"/>
+          </div>
+
+          <div class="table-responsive mt-3">
+            <table class="table table-sm align-middle" id="recurringTable">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Modus</th>
+                  <th>RRULE</th>
+                  <th>Nächster Lauf</th>
+                  <th class="text-end">Brutto</th>
+                  <th>Status</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="text-muted small" id="recEmpty" style="display:none">Noch keine Regeln. Lege eine Regel an.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+  <!-- ===== Steuern (Punkt 7) ===== -->
+  <div class="tab-pane fade" id="tab-tax" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-xl-4">
+        <div class="card rounded-4 h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">Steuer‑Ansicht</div>
+                <div class="text-muted small">USt‑Trennung · DE/EU/Drittland · Export für Steuerberater.</div>
+              </div>
+              <div class="badge text-bg-dark">P7</div>
+            </div>
+
+            <div class="mt-3">
+              <label class="form-label small text-muted mb-1">Basis</label>
+              <select class="form-select form-select-sm" id="taxBasis">
+                <option value="cash" selected>Cash‑Basis (Einnahmen)</option>
+                <option value="invoice">Rechnungs‑Basis (Invoices)</option>
+              </select>
+              <div class="form-text">Cash‑Basis = Zahlungseingänge. Rechnungs‑Basis = Rechnungsdatum/OPOS.</div>
+            </div>
+
+            <div class="row g-2 mt-2">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Start</label>
+                <input class="form-control form-control-sm" id="taxStart" value="{{ start.isoformat() }}">
+              </div>
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Ende</label>
+                <input class="form-control form-control-sm" id="taxEnd" value="{{ end.isoformat() }}">
+              </div>
+            </div>
+
+            <div class="d-grid gap-2 mt-3">
+              <button class="btn btn-neo-outline btn-sm" type="button" onclick="loadTaxSummary(true)"><i class="bi bi-arrow-repeat me-1"></i>Aktualisieren</button>
+              <button class="btn btn-neo btn-sm" type="button" onclick="downloadVatExport()"><i class="bi bi-download me-1"></i>VAT‑Export (CSV)</button>
+              <a class="btn btn-neo-outline btn-sm" href="/api/finance/export/datev.csv"><i class="bi bi-file-earmark-text me-1"></i>DATEV‑Buchungsstapel</a>
+            </div>
+
+            <hr class="my-3"/>
+
+            <div class="fw-semibold">UStVA‑Hinweise (Light)</div>
+            <div class="text-muted small">Nur Cash‑Basis, damit es „Ist‑Versteuerung“ sauber abbildet.</div>
+
+            <div class="mt-2 small" id="ustvaBox">
+              <div class="text-muted">Lade…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xl-8">
+        <div class="card rounded-4">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <div class="fw-semibold">Zusammenfassung</div>
+                <div class="text-muted small" id="taxMeta">—</div>
+              </div>
+              <div class="d-flex gap-2 flex-wrap">
+                <div class="kpi-pill"><span class="text-muted me-1">Netto</span> <b id="taxTotalNet">0.00</b> €</div>
+                <div class="kpi-pill"><span class="text-muted me-1">USt</span> <b id="taxTotalVat">0.00</b> €</div>
+                <div class="kpi-pill"><span class="text-muted me-1">Brutto</span> <b id="taxTotalGross">0.00</b> €</div>
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-lg-4">
+                <div class="fw-semibold">Nach Steuersatz</div>
+                <div class="table-responsive mt-2">
+                  <table class="table table-sm align-middle" id="taxByRate">
+                    <thead><tr><th>Satz</th><th class="text-end">Brutto</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <div class="fw-semibold">Nach Modus</div>
+                <div class="table-responsive mt-2">
+                  <table class="table table-sm align-middle" id="taxByMode">
+                    <thead><tr><th>Modus</th><th class="text-end">Brutto</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <div class="fw-semibold">Nach Region</div>
+                <div class="table-responsive mt-2">
+                  <table class="table table-sm align-middle" id="taxByRegion">
+                    <thead><tr><th>Region</th><th class="text-end">Brutto</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="alert alert-secondary mt-3 mb-0 rounded-4">
+              <div class="small">
+                Hinweis: Diese Steuer‑Ansicht ist eine <b>Premium‑Kontrollsicht</b>. Für offizielle Abgabe (ELSTER) brauchst du ERiC/Elster‑Integration.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Zahlungen / Matching (Punkt 8) ===== -->
+  <div class="tab-pane fade" id="tab-payments" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-xl-4">
+        <div class="card rounded-4 h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">Payments Hub</div>
+                <div class="text-muted small">Bank‑Import · Unmatched Cash‑In · 1‑Click Buchung.</div>
+              </div>
+              <div class="badge text-bg-dark">P8</div>
+            </div>
+
+            <div class="mt-3">
+              <div class="fw-semibold">Bank‑CSV Import (Pro)</div>
+              <div class="text-muted small">Format: <code>date,description,amount</code> (+ optional: currency,counterparty,reference,end_to_end_id)</div>
+
+              <form id="bankImportForm" class="mt-2" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label class="form-label small text-muted mb-1">Konto</label>
+                <select class="form-select form-select-sm" name="bank_account_id" id="bankAccountSelect">
+                  <option value="">— Laden… —</option>
+                </select>
+                <div class="mt-2">
+                  <input class="form-control form-control-sm" type="file" name="file" accept=".csv" required>
+                </div>
+                <div class="d-grid mt-2">
+                  <button class="btn btn-neo btn-sm" type="submit"><i class="bi bi-upload me-1"></i>Importieren</button>
+                </div>
+              </form>
+            </div>
+
+            <hr class="my-3"/>
+
+            <div class="d-grid gap-2">
+              <button class="btn btn-neo-outline btn-sm" type="button" onclick="loadPayments(true)"><i class="bi bi-arrow-repeat me-1"></i>Unmatched laden</button>
+              <a class="btn btn-neo-outline btn-sm" href="{{ url_for('main.money') }}"><i class="bi bi-cash-coin me-1"></i>Geld‑Seite öffnen</a>
+            </div>
+
+            <div class="text-muted small mt-3">
+              Tipp: Bei Stripe/PayPal kannst du eine <b>Gebühr</b> mitschicken – Cashflow bleibt korrekt (Netto Bankumsatz).
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xl-8">
+        <div class="card rounded-4">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <div class="fw-semibold">Unmatched Zahlungseingänge</div>
+                <div class="text-muted small">Positive Bankumsätze ohne Match (max. 200).</div>
+              </div>
+              <input class="form-control form-control-sm" id="paySearch" placeholder="Suchen (Text/Name/Referenz)" style="max-width: 360px"/>
+            </div>
+
+            <div class="table-responsive mt-3">
+              <table class="table table-sm align-middle" id="paymentsTable">
+                <thead>
+                  <tr>
+                    <th>Datum</th>
+                    <th>Gegenpartei</th>
+                    <th>Text</th>
+                    <th class="text-end">Betrag</th>
+                    <th style="min-width:220px">Vorschläge</th>
+                    <th class="text-end">Aktion</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <div class="text-muted small" id="paymentsEmpty" style="display:none">Keine unmatched Cash‑In gefunden.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Insights (Punkt 9) ===== -->
+  <div class="tab-pane fade" id="tab-insights" role="tabpanel">
+    <div class="row g-3">
+      <div class="col-xl-4">
+        <div class="card rounded-4 h-100">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">Advanced Insights</div>
+                <div class="text-muted small">Forecast · Break‑Even · ABC‑Kunden.</div>
+              </div>
+              <div class="badge text-bg-dark">P9</div>
+            </div>
+
+            <div class="row g-2 mt-3">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Monate</label>
+                <select class="form-select form-select-sm" id="insMonths">
+                  <option value="6">6</option>
+                  <option value="12" selected>12</option>
+                  <option value="24">24</option>
+                  <option value="36">36</option>
+                </select>
+              </div>
+              <div class="col-6 d-flex align-items-end">
+                <button class="btn btn-neo-outline btn-sm w-100" type="button" onclick="loadInsights(true)"><i class="bi bi-arrow-repeat me-1"></i>Laden</button>
+              </div>
+            </div>
+
+            <div class="kpi-tile reveal mt-3" style="min-height: 110px;">
+              <div class="kpi-top">
+                <div class="kpi-label"><i class="bi bi-graph-up"></i> Ø Umsatz</div>
+                <div class="kpi-chip">monatlich</div>
+              </div>
+              <div class="kpi-value" id="kpiAvgIncome">0.00 €</div>
+              <div class="kpi-sub">Ø Einnahmen (Brutto)</div>
+            </div>
+
+            <div class="kpi-tile reveal mt-2" style="min-height: 110px;">
+              <div class="kpi-top">
+                <div class="kpi-label"><i class="bi bi-activity"></i> Trend</div>
+                <div class="kpi-chip">letzte 3</div>
+              </div>
+              <div class="kpi-value" id="kpiTrend">0.00 %</div>
+              <div class="kpi-sub">3‑Monats‑Trend</div>
+            </div>
+
+            <div class="kpi-tile reveal mt-2" style="min-height: 110px;">
+              <div class="kpi-top">
+                <div class="kpi-label"><i class="bi bi-check2-circle"></i> Break‑Even</div>
+                <div class="kpi-chip">Monate</div>
+              </div>
+              <div class="kpi-value" id="kpiBE">0</div>
+              <div class="kpi-sub">Monate mit Profit ≥ 0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xl-8">
+        <div class="card rounded-4">
+          <div class="card-body">
+            <div class="fw-semibold">Income vs Expense</div>
+            <div class="text-muted small" id="insMeta">—</div>
+
+            <div class="mt-3" style="height: 340px;">
+              <canvas id="insChart" height="340"></canvas>
+            </div>
+
+            <hr class="my-3"/>
+
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <div class="fw-semibold">ABC‑Kunden (Top 12)</div>
+                <div class="text-muted small">A ≈ 80% Umsatz · B ≈ 15% · C ≈ 5%</div>
+              </div>
+              <div class="small text-muted" id="abcMeta">—</div>
+            </div>
+
+            <div class="table-responsive mt-2">
+              <table class="table table-sm align-middle" id="abcTable">
+                <thead>
+                  <tr>
+                    <th>Kunde</th>
+                    <th>Segment</th>
+                    <th class="text-end">Umsatz</th>
+                    <th class="text-end">Share</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+<!-- ===== Modals ===== -->
+<div class="modal fade" id="invoiceCreateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Neue Rechnung</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="invoiceCreateForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="module_json" id="invoiceModuleJson" value="">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" id="invCustomerSelect">
+              <option value="">— Freitext —</option>
+              {% for c in customers %}
+                <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Wählt Kundendaten automatisch aus (E‑Mail/Adresse/USt‑IdNr.).</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Rechnungsdatum</label>
+            <input class="form-control" name="invoice_date" id="invDate" value="{{ end.isoformat() }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Fällig am</label>
+            <input class="form-control" name="due_date" id="invDue" placeholder="YYYY-MM-DD">
+          </div>
+
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Kundenname</label>
+            <input class="form-control" name="customer_name" id="invCustomerName" placeholder="z.B. Muster GmbH">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">USt‑IdNr. (optional)</label>
+            <input class="form-control" name="customer_vat_id" id="invCustomerVat" placeholder="DE123…">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Adresse</label>
+            <input class="form-control" name="customer_address" id="invCustomerAddr" placeholder="Straße, PLZ Ort, Land">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">E‑Mail</label>
+            <input class="form-control" name="customer_email" id="invCustomerEmail" placeholder="mail@kunde.de">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Steuermodus</label>
+            <select class="form-select" name="tax_mode" id="invTaxMode">
+              <option value="standard" selected>Standard (19/7)</option>
+              <option value="small_business">Kleinunternehmer (§19)</option>
+              <option value="reverse_charge">Reverse Charge</option>
+              <option value="eu_b2b">EU B2B</option>
+              <option value="export">Drittland/Export</option>
+            </select>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Positionen</div>
+            <div class="form-section-sub">Mehrere Positionen möglich (Punkt 4). Item‑Typ = Branchenneutralität (Punkt 6).</div>
+          </div>
+
+          <div class="col-12">
+            <div class="table-responsive">
+              <table class="table table-sm align-middle" id="invItemsTable">
+                <thead>
+                  <tr>
+                    <th style="min-width: 240px">Beschreibung</th>
+                    <th style="width: 90px">Menge</th>
+                    <th style="width: 130px">Preis (Netto)</th>
+                    <th style="width: 110px">USt %</th>
+                    <th style="min-width: 140px">Kategorie</th>
+                    <th style="min-width: 170px">Art</th>
+                    <th class="text-end" style="width: 44px"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <button class="btn btn-sm btn-neo-outline" type="button" onclick="invAddItem()"><i class="bi bi-plus-lg me-1"></i>Position hinzufügen</button>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Notiz (optional)</label>
+                <input class="form-control" name="notes" placeholder="z.B. Leistungszeitraum, Projektinfos">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Währung</label>
+                <input class="form-control" name="currency" value="EUR">
+              </div>
+              <div class="col-md-3 d-flex align-items-end gap-2">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="invDraft" name="is_draft" checked>
+                  <label class="form-check-label" for="invDraft">Als Entwurf</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Branchen‑Meta (optional)</div>
+            <div class="form-section-sub">Wird als Meta gespeichert (Punkt 10). Aktivierung pro Firma unter <a href="{{ url_for('main.modules') }}">Module</a>.</div>
+          </div>
+          <div class="col-12">
+            <div class="accordion" id="modAccInvoice">
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="invHwH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#invHw">
+                    <i class="bi bi-hammer me-2"></i>Handwerk
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="handwerk" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="invHw" class="accordion-collapse collapse" data-bs-parent="#modAccInvoice">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="handwerk" style="display:none">
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Bauabschnitt</label><input class="form-control" id="inv_hw_stage"></div>
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Abschlag %</label><input class="form-control" id="inv_hw_percent" placeholder="optional"></div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="handwerk">Modul aus.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="invEcomH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#invEcom">
+                    <i class="bi bi-bag-check me-2"></i>E‑Commerce
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="ecom" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="invEcom" class="accordion-collapse collapse" data-bs-parent="#modAccInvoice">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="ecom" style="display:none">
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Order‑ID</label><input class="form-control" id="inv_ec_order"></div>
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Marketplace</label><input class="form-control" id="inv_ec_market"></div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="ecom">Modul aus.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h2 class="accordion-header" id="invAgH">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#invAg">
+                    <i class="bi bi-briefcase me-2"></i>Agentur
+                    <span class="badge text-bg-dark ms-2" data-mod-badge="agency" style="display:none">Aktiv</span>
+                  </button>
+                </h2>
+                <div id="invAg" class="accordion-collapse collapse" data-bs-parent="#modAccInvoice">
+                  <div class="accordion-body">
+                    <div class="row g-2" data-mod-section="agency" style="display:none">
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Stunden</label><input class="form-control" id="inv_ag_hours"></div>
+                      <div class="col-md-6"><label class="form-label small text-muted mb-1">Stundensatz</label><input class="form-control" id="inv_ag_rate"></div>
+                    </div>
+                    <div class="text-muted small" data-mod-off="agency">Modul aus.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Erstellen</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="invoicePayModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Zahlung buchen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="invoicePayForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="invoice_id" id="payInvoiceId">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Datum</label>
+            <input class="form-control" name="date" value="{{ end.isoformat() }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Betrag</label>
+            <input class="form-control" name="amount" id="payAmount" placeholder="0,00">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Methode</label>
+            <input class="form-control" name="method" placeholder="Überweisung, Stripe, PayPal …">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notiz (optional)</label>
+            <input class="form-control" name="note" placeholder="Verwendungszweck, Referenz …">
+          </div>
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-cash-coin me-1"></i>Buchen</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===== Payment Book (P8) ===== -->
+<div class="modal fade" id="paymentBookModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Zahlungseingang verbuchen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="paymentBookForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="bank_movement_id" id="pb_movement_id">
+
+          <div class="col-12">
+            <div class="alert alert-secondary rounded-4 mb-2">
+              <div class="small">Bankumsatz (Netto): <b id="pb_amount_hint">—</b></div>
+              <div class="small text-muted">Optional: Gebühr eintragen → Einnahme (Brutto) + Fee‑Ausgabe (ohne extra Cashflow‑TX).</div>
+            </div>
+          </div>
+
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" name="description" id="pb_desc" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <input class="form-control" name="category" id="pb_category" placeholder="z.B. Produktverkauf, Service …">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Art</label>
+            <select class="form-select" name="income_type">
+              <option value="service" selected>Dienstleistung</option>
+              <option value="product_physical">Physisches Produkt</option>
+              <option value="product_digital">Digitales Produkt</option>
+              <option value="license">Lizenz</option>
+              <option value="commission">Provision</option>
+              <option value="rent">Miete</option>
+              <option value="project">Projektumsatz</option>
+              <option value="oneoff">Einmalzahlung</option>
+              <option value="installment">Ratenzahlung</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Steuermodus</label>
+            <select class="form-select" name="tax_mode" id="pb_tax_mode">
+              <option value="standard" selected>Standard</option>
+              <option value="small_business">Kleinunternehmer</option>
+              <option value="reverse_charge">Reverse Charge</option>
+              <option value="eu_b2b">EU B2B</option>
+              <option value="export">Drittland/Export</option>
+              <option value="taxfree">Steuerfrei</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">USt %</label>
+            <input class="form-control" name="vat_rate" id="pb_vat_rate" value="19">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Gebühr (optional)</label>
+            <input class="form-control" name="fee_amount" id="pb_fee" placeholder="0,00">
+          </div>
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Gebühr‑Anbieter</label>
+            <input class="form-control" name="fee_provider" id="pb_fee_provider" placeholder="Stripe, PayPal, …">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" name="customer_id">
+              <option value="">— Kein Kunde —</option>
+              {% for c in customers %}
+                <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Zahlungsart</label>
+            <input class="form-control" name="payment_method" id="pb_payment_method" placeholder="Bank, Stripe …">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Land</label>
+            <input class="form-control" name="country" id="pb_country" value="DE">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Referenz</label>
+            <input class="form-control" name="reference" id="pb_reference" placeholder="Verwendungszweck / ID">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Notiz</label>
+            <input class="form-control" name="notes" placeholder="optional">
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Verbuchen</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="recCreateModal"
+ tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Neue Abo‑Regel</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="recCreateForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Name *</label>
+            <input class="form-control" name="name" required placeholder="z.B. Wartungsvertrag, Hosting Abo, Miete …">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Modus</label>
+            <select class="form-select" name="mode" id="recMode">
+              <option value="invoice" selected>Rechnung</option>
+              <option value="income">Einnahme (Cash‑In)</option>
+            </select>
+          </div>
+          <div class="col-md-3 d-flex align-items-end">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="recDraft" name="create_as_draft" checked>
+              <label class="form-check-label" for="recDraft">Rechnung als Entwurf</label>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" name="customer_id" id="recCustomerSelect">
+              <option value="">— Kein Kunde —</option>
+              {% for c in customers %}
+                <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" name="description" placeholder="z.B. Abo für Februar 2026 …">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Brutto *</label>
+            <input class="form-control" name="amount_gross" required placeholder="0,00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt %</label>
+            <input class="form-control" name="vat_rate" id="recVat" value="19">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Steuermodus</label>
+            <select class="form-select" name="tax_mode" id="recTaxMode">
+              <option value="standard" selected>Standard</option>
+              <option value="small_business">Kleinunternehmer</option>
+              <option value="reverse_charge">Reverse Charge</option>
+              <option value="eu_b2b">EU B2B</option>
+              <option value="export">Export</option>
+              <option value="taxfree">Steuerfrei</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" value="EUR">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kategorie</label>
+            <input class="form-control" name="category" placeholder="Service, Produkt …">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Art (branchenneutral)</label>
+            <select class="form-select" name="income_type">
+              <option value="service" selected>Dienstleistung</option>
+              <option value="product_physical">Physisches Produkt</option>
+              <option value="product_digital">Digitales Produkt</option>
+              <option value="license">Lizenz</option>
+              <option value="commission">Provision</option>
+              <option value="rent">Miete</option>
+              <option value="project">Projektumsatz</option>
+              <option value="participation">Beteiligung</option>
+              <option value="oneoff">Einmalzahlung</option>
+              <option value="installment">Ratenzahlung</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Zahlungsart</label>
+            <input class="form-control" name="payment_method" placeholder="Überweisung, Stripe …">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">RRULE</label>
+            <input class="form-control" name="rrule" value="FREQ=MONTHLY;INTERVAL=1">
+            <div class="form-text">Beispiele: MONTHLY, WEEKLY, YEARLY (INTERVAL optional).</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Nächster Lauf</label>
+            <input class="form-control" name="next_run_date" value="{{ end.isoformat() }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Bei Modus=Einnahme</label>
+            <select class="form-select" name="income_status">
+              <option value="received" selected>Erhalten</option>
+              <option value="open">Offen</option>
+            </select>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-section-title">Invoice‑Position (optional)</div>
+            <div class="form-section-sub">Wenn Modus=Rechnung: Standard‑Position. Brutto wird in Netto/USt umgerechnet.</div>
+          </div>
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Positionsbeschreibung</label>
+            <input class="form-control" name="item_desc" placeholder="z.B. Servicepaket / Hosting / Wartung …">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Menge</label>
+            <input class="form-control" name="item_qty" value="1">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Preis Netto</label>
+            <input class="form-control" name="item_unit_net" placeholder="(auto)">
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  window.INCOME_PAGE_CFG = {
+    start: {{ start.isoformat()|tojson }},
+    end: {{ end.isoformat()|tojson }},
+    series: {{ (stats.series or [])|tojson }},
+    customers: {{ (customers_json or [])|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/pages/income_page.js', v='20260308_step5') }}"></script>
+{% endblock %}
+

@@ -1,0 +1,80 @@
+{% macro action_button(action) -%}
+  {% set variant = action.variant or 'outline' %}
+  {% if variant == 'primary' %}
+    {% set btn_class = 'btn btn-sm btn-primary' %}
+  {% elif variant == 'neo' %}
+    {% set btn_class = 'btn btn-sm btn-neo' %}
+  {% elif variant == 'soft' %}
+    {% set btn_class = 'btn btn-sm btn-neo-outline' %}
+  {% else %}
+    {% set btn_class = 'btn btn-sm btn-outline-secondary' %}
+  {% endif %}
+  {% set extra_class = action.class or '' %}
+  {% set icon = action.icon or '' %}
+  {% if action.href %}
+    <a class="{{ btn_class }} {{ extra_class }}" href="{{ action.href }}"{% if action.target %} target="{{ action.target }}"{% endif %}{% if action.rel %} rel="{{ action.rel }}"{% endif %}{% if action.id %} id="{{ action.id }}"{% endif %}{% if action.onclick %} onclick="{{ action.onclick }}"{% endif %}{% if action.toggle %} data-bs-toggle="{{ action.toggle }}"{% endif %}{% if action.target_id %} data-bs-target="{{ action.target_id }}"{% endif %}>
+      {% if icon %}<i class="bi {{ icon }} me-1"></i>{% endif %}{{ action.label }}
+    </a>
+  {% else %}
+    <button class="{{ btn_class }} {{ extra_class }}" type="{{ action.type or 'button' }}"{% if action.id %} id="{{ action.id }}"{% endif %}{% if action.onclick %} onclick="{{ action.onclick }}"{% endif %}{% if action.toggle %} data-bs-toggle="{{ action.toggle }}"{% endif %}{% if action.target_id %} data-bs-target="{{ action.target_id }}"{% endif %}>
+      {% if icon %}<i class="bi {{ icon }} me-1"></i>{% endif %}{{ action.label }}
+    </button>
+  {% endif %}
+{%- endmacro %}
+
+{% macro page_hero(title, subtitle='', actions=[], eyebrow='', badge='', compact=False) -%}
+<div class="premium-hero{% if compact %} premium-hero-compact{% endif %}">
+  <div class="premium-hero-copy">
+    {% if eyebrow %}<div class="premium-eyebrow">{{ eyebrow }}</div>{% endif %}
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="premium-title">{{ title }}</h1>
+      {% if badge %}<span class="badge text-bg-dark rounded-pill">{{ badge }}</span>{% endif %}
+    </div>
+    {% if subtitle %}<div class="premium-subtitle">{{ subtitle }}</div>{% endif %}
+  </div>
+  {% if actions %}
+    <div class="premium-actions">
+      {% for action in actions %}{{ action_button(action) }}{% endfor %}
+    </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi_grid(items, cols='4') -%}
+<div class="premium-kpi-grid premium-kpi-cols-{{ cols }}">
+  {% for item in items %}
+    <div class="premium-kpi-card{% if item.tone %} is-{{ item.tone }}{% endif %}">
+      <div class="premium-kpi-top">
+        <div class="premium-kpi-label">{% if item.icon %}<i class="bi {{ item.icon }} me-1"></i>{% endif %}{{ item.label }}</div>
+        {% if item.chip %}<span class="premium-kpi-chip">{{ item.chip }}</span>{% endif %}
+      </div>
+      <div class="premium-kpi-value">{{ item.value|safe }}</div>
+      {% if item.sub %}<div class="premium-kpi-sub">{{ item.sub }}</div>{% endif %}
+    </div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro section_intro(title, subtitle='', actions=[]) -%}
+<div class="premium-section-head">
+  <div>
+    <div class="premium-section-title">{{ title }}</div>
+    {% if subtitle %}<div class="premium-section-subtitle">{{ subtitle }}</div>{% endif %}
+  </div>
+  {% if actions %}
+    <div class="premium-actions premium-actions-inline">
+      {% for action in actions %}{{ action_button(action) }}{% endfor %}
+    </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro info_bar(items=[]) -%}
+{% if items %}
+<div class="premium-info-bar">
+  {% for item in items %}
+    <span class="premium-info-pill{% if item.tone %} is-{{ item.tone }}{% endif %}">{% if item.icon %}<i class="bi {{ item.icon }} me-1"></i>{% endif %}{{ item.text }}</span>
+  {% endfor %}
+</div>
+{% endif %}
+{%- endmacro %}

@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+{% block title %}Kalender · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-calendar3"></i>Kalender</h2>
+      <div class="text-muted small">Agenda aus Tasks, Zeiterfassung, Terminen / Buchungen und OPOS.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/tasks') }}"><i class="bi bi-check2-square me-1"></i>Aufgaben</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/time-tracking') }}"><i class="bi bi-stopwatch me-1"></i>Zeiterfassung</a>
+      <button class="btn btn-outline-secondary btn-sm" id="cPrev"><i class="bi bi-chevron-left"></i></button>
+      <button class="btn btn-outline-secondary btn-sm" id="cToday"><i class="bi bi-dot"></i>Heute</button>
+      <button class="btn btn-outline-secondary btn-sm" id="cNext"><i class="bi bi-chevron-right"></i></button>
+      <button class="btn btn-neo btn-sm" id="cReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Range</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1">Von</label>
+              <input class="form-control form-control-sm" type="date" id="cStart">
+            </div>
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1">Bis</label>
+              <input class="form-control form-control-sm" type="date" id="cEnd">
+            </div>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Badges</div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge text-bg-secondary" id="bAll">0</span>
+            <span class="badge text-bg-info" id="bTasks">0 Tasks</span>
+            <span class="badge text-bg-success" id="bTime">0 Zeit</span>
+            <span class="badge text-bg-primary" id="bAppts">0 Termine</span>
+            <span class="badge text-bg-warning text-dark" id="bOpos">0 OPOS</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="small text-muted">API: <code>/api/work/calendar/feed</code></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold" id="cTitle">Agenda</div>
+          <div class="mt-2" id="cList"><div class="text-muted small">Lade…</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .day{border:1px solid var(--border); border-radius:16px; padding:12px; margin-bottom:10px; background:rgba(255,255,255,0.03)}
+  .ev{border:1px solid rgba(255,255,255,0.10); border-radius:14px; padding:10px; background:rgba(0,0,0,0.14)}
+  .ev + .ev{margin-top:8px}
+  .ev-title{font-weight:700; line-height:1.15}
+  .ev-meta{font-size:.78rem; color:rgba(255,255,255,0.7)}
+</style>
+
+<script>
+(function(){
+  const startEl = document.getElementById('cStart');
+  const endEl = document.getElementById('cEnd');
+  const listEl = document.getElementById('cList');
+  const titleEl = document.getElementById('cTitle');
+  const bAll = document.getElementById('bAll');
+  const bTasks = document.getElementById('bTasks');
+  const bTime = document.getElementById('bTime');
+  const bAppts = document.getElementById('bAppts');
+  const bOpos = document.getElementById('bOpos');
+
+  // Deep link filters (e.g. from project detail)
+  const urlParams = new URLSearchParams(window.location.search || '');
+  const preProjectId = parseInt(urlParams.get('project_id') || '0');
+  const preCustomerId = parseInt(urlParams.get('customer_id') || '0');
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function iso(d){ return d.toISOString().slice(0,10); }
+  function parseIso(s){ try{ return new Date(s+'T00:00:00'); }catch(e){ return null; } }
+
+  function setRange(anchor){
+    const a = anchor || new Date();
+    const s = new Date(a); s.setDate(s.getDate()-7);
+    const e = new Date(a); e.setDate(e.getDate()+14);
+    startEl.value = iso(s);
+    endEl.value = iso(e);
+  }
+
+  async function load(){
+    const qs = new URLSearchParams({start: startEl.value, end: endEl.value});
+    if(preProjectId > 0) qs.set('project_id', String(preProjectId));
+    if(preCustomerId > 0) qs.set('customer_id', String(preCustomerId));
+    listEl.innerHTML = '<div class="text-muted small">Lade…</div>';
+    const r = await fetch('/api/work/calendar/feed?'+qs.toString(), {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok){ listEl.innerHTML = '<div class="text-danger small">Fehler beim Laden</div>'; return; }
+
+    const events = (j.events||[]).filter(x=>x.date);
+    const byDay = {};
+    let nT=0,nTi=0,nA=0,nO=0;
+
+    events.forEach(ev=>{
+      byDay[ev.date] = byDay[ev.date] || [];
+      byDay[ev.date].push(ev);
+      if(ev.kind==='task') nT++;
+      else if(ev.kind==='time') nTi++;
+      else if(ev.kind==='appointment') nA++;
+      else if(ev.kind==='open_item') nO++;
+    });
+
+    const days = Object.keys(byDay).sort();
+    bAll.textContent = String(events.length);
+    bTasks.textContent = nT + ' Tasks';
+    bTime.textContent = nTi + ' Zeit';
+    bAppts.textContent = nA + ' Termine';
+    bOpos.textContent = nO + ' OPOS';
+
+    const scope = (preProjectId>0 ? (' · Projekt #'+preProjectId) : '') + (preCustomerId>0 ? (' · Kunde #'+preCustomerId) : '');
+    titleEl.textContent = 'Agenda · ' + esc(startEl.value) + ' → ' + esc(endEl.value) + scope;
+
+    if(!days.length){
+      listEl.innerHTML = '<div class="text-muted small">Keine Events im Range.</div>';
+      return;
+    }
+
+    listEl.innerHTML = days.map(day=>{
+      const d = parseIso(day);
+      const label = d ? d.toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric'}) : day;
+      const rows = byDay[day] || [];
+      rows.sort((a,b)=> (a.kind||'').localeCompare(b.kind||''));
+      const items = rows.map(ev=>{
+        if(ev.kind==='task'){
+          const badge = ev.status==='done' ? 'success' : (ev.status==='archived' ? 'secondary' : 'info');
+          return `<div class="ev">
+            <div class="d-flex justify-content-between gap-2">
+              <div>
+                <div class="ev-title"><i class="bi bi-check2-square me-1"></i>${esc(ev.title||'Task')}</div>
+                <div class="ev-meta">Status: <span class="badge text-bg-${badge}">${esc(ev.status||'')}</span> · Prio: ${esc(ev.priority||'')}</div>
+              </div>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/tasks') }}?project_id=${preProjectId>0?preProjectId:0}&customer_id=${preCustomerId>0?preCustomerId:0}" title="Aufgaben öffnen"><i class="bi bi-box-arrow-up-right"></i></a>
+            </div>
+          </div>`;
+        }
+        if(ev.kind==='time'){
+          const mins = parseInt(ev.duration_min||0);
+          return `<div class="ev">
+            <div class="d-flex justify-content-between gap-2">
+              <div>
+                <div class="ev-title"><i class="bi bi-stopwatch me-1"></i>${esc(ev.title||'Zeit')}</div>
+                <div class="ev-meta">Dauer: ${Math.round(mins/60*100)/100}h${ev.is_running?' · <span class="badge text-bg-warning text-dark">läuft</span>':''}</div>
+              </div>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/time-tracking') }}?project_id=${preProjectId>0?preProjectId:0}&customer_id=${preCustomerId>0?preCustomerId:0}" title="Zeiterfassung öffnen"><i class="bi bi-box-arrow-up-right"></i></a>
+            </div>
+          </div>`;
+        }
+        if(ev.kind==='appointment'){
+          const st = ev.start_at ? new Date(ev.start_at).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
+          const en = ev.end_at ? new Date(ev.end_at).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
+          const c = ev.conflict_state==='blocked' ? 'danger' : (ev.conflict_state==='warning' ? 'warning text-dark' : 'primary');
+          return `<div class="ev">
+            <div class="d-flex justify-content-between gap-2">
+              <div>
+                <div class="ev-title"><i class="bi bi-calendar2-week me-1"></i>${esc(ev.title||'Termin')}</div>
+                <div class="ev-meta">${esc(ev.booking_type||'Buchung')} · ${esc(st)}${en?('–'+esc(en)):''}${ev.location_label?(' · '+esc(ev.location_label)):''} · <span class="badge text-bg-${c}">${esc(ev.conflict_state||'clear')}</span></div>
+              </div>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/appointments') }}" title="Buchungen öffnen"><i class="bi bi-box-arrow-up-right"></i></a>
+            </div>
+          </div>`;
+        }
+        // open items
+        const amt = (ev.amount_open||0).toFixed(2);
+        const t = ev.item_type==='payable' ? 'Payable' : 'Receivable';
+        return `<div class="ev">
+          <div class="d-flex justify-content-between gap-2">
+            <div>
+              <div class="ev-title"><i class="bi bi-bank me-1"></i>${esc(ev.title||'OPOS')}</div>
+              <div class="ev-meta">Typ: ${esc(t)} · Offen: <code>${amt}</code></div>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.dashboard_open_items') }}" title="OPOS öffnen"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>`;
+      }).join('');
+      return `<div class="day">
+        <div class="fw-semibold mb-2">${esc(label)} <span class="badge text-bg-secondary ms-2">${rows.length}</span></div>
+        ${items}
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('cReload')?.addEventListener('click', load);
+  document.getElementById('cToday')?.addEventListener('click', ()=>{ setRange(new Date()); load(); });
+  document.getElementById('cPrev')?.addEventListener('click', ()=>{
+    const a = parseIso(startEl.value) || new Date();
+    a.setDate(a.getDate()-14);
+    setRange(a);
+    load();
+  });
+  document.getElementById('cNext')?.addEventListener('click', ()=>{
+    const a = parseIso(endEl.value) || new Date();
+    a.setDate(a.getDate()+7);
+    setRange(a);
+    load();
+  });
+  [startEl, endEl].forEach(x=>x.addEventListener('change', load));
+
+  setRange(new Date());
+  load();
+})();
+</script>
+{% endblock %}

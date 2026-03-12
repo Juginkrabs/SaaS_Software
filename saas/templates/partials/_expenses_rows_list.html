@@ -1,0 +1,45 @@
+{% for r in rows %}
+              {% set gross = (r.gross_amount or 0) %}
+              {% set paid = (r.amount_paid or 0) %}
+              {% set open_amt = gross - paid %}
+              <tr>
+                <td class="text-muted small">{{ (r.invoice_date.isoformat() if r.invoice_date else (r.created_at.date().isoformat() if r.created_at else "")) }}</td>
+                <td class="fw-semibold">
+                  {{ r.supplier_name }}
+                  <div class="small text-muted">{{ r.description }}</div>
+                  <div class="small">
+                    {% if r.attachment_name %}
+                      <a href="{{ url_for('main.expense_attachment', expense_id=r.id) }}">Anhang</a>
+                      ·
+                    {% endif %}
+                    {% if r.document_id %}
+                      <span class="text-muted">Beleg #{{ r.document_id }}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td>{{ r.invoice_number }}</td>
+                <td>
+                  {% set st = (r.status or ("paid" if r.paid else "open")) %}
+                  {% if st == 'paid' %}
+                    <span class="badge text-bg-success">Bezahlt</span>
+                  {% elif st == 'partial' %}
+                    <span class="badge text-bg-warning">Teilbezahlt</span>
+                  {% elif st == 'draft' %}
+                    <span class="badge text-bg-secondary">Entwurf</span>
+                  {% elif st == 'canceled' %}
+                    <span class="badge text-bg-dark">Storniert</span>
+                  {% else %}
+                    <span class="badge text-bg-primary">Offen</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">{{ "%.2f"|format(gross) }} €</td>
+                <td class="text-end">{{ "%.2f"|format(open_amt if open_amt>0 else 0) }} €</td>
+                <td class="text-muted">{{ r.category }}</td>
+                <td class="text-end">
+                  <div class="btn-group">
+                    <button class="btn btn-sm btn-outline-primary" onclick="openExpense({{ r.id }})">Details</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteExpense({{ r.id }})">Löschen</button>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}

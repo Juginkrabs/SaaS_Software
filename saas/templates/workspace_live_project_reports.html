@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+{% block title %}Project Report Center · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-graph-up"></i>Project Report Center</h2>
+      <div class="text-muted small">Portfolio-Übersicht: Budget-Fortschritt, Earned/Unbilled, offene Tasks & Meilensteine, Alerts, Exporte.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="/workspace-live/work/projects"><i class="bi bi-kanban me-1"></i>Projekte</a>
+      <a class="btn btn-outline-secondary btn-sm" href="/workspace-live/work/project-portfolio"><i class="bi bi-grid-3x3-gap me-1"></i>Heatmap</a>
+      <button class="btn btn-outline-secondary btn-sm" id="prReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <a class="btn btn-outline-secondary btn-sm" id="prExportCsv" href="#"><i class="bi bi-filetype-csv me-1"></i>CSV Export</a>
+      <button class="btn btn-outline-warning btn-sm" id="prRunAlerts"><i class="bi bi-bell me-1"></i>Budget-Alerts → Tasks</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-3">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Filter</div>
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input class="form-control" id="prQ" placeholder="Projekt suchen…" autocomplete="off">
+            <button class="btn btn-outline-secondary" type="button" id="prClear"><i class="bi bi-x-lg"></i></button>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select form-select-sm" id="prStatus">
+              <option value="active" selected>Aktiv</option>
+              <option value="all">Alle</option>
+              <option value="archived">Archiv</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small text-muted mb-1">Sortierung</label>
+            <select class="form-select form-select-sm" id="prSort">
+              <option value="alerts" selected>Alerts (desc)</option>
+              <option value="pct_hours">Budget % Stunden (desc)</option>
+              <option value="pct_net">Budget % Netto (desc)</option>
+              <option value="unbilled">Unbilled (desc)</option>
+              <option value="name">Name (A-Z)</option>
+            </select>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            <span class="badge text-bg-secondary" id="prCount">0</span>
+            <span class="badge text-bg-danger" id="prCountAlerts">0 Alerts</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="small text-muted">
+            Datenbasis: Zeiterfassung (Earned/Unbilled) + Projekt-Meta (Budgets).<br>
+            Für volle Profit-Auswertung: im Projekt → Tab <b>Reports</b>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-9">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div id="prTopAlerts"></div>
+
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Projekt</th>
+                  <th class="text-end" style="width:140px">Budget h</th>
+                  <th class="text-end" style="width:140px">Budget Netto</th>
+                  <th class="text-end" style="width:120px">Unbilled</th>
+                  <th class="text-end" style="width:90px">Tasks</th>
+                  <th class="text-end" style="width:110px">MS</th>
+                  <th class="text-end" style="width:90px">Alerts</th>
+                  <th class="text-end" style="width:190px">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody id="prRows">
+                <tr><td colspan="8" class="text-muted small">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="small text-muted mt-2">
+            CSV: <code>/api/work/projects/report_overview.csv</code> · Budget Alerts: <code>/api/work/projects/budget_alerts/run_now</code>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const el = (id)=>document.getElementById(id);
+  const esc = (s)=>(''+(s??'')).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const toast = (msg)=>{ try{ window.toast ? window.toast(msg) : alert(msg); }catch(e){ alert(msg); } };
+
+  async function apiGet(url){
+    const r = await fetch(url, {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || 'Request fehlgeschlagen');
+    return j;
+  }
+  async function apiPost(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || 'Request fehlgeschlagen');
+    return j;
+  }
+
+  const fmtMoney = (v, cur='EUR') => {
+    try{ return new Intl.NumberFormat('de-DE', {style:'currency', currency: cur}).format(Number(v||0)); }
+    catch(e){ return (Number(v||0).toFixed(2)+' '+cur); }
+  };
+
+  let rows = [];
+
+  function sortRows(arr){
+    const s = el('prSort').value;
+    const a = [...arr];
+    if(s==='name') a.sort((x,y)=>(x.label||'').localeCompare(y.label||''));
+    else if(s==='pct_hours') a.sort((x,y)=>Number(y.pct_hours||0)-Number(x.pct_hours||0));
+    else if(s==='pct_net') a.sort((x,y)=>Number(y.pct_net||0)-Number(x.pct_net||0));
+    else if(s==='unbilled') a.sort((x,y)=>Number(y.unbilled_net||0)-Number(x.unbilled_net||0));
+    else a.sort((x,y)=>Number(y.alerts||0)-Number(x.alerts||0));
+    return a;
+  }
+
+  function progCell(pct){
+    const cl = pct>=100 ? 'bg-danger' : pct>=80 ? 'bg-warning' : 'bg-success';
+    const dark = pct>=80 && pct<100 ? 'text-dark' : '';
+    return `<div class="d-flex flex-column align-items-end gap-1">
+      <div class="small text-muted">${pct?pct.toFixed(0)+'%':'—'}</div>
+      <div class="progress" style="height:8px;width:120px;">
+        <div class="progress-bar ${cl} ${dark}" style="width:${Math.max(0,Math.min(100,pct||0))}%"></div>
+      </div>
+    </div>`;
+  }
+
+  function render(){
+    const tb = el('prRows');
+    const q = (el('prQ').value||'').trim().toLowerCase();
+    const list = sortRows(rows).filter(r => !q || (r.label||'').toLowerCase().includes(q));
+
+    el('prCount').textContent = String(list.length);
+    const alertCount = list.reduce((n,r)=>n + (Number(r.alerts||0)>0?1:0), 0);
+    el('prCountAlerts').textContent = `${alertCount} Alerts`;
+
+    const top = list.filter(r=>Number(r.alerts||0)>0).slice(0,3);
+    el('prTopAlerts').innerHTML = top.length ? top.map(r=>`<div class="alert alert-warning py-2 mb-2"><b>${esc(r.label)}</b> · Alerts: ${Number(r.alerts||0)} · Stunden ${Number(r.pct_hours||0).toFixed(0)}% · Netto ${Number(r.pct_net||0).toFixed(0)}%</div>`).join('') : '';
+
+    if(!list.length){
+      tb.innerHTML = `<tr><td colspan="8" class="text-muted small">Keine Projekte gefunden.</td></tr>`;
+      return;
+    }
+
+    tb.innerHTML = list.map(r=>{
+      const cur = r.currency||'EUR';
+      const badge = r.active ? 'success' : 'secondary';
+      const badgeTxt = r.active ? 'Aktiv' : 'Archiv';
+      const ms = `${Number(r.milestones_open||0)} / ${Number(r.milestones_overdue||0)}`;
+      const msCls = Number(r.milestones_overdue||0)>0 ? 'text-danger fw-semibold' : 'text-muted';
+      return `<tr>
+        <td>
+          <div class="fw-semibold">${esc(r.label||'')}</div>
+          <div class="text-muted small"><span class="badge text-bg-${badge}">${badgeTxt}</span></div>
+        </td>
+        <td class="text-end">
+          <div class="text-muted small">${Number(r.used_hours||0).toFixed(2)} / ${Number(r.budget_hours||0).toFixed(2)} h</div>
+          ${progCell(Number(r.pct_hours||0))}
+        </td>
+        <td class="text-end">
+          <div class="text-muted small">${fmtMoney(r.earned_net||0, cur)} / ${fmtMoney(r.budget_net||0, cur)}</div>
+          ${progCell(Number(r.pct_net||0))}
+        </td>
+        <td class="text-end">${fmtMoney(r.unbilled_net||0, cur)}</td>
+        <td class="text-end">${Number(r.open_tasks||0)}</td>
+        <td class="text-end ${msCls}">${ms}</td>
+        <td class="text-end">${Number(r.alerts||0)}</td>
+        <td class="text-end">
+          <div class="d-flex justify-content-end gap-2 flex-wrap">
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/work/projects/${Number(r.project_id||0)}"><i class="bi bi-eye"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/work/tasks?project_id=${Number(r.project_id||0)}"><i class="bi bi-list-check"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="/workspace-live/work/time-tracking?project_id=${Number(r.project_id||0)}"><i class="bi bi-stopwatch"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="/api/work/projects/report.pdf?project_id=${Number(r.project_id||0)}"><i class="bi bi-filetype-pdf"></i></a>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function load(){
+    try{
+      el('prRows').innerHTML = `<tr><td colspan="8" class="text-muted small">Lade…</td></tr>`;
+      const status = el('prStatus').value;
+      const j = await apiGet(`/api/work/projects/report_overview?status=${encodeURIComponent(status)}`);
+      rows = j.projects || [];
+      render();
+    }catch(e){
+      rows = [];
+      el('prRows').innerHTML = `<tr><td colspan="8" class="text-muted small">Fehler: ${esc(e.message||'')}</td></tr>`;
+    }
+  }
+
+  el('prReload').addEventListener('click', load);
+  el('prStatus').addEventListener('change', load);
+  el('prSort').addEventListener('change', render);
+  el('prQ').addEventListener('input', ()=>render());
+  el('prClear').addEventListener('click', ()=>{ el('prQ').value=''; render(); });
+
+  el('prExportCsv').addEventListener('click', (e)=>{ e.preventDefault();
+    const status = el('prStatus').value;
+    window.location.href = `/api/work/projects/report_overview.csv?status=${encodeURIComponent(status)}`;
+  });
+
+  el('prRunAlerts').addEventListener('click', async ()=>{
+    try{
+      const r = await apiPost('/api/work/projects/budget_alerts/run_now', {});
+      toast(`Budget-Alerts erstellt: ${Number(r.created||0)}`);
+    }catch(e){ toast('Fehler: '+(e.message||'')); }
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

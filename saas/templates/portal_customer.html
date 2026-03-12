@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Kundenportal{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-end justify-content-between flex-wrap gap-2">
+  <div>
+    <h1 class="h3 mb-1">Kundenportal</h1>
+    <div class="text-muted">Rechnungen &amp; Dokumente (read‑only).</div>
+  </div>
+</div>
+
+{% if not ok %}
+  <div class="alert alert-warning mt-3 rounded-4">
+    <div class="fw-semibold">Kein Zugriff</div>
+    <div class="small">{{ error }}</div>
+  </div>
+{% else %}
+
+<div class="card rounded-4 shadow-sm mt-3">
+  <div class="card-body">
+    <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+      <div>
+        <div class="fw-semibold">{{ customer.name }}</div>
+        <div class="text-muted small">Kontakt: {{ customer.email or '—' }}{% if customer.phone %} · {{ customer.phone }}{% endif %}</div>
+      </div>
+      <span class="badge text-bg-light border">Read‑only</span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-7">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="fw-semibold">Rechnungen</div>
+        <div class="text-muted small">Download als PDF. Bei Fragen bitte die Rechnungsnummer angeben.</div>
+
+        {% if invoices|length == 0 %}
+          <div class="text-muted small mt-2">Keine Rechnungen vorhanden.</div>
+        {% else %}
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Nr.</th>
+                  <th>Datum</th>
+                  <th>Status</th>
+                  <th class="text-end">Betrag</th>
+                  <th class="text-end">PDF</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for inv in invoices %}
+                <tr>
+                  <td class="fw-semibold">{{ inv.invoice_no }}</td>
+                  <td>{{ inv.invoice_date.isoformat() if inv.invoice_date else '—' }}</td>
+                  <td><span class="badge text-bg-light border">{{ inv.status }}</span></td>
+                  <td class="text-end">{{ "%.2f"|format(inv.gross_total or 0) }} {{ inv.currency or 'EUR' }}</td>
+                  <td class="text-end">
+                    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.portal_invoice_pdf', token=token, invoice_id=inv.id) }}">Download</a>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="fw-semibold">Dokumente</div>
+        <div class="text-muted small">Zusätzliche Belege, Verträge oder Anhänge.</div>
+
+        {% if documents|length == 0 %}
+          <div class="text-muted small mt-2">Keine Dokumente verknüpft.</div>
+        {% else %}
+          <div class="mt-2">
+            {% for d in documents %}
+              {% set v = ver_by.get(d.id) %}
+              <div class="d-flex align-items-start justify-content-between gap-2 py-2" style="border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);">
+                <div>
+                  <div class="fw-semibold">{{ d.title or d.doc_type }}</div>
+                  <div class="text-muted small">{{ d.doc_type }}{% if d.doc_date %} · {{ d.doc_date.isoformat() }}{% endif %}{% if v and v.original_filename %} · {{ v.original_filename }}{% endif %}</div>
+                </div>
+                <div class="text-end">
+                  {% if v %}
+                    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.portal_document_download', token=token, version_id=v.id) }}">Download</a>
+                  {% else %}
+                    <span class="text-muted small">—</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="fw-semibold">Zahlungsinformationen</div>
+        <div class="text-muted small">Bitte als Verwendungszweck die Rechnungsnummer angeben.</div>
+        <hr class="my-3">
+
+        <div class="small">
+          <div class="d-flex justify-content-between"><span class="text-muted">Empfänger</span><span class="fw-semibold">{{ company.name if company else '—' }}</span></div>
+          <div class="d-flex justify-content-between"><span class="text-muted">Bank</span><span class="fw-semibold">{{ prof.bank_name if prof else '—' }}</span></div>
+          <div class="d-flex justify-content-between"><span class="text-muted">IBAN</span><span class="fw-semibold">{{ prof.iban if prof else '—' }}</span></div>
+          <div class="d-flex justify-content-between"><span class="text-muted">BIC</span><span class="fw-semibold">{{ prof.bic if prof else '—' }}</span></div>
+        </div>
+
+        <div class="alert alert-secondary mt-3 mb-0 small">
+          Hinweis: Dieses Portal ist read‑only. Wenn etwas fehlt, bitte den Absender kontaktieren.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}

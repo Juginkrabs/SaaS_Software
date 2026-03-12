@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Gutschrift' if (invoice.doc_type or 'invoice') == 'credit' else 'Rechnung' }} {{ invoice.invoice_no }}{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="invoice-detail">
+{{ ui.page_hero(
+  ('Gutschrift' if (invoice.doc_type or 'invoice') == 'credit' else 'Rechnung') ~ ' · ' ~ (invoice.invoice_no or '—'),
+  'Workflow-Detail mit Zahlungsstand, Mahnstufen, Ratenplan sowie Angebots- und Auftragsbezug.',
+  actions=[
+    {'label':'Sales Workflow','href': url_for('main.workspace_live_sales_workflow'),'icon':'bi-diagram-3','variant':'outline'},
+    {'label':'Zu Rechnungen','href': url_for('main.workspace_page', page_code='sales/invoices'),'icon':'bi-grid-1x2','variant':'outline'},
+    {'label':'PDF','href': url_for('main.invoice_pdf', invoice_id=invoice.id),'icon':'bi-filetype-pdf','variant':'outline','target':'_blank','rel':'noopener'}
+  ],
+  eyebrow='Receivables Detail',
+  badge=(invoice.status or 'open')
+) }}
+
+{{ ui.info_bar([
+  {'text':'überfällig','icon':'bi-exclamation-triangle','tone':'danger'} if is_overdue else {'text':'im Zeitplan','icon':'bi-check2-circle','tone':'success'},
+  {'text':('Mahnstufe ' ~ (reminder_stage or 0)),'icon':'bi-bell'},
+  {'text':('Steuerfall ' ~ (invoice.tax_mode or 'standard')),'icon':'bi-percent'}
+]) }}
+
+{{ ui.kpi_grid([
+  {'label':'Rechnung gesamt','value': '%.2f %s'|format(invoice.gross_total or 0, invoice.currency or 'EUR'), 'sub':'inkl. USt', 'icon':'bi-receipt'},
+  {'label':'Bezahlt','value': '%.2f %s'|format(paid_total or 0, invoice.currency or 'EUR'), 'sub': (payment_pct or 0)|string ~ '%', 'icon':'bi-cash-coin','tone':'success'},
+  {'label':'Offen','value': '%.2f %s'|format(open_total or 0, invoice.currency or 'EUR'), 'sub': ('ohne Fälligkeit' if days_to_due is none else ((days_to_due * -1)|string ~ ' Tage überfällig') if days_to_due < 0 else 'heute fällig' if days_to_due == 0 else 'fällig in ' ~ days_to_due ~ ' Tagen'), 'icon':'bi-hourglass-split','tone':'danger' if is_overdue else 'info'},
+  {'label':'Nächster Schritt','value': next_action, 'sub': ('Gutschriften ' ~ '%.2f'|format(credited_total or 0)) if credited_total else ('Mahnstufe ' ~ (reminder_stage or 0)), 'icon':'bi-signpost-split'}
+], '4') }}
+
+<div class="card rounded-4 mb-3"><div class="card-body">
+  <div class="fw-semibold mb-2"><i class="bi bi-signpost-split me-1"></i>Workflow</div>
+  <div class="d-flex flex-wrap gap-2">
+    {% for step in workflow_steps %}
+      <div class="border rounded-pill px-3 py-2 {% if step.state == 'done' %}border-success text-success{% elif step.state == 'current' %}border-primary text-primary{% else %}text-muted{% endif %}">
+        <div class="fw-semibold small">{{ step.label }}</div>
+        <div class="small">{{ step.note }}</div>
+      </div>
+    {% endfor %}
+  </div>
+</div></div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card rounded-4 mb-3"><div class="card-body">
+      <div class="d-flex justify-content-between flex-wrap gap-3 mb-3">
+        <div>
+          <div class="fw-semibold">{{ invoice.customer_name or '—' }}</div>
+          <div class="text-muted small">{{ invoice.customer_address or '' }}</div>
+          <div class="text-muted small">{% if invoice.customer_email %}<span class="me-2"><i class="bi bi-envelope me-1"></i>{{ invoice.customer_email }}</span>{% endif %}{% if invoice.customer_phone %}<span><i class="bi bi-telephone me-1"></i>{{ invoice.customer_phone }}</span>{% endif %}</div>
+        </div>
+        <div class="text-end">
+          <div class="text-muted small">Rechnungsstatus</div>
+          <div class="fw-semibold">{{ invoice.status or 'open' }}</div>
+          <div class="small text-muted">Steuerfall {{ invoice.tax_mode or 'standard' }}</div>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0">
+          <thead><tr><th>Beschreibung</th><th>Kategorie</th><th class="text-end">Menge</th><th class="text-end">Einzel netto</th><th class="text-end">MwSt %</th><th class="text-end">Netto</th><th class="text-end">MwSt</th><th class="text-end">Brutto</th></tr></thead>
+          <tbody>
+            {% for it in items %}
+              <tr>
+                <td class="fw-semibold">{{ it.description }}</td>
+                <td class="text-muted">{{ it.category or '—' }}</td>
+                <td class="text-end">{{ '%.2f'|format(it.qty or 0) }}</td>
+                <td class="text-end">{{ '%.2f'|format(it.unit_price_net or 0) }}</td>
+                <td class="text-end">{{ '%.2f'|format(it.vat_rate or 0) }}</td>
+                <td class="text-end">{{ '%.2f'|format(it.net or 0) }}</td>
+                <td class="text-end">{{ '%.2f'|format(it.vat or 0) }}</td>
+                <td class="text-end fw-semibold">{{ '%.2f'|format(it.gross or 0) }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="8" class="text-muted">Keine Positionen.</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><td colspan="5" class="text-muted small">Summen</td><td class="text-end fw-semibold">{{ '%.2f'|format(invoice.net_total or 0) }}</td><td class="text-end fw-semibold">{{ '%.2f'|format(invoice.vat_total or 0) }}</td><td class="text-end fw-semibold">{{ '%.2f'|format(invoice.gross_total or 0) }}</td></tr></tfoot>
+        </table>
+      </div>
+      {% if invoice.notes %}<div class="mt-3"><div class="fw-semibold mb-1">Notizen</div><div class="text-muted" style="white-space:pre-wrap;">{{ invoice.notes }}</div></div>{% endif %}
+    </div></div>
+
+    {% if credit_notes %}
+      <div class="card rounded-4 mb-3"><div class="card-body"><div class="fw-semibold mb-2"><i class="bi bi-arrow-counterclockwise me-1"></i>Bereits erstellte Gutschriften</div>{% for c in credit_notes %}<a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color: rgba(255,255,255,.12)!important;" href="{{ url_for('main.invoice_detail', invoice_id=c.id) }}"><div class="d-flex justify-content-between gap-3"><div><div class="fw-semibold">{{ c.invoice_no }}</div><div class="small text-muted">{{ c.invoice_date.strftime('%d.%m.%Y') if c.invoice_date else '—' }}</div></div><div class="text-end"><div>{{ '%.2f'|format(c.gross_total or 0) }} {{ c.currency or 'EUR' }}</div><div class="small text-muted">{{ c.status }}</div></div></div></a>{% endfor %}<div class="small text-muted">Summe Gutschriften: {{ '%.2f'|format(credited_total or 0) }} {{ invoice.currency or 'EUR' }}</div></div></div>
+    {% endif %}
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card rounded-4 mb-3"><div class="card-body">
+      <div class="fw-semibold mb-2"><i class="bi bi-info-circle me-1"></i>Meta</div>
+      <div class="small text-muted">
+        <div><strong>Rechnungsdatum:</strong> {{ invoice.invoice_date.strftime('%d.%m.%Y') if invoice.invoice_date else '—' }}</div>
+        <div><strong>Fällig:</strong> {{ invoice.due_date.strftime('%d.%m.%Y') if invoice.due_date else '—' }}</div>
+        <div><strong>Währung:</strong> {{ invoice.currency or 'EUR' }}</div>
+        <div><strong>Steuerfall:</strong> {{ invoice.tax_mode or 'standard' }}</div>
+        {% if open_item %}<div><strong>OPOS:</strong> {{ open_item.status }} · offen {{ '%.2f'|format(open_item.amount_open or 0) }} {{ open_item.currency or invoice.currency or 'EUR' }}</div>{% endif %}
+        {% if original_invoice %}<div><strong>Original:</strong> <a href="{{ url_for('main.invoice_detail', invoice_id=original_invoice.id) }}">{{ original_invoice.invoice_no }}</a></div>{% endif %}
+      </div>
+    </div></div>
+
+    {% if quote_links %}
+      <div class="card rounded-4 mb-3"><div class="card-body"><div class="fw-semibold mb-2"><i class="bi bi-file-earmark-text me-1"></i>Angebotsbezug</div>{% for q in quote_links %}<a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color: rgba(255,255,255,.12)!important;" href="{{ url_for('main.quote_detail', quote_id=q.id) }}"><div class="d-flex justify-content-between gap-3"><div><div class="fw-semibold">{{ q.quote_no }}</div><div class="small text-muted">{{ q.status_label }}</div></div><div class="text-end"><div>{{ q.gross_total_fmt }}</div></div></div></a>{% endfor %}</div></div>
+    {% endif %}
+
+    {% if order_links %}
+      <div class="card rounded-4 mb-3"><div class="card-body"><div class="fw-semibold mb-2"><i class="bi bi-clipboard-data me-1"></i>Auftragsbezug</div>{% for o in order_links %}<a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color: rgba(255,255,255,.12)!important;" href="{{ url_for('main.sales_order_detail', order_id=o.id) }}"><div class="d-flex justify-content-between gap-3"><div><div class="fw-semibold">{{ o.order_no }}</div><div class="small text-muted">{{ o.status_label }}</div></div><div class="text-end"><div>{{ o.amount_fmt }}</div><div class="small text-muted">{{ o.percent }}%</div></div></div></a>{% endfor %}</div></div>
+    {% endif %}
+
+    {% if (invoice.doc_type or 'invoice') != 'credit' %}
+      <div class="card rounded-4 mb-3"><div class="card-body">
+        <div class="fw-semibold mb-2"><i class="bi bi-cash-stack me-1"></i>Zahlung erfassen</div>
+        <form id="invoicePaymentForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="invoice_id" value="{{ invoice.id }}">
+          <div class="col-6"><label class="form-label small text-muted">Datum</label><input class="form-control" type="date" name="date"></div>
+          <div class="col-6"><label class="form-label small text-muted">Betrag</label><input class="form-control" type="number" step="0.01" min="0" max="{{ open_total or 0 }}" name="amount" placeholder="{{ '%.2f'|format(open_total or 0) }}"></div>
+          <div class="col-6"><label class="form-label small text-muted">Methode</label><input class="form-control" name="method" placeholder="Bank / Karte / Bar"></div>
+          <div class="col-6"><label class="form-label small text-muted">Notiz</label><input class="form-control" name="note" placeholder="z.B. Teilzahlung"></div>
+          <div class="col-12 d-grid"><button class="btn btn-outline-success" type="submit"><i class="bi bi-plus-circle me-1"></i>Zahlung buchen</button></div>
+        </form>
+        <div id="invoicePaymentMsg" class="small mt-2"></div>
+      </div></div>
+
+      <div class="card rounded-4 mb-3"><div class="card-body">
+        <div class="fw-semibold mb-2"><i class="bi bi-bell me-1"></i>Mahnwesen</div>
+        <form id="invoiceReminderForm" class="row g-2 mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="invoice_id" value="{{ invoice.id }}">
+          <div class="col-4"><label class="form-label small text-muted">Stufe</label><select class="form-select" name="stage"><option value="">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+          <div class="col-4"><label class="form-label small text-muted">Kanal</label><select class="form-select" name="channel"><option value="internal">Intern</option><option value="email">E-Mail</option><option value="letter">Brief</option></select></div>
+          <div class="col-12"><label class="form-label small text-muted">Notiz</label><input class="form-control" name="note" placeholder="z.B. freundliche Zahlungserinnerung"></div>
+          <div class="col-12 d-grid"><button class="btn btn-outline-warning" type="submit"><i class="bi bi-bell me-1"></i>Erinnerung anlegen</button></div>
+        </form>
+        {% for r in reminder_rows %}
+          <div class="small border-bottom py-2" style="border-color: rgba(255,255,255,.08)!important;">
+            <div class="fw-semibold">Mahnstufe {{ r.stage }} · {{ r.channel }}</div>
+            <div class="text-muted">{{ r.created_label }}</div>
+            {% if r.note %}<div>{{ r.note }}</div>{% endif %}
+          </div>
+        {% else %}
+          <div class="small text-muted">Noch keine Erinnerungen/Mahnstufen erfasst.</div>
+        {% endfor %}
+        <div id="invoiceReminderMsg" class="small mt-2"></div>
+      </div></div>
+
+      <div class="card rounded-4 mb-3"><div class="card-body">
+        <div class="fw-semibold mb-2"><i class="bi bi-calendar-range me-1"></i>Ratenplan</div>
+        <form id="invoiceInstallmentsForm" class="row g-2 mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="invoice_id" value="{{ invoice.id }}">
+          <div class="col-4"><label class="form-label small text-muted">Anzahl</label><input class="form-control" type="number" min="2" max="24" name="count" value="3"></div>
+          <div class="col-4"><label class="form-label small text-muted">Erste Fälligkeit</label><input class="form-control" type="date" name="first_due" value="{{ invoice.due_date.isoformat() if invoice.due_date else '' }}"></div>
+          <div class="col-4"><label class="form-label small text-muted">Intervall</label><select class="form-select" name="interval"><option value="monthly">monatlich</option><option value="biweekly">14-tägig</option><option value="weekly">wöchentlich</option></select></div>
+          <div class="col-12 d-grid"><button class="btn btn-outline-info" type="submit"><i class="bi bi-calendar-plus me-1"></i>Ratenplan erzeugen</button></div>
+        </form>
+        {% for r in installment_rows %}
+          <div class="small border-bottom py-2" style="border-color: rgba(255,255,255,.08)!important;">
+            <div class="d-flex justify-content-between"><span>{{ r.due_label }}</span><span>{{ r.amount_fmt }}</span></div>
+            <div class="text-muted">Status {{ r.status }}{% if r.paid_amount_fmt %} · bezahlt {{ r.paid_amount_fmt }}{% endif %}</div>
+          </div>
+        {% else %}
+          <div class="small text-muted">Noch kein Ratenplan vorhanden.</div>
+        {% endfor %}
+        <div id="invoiceInstallmentsMsg" class="small mt-2"></div>
+      </div></div>
+
+      <div class="card rounded-4 mb-3"><div class="card-body"><div class="fw-semibold mb-2"><i class="bi bi-arrow-repeat me-1"></i>Gutschrift erzeugen</div><form method="post" action="{{ url_for('main.invoice_create_credit_note', invoice_id=invoice.id) }}" class="d-grid gap-2"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label class="form-label small text-muted">Grund / Notiz</label><textarea class="form-control" name="credit_reason" rows="3" placeholder="z.B. Storno, Reklamation, Kulanz, Minderleistung"></textarea><div class="border rounded-4 p-3" style="border-color: rgba(255,255,255,.12)!important;"><div class="fw-semibold mb-2">Teilgutschrift je Position</div><div class="small text-muted mb-2">Leer lassen = komplette verbleibende Rechnung gutschreiben.</div>{% for it in items %}<div class="mb-2"><label class="form-label small text-muted">{{ it.description }} · max {{ '%.2f'|format(it.qty or 0) }}</label><input class="form-control" type="number" min="0" max="{{ it.qty or 0 }}" step="0.01" name="credit_qty_{{ it.id }}"></div>{% endfor %}</div><button class="btn btn-outline-info" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i>Gutschrift erstellen</button></form></div></div>
+    {% endif %}
+
+    {% if payments %}<div class="card rounded-4"><div class="card-body"><div class="fw-semibold mb-2"><i class="bi bi-cash-stack me-1"></i>Zahlungen</div>{% for p in payments %}<div class="d-flex justify-content-between small border-bottom py-2" style="border-color: rgba(255,255,255,.08)!important;"><span>{{ p.date.strftime('%d.%m.%Y') if p.date else '—' }} · {{ p.method or '—' }}</span><span>{{ '%.2f'|format(p.amount or 0) }}</span></div>{% endfor %}</div></div>{% endif %}
+  </div>
+</div>
+
+<script>
+(() => {
+  async function submitAjax(formId, url, msgId){
+    const form = document.getElementById(formId);
+    if(!form) return;
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = document.getElementById(msgId);
+      if (msg) { msg.className = 'small mt-2 text-muted'; msg.textContent = 'Speichere …'; }
+      try {
+        const res = await fetch(url, { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
+        const data = await res.json();
+        if(!res.ok || !data.ok){ throw new Error(data.error || 'Aktion fehlgeschlagen'); }
+        if (msg) { msg.className = 'small mt-2 text-success'; msg.textContent = 'Gespeichert.'; }
+        window.location.reload();
+      } catch(err){
+        if (msg) { msg.className = 'small mt-2 text-danger'; msg.textContent = err.message || 'Fehler'; }
+      }
+    });
+  }
+  submitAjax('invoicePaymentForm', '{{ url_for("api.finance_invoice_add_payment") }}', 'invoicePaymentMsg');
+  submitAjax('invoiceReminderForm', '{{ url_for("api.finance_invoice_remind") }}', 'invoiceReminderMsg');
+  submitAjax('invoiceInstallmentsForm', '{{ url_for("api.finance_invoice_installments_create") }}', 'invoiceInstallmentsMsg');
+})();
+</script>
+</div>
+{% endblock %}

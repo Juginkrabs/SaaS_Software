@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Gutschriften{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Gutschriften</h1><div class="text-muted">Voll- und Teilgutschriften mit Rückbezug auf Originalrechnungen.</div></div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='sales/invoices') }}"><i class="bi bi-receipt me-1"></i>Zu Rechnungen</a>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Anzahl</div><div class="display-6">{{ counts.total }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Volumen</div><div class="h3 mb-0">{{ gross_total_fmt }}</div></div></div></div>
+</div>
+<form class="card rounded-4 mb-3" method="get">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-9"><label class="form-label small text-muted">Suche</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Gutschriftsnr., Kunde"></div>
+    <div class="col-md-3 d-grid"><button class="btn btn-neo" type="submit">Filtern</button></div>
+  </div>
+</form>
+<div class="card rounded-4">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0">
+        <thead><tr><th>Gutschrift</th><th>Kunde</th><th>Originalrechnung</th><th>Status</th><th>Betrag</th><th></th></tr></thead>
+        <tbody>{% for r in rows %}<tr><td><div class="fw-semibold">{{ r.invoice_no }}</div><div class="text-muted small">{{ r.invoice_date }}</div></td><td>{{ r.customer_name }}</td><td>{% if r.original_invoice_id %}<a href="{{ url_for('main.invoice_detail', invoice_id=r.original_invoice_id) }}">{{ r.original_invoice_no }}</a>{% else %}—{% endif %}</td><td><span class="badge text-bg-secondary">{{ r.status }}</span></td><td>{{ r.gross_total_fmt }}</td><td class="text-end"><a class="btn btn-sm btn-outline-info" href="{{ url_for('main.invoice_detail', invoice_id=r.id) }}">Öffnen</a></td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-5">Noch keine Gutschriften vorhanden.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

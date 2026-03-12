@@ -1,0 +1,1331 @@
+{% extends "base.html" %}
+{% block title %}Geld{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="money">
+{{ ui.page_hero(
+  'Geld',
+  'Bank, Belege, Journal, OPOS, Kasse und Exporte in einer vereinheitlichten Finanzoberfläche – auditnah und mandantenfähig.',
+  actions=[
+    {'label':'Legacy-TX CSV','href': url_for('api.export_transactions'),'icon':'bi-download','variant':'outline'},
+    {'label':'Ledger CSV','href': url_for('api.finance_export_ledger_csv'),'icon':'bi-journal-text','variant':'outline'},
+    {'label':'GoBD Export','href': url_for('api.finance_export_gobd_zip'),'icon':'bi-shield-check','variant':'outline'}
+  ],
+  eyebrow='Finance Hub',
+  badge=(accounts|length|string ~ ' Konten')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Legacy Cash','value': '%.2f €'|format(kpis.legacy_cash or 0), 'sub': 'Summe Transaktionen', 'icon':'bi-cash-stack'},
+  {'label':'Journal','value': '%.2f €'|format(kpis.ledger_sum or 0), 'sub': (ledger|length|string) ~ ' letzte Buchungen geladen', 'icon':'bi-journal-check'},
+  {'label':'Offene Posten','value': '%.2f €'|format(kpis.open_sum or 0), 'sub': (open_items|length|string) ~ ' aktuelle OPOS geladen', 'icon':'bi-hourglass-split'},
+  {'label':'Bank-Matching','value': (movements|length), 'sub': (documents|length|string) ~ ' Belege im Fokus', 'icon':'bi-bank','tone':'info'}
+], '4') }}
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="small text-muted">Legacy Cash (Summe Transaktionen)</div>
+        <div class="display-6 fw-semibold">{{ "%.2f"|format((kpis.legacy_cash or 0.0)) }} €</div>
+        <div class="small text-muted">Für schnelle Übersicht. Für Steuer/GoBD nutze Journal + Belege.</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="small text-muted">Journal (posted Summe)</div>
+        <div class="display-6 fw-semibold">{{ "%.2f"|format((kpis.ledger_sum or 0.0)) }} €</div>
+        <div class="small text-muted">Buchungen mit Hash‑Chain (tamper‑evident).</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="small text-muted">Offene Posten (OPOS)</div>
+        <div class="display-6 fw-semibold">{{ "%.2f"|format((kpis.open_sum or 0.0)) }} €</div>
+        <div class="small text-muted">Fälligkeiten & Zahlungseingänge verfolgen.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-2">
+  <div class="col-lg-3 d-none d-lg-block">
+    <div class="card rounded-4 shadow-sm finance-subnav sticky-lg-top" style="top: 88px;">
+      <div class="card-body p-2">
+        <div class="px-2 pt-2 pb-1 small text-muted">Finance Navigator</div>
+        <div class="list-group list-group-flush">
+          <a class="list-group-item finance-subnav-item" href="#overview"><i class="bi bi-grid-1x2 me-2"></i>Übersicht</a>
+          <div class="px-3 pt-2 pb-1 small text-muted">Mandant & Umsatz</div>
+          <a class="list-group-item finance-subnav-item" href="#company"><i class="bi bi-buildings me-2"></i>Mandant / Firma</a>
+          <a class="list-group-item finance-subnav-item" href="#revenue"><i class="bi bi-receipt me-2"></i>Umsatz & Rechnungen</a>
+          <a class="list-group-item finance-subnav-item" href="#journal2"><i class="bi bi-journal-check me-2"></i>Journal v2 (Soll/Haben)</a>
+          <a class="list-group-item finance-subnav-item" href="#assets"><i class="bi bi-pc-display-horizontal me-2"></i>Anlagen (AfA)</a>
+          <a class="list-group-item finance-subnav-item" href="#projects"><i class="bi bi-diagram-3 me-2"></i>Projekte & Kostenstellen</a>
+          <a class="list-group-item finance-subnav-item" href="#liquidity"><i class="bi bi-droplet-half me-2"></i>Liquidität</a>
+          <a class="list-group-item finance-subnav-item" href="#iks"><i class="bi bi-shield-lock me-2"></i>IKS / Kontrollen</a>
+          <a class="list-group-item finance-subnav-item" href="#bankapi"><i class="bi bi-plug me-2"></i>Bank API</a>
+
+          <div class="px-3 pt-2 pb-1 small text-muted">Bank & Belege</div>
+          <a class="list-group-item finance-subnav-item" href="#bank"><i class="bi bi-bank me-2"></i>Konten & Bank</a>
+          <a class="list-group-item finance-subnav-item" href="#import"><i class="bi bi-upload me-2"></i>Import & Abgleich</a>
+          <a class="list-group-item finance-subnav-item" href="#docs"><i class="bi bi-paperclip me-2"></i>Belege (GoBD)</a>
+          <a class="list-group-item finance-subnav-item" href="#ledger"><i class="bi bi-journal-text me-2"></i>Ledger (Legacy)</a>
+          <a class="list-group-item finance-subnav-item" href="#opos"><i class="bi bi-hourglass-split me-2"></i>OPOS</a>
+          <a class="list-group-item finance-subnav-item" href="#cash"><i class="bi bi-cash-stack me-2"></i>Kasse</a>
+          <a class="list-group-item finance-subnav-item" href="#tax"><i class="bi bi-percent me-2"></i>Steuern (UStVA)</a>
+          <a class="list-group-item finance-subnav-item" href="#export"><i class="bi bi-box-arrow-down me-2"></i>Exporte (DATEV/GoBD)</a>
+          <a class="list-group-item finance-subnav-item" href="#legacy"><i class="bi bi-clock-history me-2"></i>Legacy‑Transaktionen</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-9" id="financeMainTop">
+
+    <!-- Mobile: statt Mini-Punkte + Scroll eine klare Sektion-Auswahl -->
+    <div class="d-lg-none mb-3">
+      <div class="card rounded-4 shadow-sm finance-subnav">
+        <div class="card-body p-2">
+          <div class="d-flex align-items-center gap-2 px-2">
+            <i class="bi bi-compass"></i>
+            <select id="financeSectionSelect" class="form-select form-select-sm">
+              <option value="#overview">Übersicht</option>
+              <optgroup label="Mandant & Umsatz">
+                <option value="#company">Mandant / Firma</option>
+                <option value="#revenue">Umsatz & Rechnungen</option>
+                <option value="#journal2">Journal v2 (Soll/Haben)</option>
+                <option value="#assets">Anlagen (AfA)</option>
+                <option value="#projects">Projekte & Kostenstellen</option>
+                <option value="#liquidity">Liquidität</option>
+                <option value="#iks">IKS / Kontrollen</option>
+                <option value="#bankapi">Bank API</option>
+              </optgroup>
+              <optgroup label="Bank & Belege">
+                <option value="#bank">Konten & Bank</option>
+                <option value="#import">Import & Abgleich</option>
+                <option value="#docs">Belege (GoBD)</option>
+                <option value="#ledger">Ledger (Legacy)</option>
+                <option value="#opos">OPOS</option>
+                <option value="#cash">Kasse</option>
+                <option value="#tax">Steuern (UStVA)</option>
+                <option value="#export">Exporte (DATEV/GoBD)</option>
+                <option value="#legacy">Legacy‑Transaktionen</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="financePanels" class="finance-panels">
+
+    <section id="overview" class="finance-panel finance-section">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Übersicht</div>
+              <div class="small text-muted">Quick Actions + Status.</div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-secondary" href="#ledger"><i class="bi bi-plus-lg me-1"></i>Buchung</a>
+              <a class="btn btn-sm btn-outline-secondary" href="#docs"><i class="bi bi-paperclip me-1"></i>Beleg</a>
+              <a class="btn btn-sm btn-outline-secondary" href="#import"><i class="bi bi-upload me-1"></i>Import</a>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-md-6">
+              <div class="p-3 rounded-4 border" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+                <div class="small text-muted">GoBD‑Ready (MVP)</div>
+                <div class="fw-semibold">Hash‑Chain + Audit‑Trail</div>
+                <div class="small text-muted">Journal‑Buchungen & Änderungen werden nachvollziehbar protokolliert.</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="p-3 rounded-4 border" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+                <div class="small text-muted">DATEV‑Export (MVP)</div>
+                <div class="fw-semibold">Buchungsstapel CSV</div>
+                <div class="small text-muted">Für Steuerberater: Export aus „posted"‑Buchungen.</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    
+
+    <section id="company" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Mandant / Firma</div>
+              <div class="small text-muted">Multi‑Mandant: getrennte Finanzdaten pro Firma (active Mandant steuert Geld‑Modul).</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-6">
+              <div class="fw-semibold mb-2">Aktiver Mandant</div>
+              <div class="p-3 rounded-4 border" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                  <div>
+                    <div class="fw-semibold">{{ (active_company.name if active_company else '—') }}</div>
+                    <div class="small text-muted">USt‑ID: {{ (active_company.vat_id if active_company else '') }} · Branche: {{ (active_company.business_type if active_company else '') }}</div>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <select id="companySwitch" class="form-select form-select-sm" style="min-width: 240px;">
+                      {% for c in companies %}
+                        <option value="{{ c.id }}" {% if c.id == active_company_id %}selected{% endif %}>{{ c.name }}</option>
+                      {% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-outline-secondary" id="btnCompanySwitch"><i class="bi bi-arrow-left-right me-1"></i>Wechseln</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="fw-semibold mb-2">Neuen Mandanten anlegen</div>
+              <form id="companyCreateForm" class="row g-2 form-autolabel">
+                <div class="col-12">
+                  <input class="form-control" name="name" placeholder="Firmenname" required />
+                </div>
+                <div class="col-md-6">
+                  <input class="form-control" name="vat_id" placeholder="USt‑ID (optional)" />
+                </div>
+                <div class="col-md-6">
+                  <input class="form-control" name="tax_number" placeholder="Steuernummer (optional)" />
+                </div>
+                <div class="col-md-6">
+                  <input class="form-control" name="business_type" placeholder="Branche" />
+                </div>
+                <div class="col-md-6">
+                  <input class="form-control" name="address" placeholder="Adresse" />
+                </div>
+                <div class="col-12">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Mandant anlegen</button>
+                </div>
+              </form>
+              <div class="small text-muted mt-2">Tipp: Für Steuerberater getrennte Mandanten (z.B. mehrere GmbHs/Einzelunternehmer).</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="revenue" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Umsatz & Rechnungen</div>
+              <div class="small text-muted">Rechnungen mit Netto/Brutto/USt, OPOS‑Tracking + Bank‑Matching.</div>
+            </div>
+            <div class="d-flex gap-2">
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('api.finance_export_invoices_csv') }}"><i class="bi bi-download me-1"></i>Invoices CSV</a>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Neue Rechnung</div>
+              <form id="invoiceForm" class="row g-2 form-autolabel">
+                <div class="col-md-6">
+                  <input class="form-control" name="invoice_no" placeholder="Rechnungsnummer (leer=auto)" />
+                </div>
+                <div class="col-md-6">
+                  <input class="form-control" name="customer_name" placeholder="Kunde" required />
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="invoice_date" type="date" />
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="service_date" type="date" placeholder="Leistungsdatum" />
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="due_date" type="date" placeholder="Fällig" />
+                </div>
+
+                <div class="col-12">
+                  <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                    <div class="d-flex justify-content-between align-items-center">
+                      <div class="small text-muted">Positionen</div>
+                      <button class="btn btn-sm btn-outline-secondary" type="button" id="btnAddItem"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                    <div id="invoiceItems" class="mt-2"></div>
+                    <input type="hidden" name="items_json" id="invoiceItemsJson" />
+                  </div>
+                </div>
+
+                <div class="col-md-4">
+                  <input class="form-control" name="vat_rate" type="number" step="0.01" value="19" placeholder="USt %" />
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="currency" value="EUR" placeholder="Währung" />
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="customer_vat_id" placeholder="Kunden‑USt‑ID" />
+                </div>
+                <div class="col-12">
+                  <textarea class="form-control" name="notes" rows="2" placeholder="Notizen (optional)"></textarea>
+                </div>
+
+                <div class="col-12">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Rechnung speichern</button>
+                </div>
+              </form>
+              <div class="small text-muted mt-2">Beim Speichern wird automatisch OPOS (Forderung) + Journal v2 Buchung erzeugt.</div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Rechnungen</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>#</th><th>Datum</th><th>Kunde</th><th class="text-end">Netto</th><th class="text-end">USt</th><th class="text-end">Brutto</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="invoiceTable"></tbody>
+                </table>
+              </div>
+              <div class="small text-muted">Tipp: Bank‑Matching im Bereich „Import & Abgleich“.</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="journal2" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Journal v2 (Soll/Haben)</div>
+              <div class="small text-muted">Double‑Entry Buchungen + Hash‑Chain (tamper‑evident). Geeignet als Kern für Steuerberater‑Workflow.</div>
+            </div>
+            <div class="d-flex gap-2">
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('api.finance_export_journal2_csv') }}"><i class="bi bi-download me-1"></i>Journal v2 CSV</a>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Schnell‑Buchung</div>
+              <form id="journal2Form" class="row g-2 form-autolabel">
+                <div class="col-md-4"><input class="form-control" name="booking_date" type="date" /></div>
+                <div class="col-md-4"><input class="form-control" name="doc_date" type="date" /></div>
+                <div class="col-md-4"><input class="form-control" name="doc_no" placeholder="Belegnr." /></div>
+                <div class="col-12"><input class="form-control" name="text" placeholder="Buchungstext" required /></div>
+
+                <div class="col-12">
+                  <div class="border rounded-4 p-2" style="border-color: var(--border) !important; background: rgba(255,255,255,.02);">
+                    <div class="small text-muted mb-1">Zeilen (Soll/Haben) – 2‑Zeilen Standard</div>
+                    <div class="row g-2">
+                      <div class="col-6">
+                        <div class="small text-muted">Soll</div>
+                        <input class="form-control" id="j2_debit_acc" placeholder="Konto (z.B. 1200)" />
+                        <input class="form-control mt-2" id="j2_debit_amt" type="number" step="0.01" placeholder="Betrag" />
+                      </div>
+                      <div class="col-6">
+                        <div class="small text-muted">Haben</div>
+                        <input class="form-control" id="j2_credit_acc" placeholder="Konto (z.B. 8400)" />
+                        <input class="form-control mt-2" id="j2_credit_amt" type="number" step="0.01" placeholder="Betrag" />
+                      </div>
+                    </div>
+                    <input type="hidden" name="lines_json" id="journal2LinesJson" />
+                    <div class="small text-muted mt-2">Für komplexe Buchungen: JSON‑Zeilen im Browser‑Console/DevTools setzen oder erweitern.</div>
+                  </div>
+                </div>
+
+                <div class="col-12">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-check2-circle me-1"></i>Buchen</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Letzte Journal‑Einträge</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr><th>#</th><th>Datum</th><th>Text</th><th>Hash</th><th></th></tr>
+                  </thead>
+                  <tbody id="journal2Table"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="assets" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="fw-semibold">Anlagen (AfA)</div>
+          <div class="small text-muted">Anlagen erfassen + monatliche AfA‑Buchung (Pro).</div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Neue Anlage</div>
+              <form id="assetForm" class="row g-2 form-autolabel">
+                <div class="col-12"><input class="form-control" name="name" placeholder="Bezeichnung" required /></div>
+                <div class="col-md-4"><input class="form-control" name="acquisition_date" type="date" /></div>
+                <div class="col-md-4"><input class="form-control" name="net_cost" type="number" step="0.01" placeholder="Netto" /></div>
+                <div class="col-md-4"><input class="form-control" name="vat_rate" type="number" step="0.01" value="19" placeholder="USt %" /></div>
+                <div class="col-md-6"><input class="form-control" name="depreciation_years" type="number" value="3" placeholder="Nutzungsdauer (Jahre)" /></div>
+                <div class="col-md-6"><input class="form-control" name="start_depr_date" type="date" placeholder="AfA Start" /></div>
+                <div class="col-12"><textarea class="form-control" name="notes" rows="2" placeholder="Notizen"></textarea></div>
+                <div class="col-12"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Speichern</button></div>
+              </form>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Anlagen</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr><th>Name</th><th>Datum</th><th class="text-end">Netto</th><th class="text-end">Gebucht</th><th></th></tr>
+                  </thead>
+                  <tbody id="assetTable"></tbody>
+                </table>
+              </div>
+              <div class="small text-muted">AfA buchen: Button in der Tabelle (Pro).</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="projects" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="fw-semibold">Projekte & Kostenstellen</div>
+          <div class="small text-muted">Kosten & Erlöse sauber strukturieren (Project/Cost‑Center Tags in Journal v2).</div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Anlegen</div>
+              <form id="projectForm" class="row g-2 form-autolabel">
+                <div class="col-md-4"><input class="form-control" name="code" placeholder="Code" /></div>
+                <div class="col-md-8"><input class="form-control" name="name" placeholder="Projektname" required /></div>
+                <div class="col-12"><button class="btn btn-outline-secondary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>Projekt</button></div>
+              </form>
+              <hr class="my-3" />
+              <form id="costCenterForm" class="row g-2 form-autolabel">
+                <div class="col-md-4"><input class="form-control" name="code" placeholder="Code" /></div>
+                <div class="col-md-8"><input class="form-control" name="name" placeholder="Kostenstelle" required /></div>
+                <div class="col-12"><button class="btn btn-outline-secondary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>Kostenstelle</button></div>
+              </form>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Listen</div>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="small text-muted">Projekte</div>
+                  <ul class="list-group list-group-flush" id="projectList"></ul>
+                </div>
+                <div class="col-md-6">
+                  <div class="small text-muted">Kostenstellen</div>
+                  <ul class="list-group list-group-flush" id="costCenterList"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="liquidity" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Liquidität</div>
+              <div class="small text-muted">Cash, OPOS, Runway (Pro) + Forecast‑Basis.</div>
+            </div>
+            <button class="btn btn-sm btn-outline-primary" id="btnLoadLiquidity"><i class="bi bi-arrow-repeat me-1"></i>KPIs laden</button>
+          </div>
+
+          <div class="row g-3 mt-2" id="liqCards"></div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="iks" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">IKS / Kontrollen</div>
+              <div class="small text-muted">Automatische Checks (Pro): überfällige Rechnungen, offene Bank‑Zuordnung, OPOS‑Risiko.</div>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-outline-primary" id="btnRunControls"><i class="bi bi-play-fill me-1"></i>Checks starten</button>
+              <button class="btn btn-sm btn-outline-secondary" id="btnLoadControls"><i class="bi bi-arrow-repeat me-1"></i>Liste</button>
+            </div>
+          </div>
+
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Datum</th><th>Severity</th><th>Code</th><th>Message</th></tr></thead>
+              <tbody id="controlsTable"></tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="bankapi" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="fw-semibold">Bank API</div>
+          <div class="small text-muted">PSD2‑Sync (Premium) – im MVP als Stub/Platzhalter, später echte Provider‑Anbindung.</div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Verbinden</div>
+              <form id="bankApiConnectForm" class="row g-2 form-autolabel">
+                <div class="col-12">
+                  <select class="form-select" name="provider">
+                    <option value="PSD2">PSD2 (Generic)</option>
+                    <option value="Tink">Tink</option>
+                    <option value="finAPI">finAPI</option>
+                    <option value="Kontomatik">Kontomatik</option>
+                  </select>
+                </div>
+                <div class="col-12"><button class="btn btn-outline-primary" type="submit"><i class="bi bi-plug me-1"></i>Connect</button></div>
+              </form>
+            </div>
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Connections</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Provider</th><th>Status</th><th>Last Sync</th><th></th></tr></thead>
+                  <tbody id="bankApiTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+<section id="bank" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Konten & Bank</div>
+              <div class="small text-muted">Bankkonten anlegen + Details (BIC, Typ, Startsaldo).</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Bankkonto hinzufügen</div>
+              <form id="accForm" class="row g-2 form-autolabel">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-12">
+                  <input class="form-control" name="name" placeholder="Kontoname (z.B. Geschäftskonto)" required>
+                </div>
+                <div class="col-12">
+                  <input class="form-control" name="iban" placeholder="IBAN (optional)">
+                </div>
+                <div class="col-12">
+                  <input class="form-control" name="bank_name" placeholder="Bankname (optional)">
+                </div>
+                <div class="col-6">
+                  <input class="form-control" name="currency" value="EUR">
+                </div>
+                <div class="col-6 d-grid">
+                  <button class="btn btn-primary" type="submit">Speichern</button>
+                </div>
+              </form>
+
+              <div class="small text-muted mt-2">Hinweis: Details wie BIC/Typ/Startsaldo kannst du danach pro Konto speichern.</div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Konten</div>
+              <div class="accordion" id="accAccordion">
+                {% for a in accounts %}
+                  {% set det = account_details.get(a.id) %}
+                  <div class="accordion-item glass-acc">
+                    <h2 class="accordion-header" id="accH{{ a.id }}">
+                      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#accC{{ a.id }}" aria-expanded="false" aria-controls="accC{{ a.id }}">
+                        <div class="d-flex align-items-center justify-content-between w-100 gap-2">
+                          <div>
+                            <div class="fw-semibold">{{ a.name }}</div>
+                            <div class="small text-muted">{{ a.bank_name }} · {{ a.iban }} · {{ a.currency }}</div>
+                          </div>
+                          <span class="badge text-bg-light border">{{ det.account_type if det else "—" }}</span>
+                        </div>
+                      </button>
+                    </h2>
+                    <div id="accC{{ a.id }}" class="accordion-collapse collapse" aria-labelledby="accH{{ a.id }}" data-bs-parent="#accAccordion">
+                      <div class="accordion-body">
+                        <div class="d-flex justify-content-between flex-wrap gap-2">
+                          <div class="small text-muted">Erweiterte Konto‑Details (GoBD/Steuerberater‑Infos)</div>
+                          <button class="btn btn-sm btn-outline-danger" onclick="deleteAccount({{ a.id }})">Löschen</button>
+                        </div>
+
+                        <form class="row g-2 mt-1 form-autolabel" onsubmit="saveAccDetails(event, {{ a.id }})">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                          <input type="hidden" name="bank_account_id" value="{{ a.id }}">
+                          <div class="col-md-4">
+                            <input class="form-control" name="bic" placeholder="BIC" value="{{ det.bic if det else '' }}">
+                          </div>
+                          <div class="col-md-4">
+                            <select class="form-select" name="account_type">
+                              {% set t = det.account_type if det else 'Geschäftskonto' %}
+                              {% for opt in ['Geschäftskonto','Privat','Kreditkarte','PayPal','Kasse'] %}
+                                <option value="{{ opt }}" {% if opt==t %}selected{% endif %}>{{ opt }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                          <div class="col-md-4">
+                            <input class="form-control" name="opening_balance" placeholder="Startsaldo" value="{{ '%.2f'|format(det.opening_balance) if det else '' }}">
+                          </div>
+                          <div class="col-12">
+                            <textarea class="form-control" name="notes" rows="2" placeholder="Notizen (optional)">{{ det.notes if det else '' }}</textarea>
+                          </div>
+                          <div class="col-12 d-flex justify-content-between align-items-center">
+                            <div class="form-check">
+                              <input class="form-check-input" type="checkbox" name="active" id="accActive{{ a.id }}" {% if det is none or det.active %}checked{% endif %}>
+                              <label class="form-check-label" for="accActive{{ a.id }}">Aktiv</label>
+                            </div>
+                            <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-save me-1"></i>Details speichern</button>
+                          </div>
+                        </form>
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+                {% if accounts|length == 0 %}
+                  <div class="text-muted small">Noch keine Konten.</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="import" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Import & Abgleich</div>
+              <div class="small text-muted">Kontoauszüge importieren (CSV) → Zuordnung Ausgabe/Einnahme → Differenzen.</div>
+            </div>
+            <div class="small text-muted">Plan: <span class="badge plan-badge text-uppercase">{{ user.plan }}</span></div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Bank‑CSV Import (Pro)</div>
+              <div class="small text-muted mb-2">CSV Header: <code>date,description,amount</code> (optional: currency,counterparty,counterparty_iban,reference)</div>
+
+              <form id="importForm" class="row g-2 form-autolabel" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-12">
+                  <select class="form-select" name="bank_account_id" required>
+                    <option value="">Bankkonto wählen…</option>
+                    {% for a in accounts %}
+                      <option value="{{ a.id }}">{{ a.name }} ({{ a.currency }})</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-12">
+                  <input class="form-control" type="file" name="file" accept=".csv" required>
+                </div>
+                <div class="col-12 d-grid">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-upload me-1"></i>Import starten</button>
+                </div>
+                <div class="col-12">
+                  <div id="importResult" class="small text-muted"></div>
+                </div>
+              </form>
+
+              <hr class="my-3">
+
+              <div class="fw-semibold mb-2">Letzte Imports</div>
+              <div class="small text-muted">Für Audit/Revision: Datei‑Hash + Zeitpunkt.</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>Zeit</th>
+                      <th>Datei</th>
+                      <th class="text-end">Zeilen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for b in imports %}
+                      <tr>
+                        <td class="small text-muted">{{ b.imported_at.strftime('%Y-%m-%d %H:%M') if b.imported_at else '' }}</td>
+                        <td>
+                          <div class="fw-semibold">{{ b.original_filename }}</div>
+                          <div class="small text-muted">SHA256: {{ b.sha256[:12] }}…</div>
+                        </td>
+                        <td class="text-end">{{ b.row_count }}</td>
+                      </tr>
+                    {% endfor %}
+                    {% if imports|length == 0 %}
+                      <tr><td colspan="3" class="text-muted small">Noch keine Imports.</td></tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Abgleich (Reconcile) – Unmatched</div>
+              <div class="small text-muted">Wähle eine Ausgabe und verknüpfe mit Bank‑Umsatz. Differenz wird angezeigt.</div>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-outline-secondary" onclick="loadReconcileEnterprise()"><i class="bi bi-arrow-repeat me-1"></i>Unmatched laden</button>
+                <div id="reconcileHint" class="small text-muted"></div>
+              </div>
+              <div id="reconcileBox" class="mt-2"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="docs" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Belege (GoBD)</div>
+              <div class="small text-muted">Upload + SHA256 + Versionierung + Lock.</div>
+            </div>
+            <div class="small text-muted">Plan: Premium (für Download/Export)</div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Neuen Beleg anlegen</div>
+              <form id="docCreateForm" class="row g-2 form-autolabel" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-12">
+                  <input class="form-control" name="title" placeholder="Titel (z.B. Rechnung AWS 02/2026)">
+                </div>
+                <div class="col-6">
+                  <select class="form-select" name="doc_type">
+                    {% for opt in ['Beleg','Rechnung','Quittung','Vertrag','Sonstiges'] %}
+                      <option value="{{ opt }}">{{ opt }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-6">
+                  <input class="form-control" name="partner_name" placeholder="Partner (Lieferant/Kunde)">
+                </div>
+                <div class="col-6">
+                  <input class="form-control" name="doc_date" placeholder="Belegdatum YYYY-MM-DD">
+                </div>
+                <div class="col-6">
+                  <input class="form-control" name="total_gross" placeholder="Brutto (optional)">
+                </div>
+                <div class="col-12">
+                  <input class="form-control" type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required>
+                </div>
+                <div class="col-12 d-grid">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-paperclip me-1"></i>Beleg speichern</button>
+                </div>
+                <div class="col-12"><div id="docCreateResult" class="small text-muted"></div></div>
+              </form>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Letzte Belege</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>Titel</th>
+                      <th>Typ</th>
+                      <th>Version</th>
+                      <th class="text-end">Aktion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for d in documents %}
+                      {% set v = doc_versions.get(d.id) %}
+                      <tr>
+                        <td>
+                          <div class="fw-semibold">{{ d.title or ('Beleg #' ~ d.id) }}</div>
+                          <div class="small text-muted">{{ d.partner_name }} · {{ d.doc_date.isoformat() if d.doc_date else '' }} · {{ '%.2f'|format(d.total_gross or 0.0) }} {{ d.currency }}</div>
+                          {% if v %}<div class="small text-muted">SHA256: {{ v.sha256[:12] }}…</div>{% endif %}
+                        </td>
+                        <td><span class="badge text-bg-light border">{{ d.doc_type }}</span> {% if d.locked %}<span class="badge text-bg-light border">LOCK</span>{% endif %}</td>
+                        <td class="small">{% if v %}v{{ v.version_no }}{% else %}—{% endif %}</td>
+                        <td class="text-end">
+                          {% if v %}
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.document_version_download', version_id=v.id) }}"><i class="bi bi-download"></i></a>
+                          {% endif %}
+                          <button class="btn btn-sm btn-outline-primary" onclick="openDocVersionModal({{ d.id }})"><i class="bi bi-plus"></i></button>
+                          {% if not d.locked %}
+                            <button class="btn btn-sm btn-outline-warning" onclick="lockDoc({{ d.id }})"><i class="bi bi-lock"></i></button>
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                    {% if documents|length == 0 %}
+                      <tr><td colspan="4" class="text-muted small">Noch keine Belege.</td></tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="ledger" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Journal (Buchungen)</div>
+              <div class="small text-muted">Entwurf → Buchen (posted) → Storno (append‑only) + Hash‑Chain.</div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('api.finance_export_ledger_csv') }}"><i class="bi bi-download me-1"></i>Ledger CSV</a>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('api.finance_export_datev_csv') }}"><i class="bi bi-box-arrow-down me-1"></i>DATEV CSV</a>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Buchung erfassen</div>
+              <form id="ledgerForm" class="row g-2 form-autolabel">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-6"><input class="form-control" name="booking_date" placeholder="Buchungsdatum YYYY-MM-DD"></div>
+                <div class="col-6"><input class="form-control" name="doc_date" placeholder="Belegdatum YYYY-MM-DD"></div>
+                <div class="col-6"><input class="form-control" name="doc_no" placeholder="Belegnr."></div>
+                <div class="col-6"><input class="form-control" name="amount" placeholder="Brutto (+ Einnahme / - Ausgabe)" required></div>
+                <div class="col-6">
+                  <input class="form-control" name="konto" placeholder="Konto (z.B. 1200)" list="kontoList" required>
+                </div>
+                <div class="col-6">
+                  <input class="form-control" name="gegenkonto" placeholder="Gegenkonto (z.B. 8400)" list="kontoList" required>
+                </div>
+                <div class="col-6"><input class="form-control" name="tax_rate" placeholder="USt % (z.B. 19)"></div>
+                <div class="col-6"><input class="form-control" name="tax_key" placeholder="DATEV Steuerschlüssel (optional)"></div>
+                <div class="col-12"><input class="form-control" name="text" placeholder="Buchungstext"></div>
+                <div class="col-6"><input class="form-control" name="cost_center" placeholder="Kostenstelle (optional)"></div>
+                <div class="col-6"><input class="form-control" name="cost_unit" placeholder="Kostenträger (optional)"></div>
+                <div class="col-12 d-flex gap-2">
+                  <button class="btn btn-outline-secondary w-50" type="button" onclick="submitLedger('draft')"><i class="bi bi-save me-1"></i>Als Entwurf</button>
+                  <button class="btn btn-primary w-50" type="button" onclick="submitLedger('posted')"><i class="bi bi-check2-circle me-1"></i>Buchen</button>
+                </div>
+                <div class="col-12"><div id="ledgerResult" class="small text-muted"></div></div>
+              </form>
+
+              <datalist id="kontoList">
+                {% for k in chart_accounts %}
+                  <option value="{{ k.code }}">{{ k.skr }} · {{ k.code }} – {{ k.name }}</option>
+                {% endfor %}
+              </datalist>
+
+              <div class="small text-muted mt-2">Tipp: Einnahme → Konto 1200 / Gegenkonto 8400 (19%) · Ausgabe → Konto 4980 / Gegenkonto 1200.</div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Letzte Buchungen</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Datum</th>
+                      <th>Text</th>
+                      <th>Konto</th>
+                      <th class="text-end">Betrag</th>
+                      <th>Status</th>
+                      <th class="text-end">Aktion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for e in ledger %}
+                      <tr>
+                        <td class="fw-semibold">{{ e.entry_no }}</td>
+                        <td class="small text-muted">{{ e.booking_date.isoformat() if e.booking_date else '' }}</td>
+                        <td>
+                          <div class="fw-semibold">{{ e.text }}</div>
+                          <div class="small text-muted">Beleg: {{ e.doc_no }} · Hash: {% if e.entry_hash %}{{ e.entry_hash[:10] }}…{% else %}—{% endif %}</div>
+                        </td>
+                        <td class="small">{{ e.konto }} ↔ {{ e.gegenkonto }}</td>
+                        <td class="text-end fw-semibold {% if (e.amount or 0) < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(e.amount or 0.0) }} €</td>
+                        <td>
+                          {% if e.status == 'posted' %}
+                            <span class="badge text-bg-light border">POSTED</span>
+                          {% elif e.status == 'reversed' %}
+                            <span class="badge text-bg-light border">REVERSED</span>
+                          {% else %}
+                            <span class="badge text-bg-light border">DRAFT</span>
+                          {% endif %}
+                        </td>
+                        <td class="text-end">
+                          {% if e.status == 'draft' %}
+                            <button class="btn btn-sm btn-outline-primary" onclick="postLedger({{ e.id }})"><i class="bi bi-check2-circle"></i></button>
+                          {% endif %}
+                          {% if e.status == 'posted' %}
+                            <button class="btn btn-sm btn-outline-warning" onclick="reverseLedger({{ e.id }})"><i class="bi bi-arrow-counterclockwise"></i></button>
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                    {% if ledger|length == 0 %}
+                      <tr><td colspan="7" class="text-muted small">Noch keine Buchungen.</td></tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="opos" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">OPOS (Offene Posten)</div>
+              <div class="small text-muted">Forderungen & Verbindlichkeiten, Status „open/paid/cancelled".</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Offenen Posten anlegen</div>
+              <form id="oposForm" class="row g-2 form-autolabel">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-6">
+                  <select class="form-select" name="item_type">
+                    <option value="receivable">Forderung</option>
+                    <option value="payable">Verbindlichkeit</option>
+                  </select>
+                </div>
+                <div class="col-6"><input class="form-control" name="partner_name" placeholder="Partner"></div>
+                <div class="col-6"><input class="form-control" name="doc_no" placeholder="Belegnr."></div>
+                <div class="col-6"><input class="form-control" name="amount_total" placeholder="Betrag" required></div>
+                <div class="col-6"><input class="form-control" name="doc_date" placeholder="Belegdatum YYYY-MM-DD"></div>
+                <div class="col-6"><input class="form-control" name="due_date" placeholder="Fällig YYYY-MM-DD"></div>
+                <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Speichern</button></div>
+                <div class="col-12"><div id="oposResult" class="small text-muted"></div></div>
+              </form>
+            </div>
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Liste</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>Typ</th>
+                      <th>Partner</th>
+                      <th>Fällig</th>
+                      <th class="text-end">Offen</th>
+                      <th>Status</th>
+                      <th class="text-end">Aktion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for o in open_items %}
+                      <tr>
+                        <td><span class="badge text-bg-light border">{{ 'Forderung' if o.item_type=='receivable' else 'Verbindl.' }}</span></td>
+                        <td>
+                          <div class="fw-semibold">{{ o.partner_name }}</div>
+                          <div class="small text-muted">{{ o.doc_no }} · {{ o.doc_date.isoformat() if o.doc_date else '' }}</div>
+                        </td>
+                        <td class="small text-muted">{{ o.due_date.isoformat() if o.due_date else '' }}</td>
+                        <td class="text-end fw-semibold">{{ "%.2f"|format(o.amount_open or 0.0) }} €</td>
+                        <td>
+                          {% if o.status=='open' %}<span class="badge text-bg-light border">OPEN</span>{% endif %}
+                          {% if o.status=='paid' %}<span class="badge text-bg-light border">PAID</span>{% endif %}
+                          {% if o.status=='cancelled' %}<span class="badge text-bg-light border">CANCEL</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                          {% if o.status=='open' %}
+                            <button class="btn btn-sm btn-outline-primary" onclick="markOposPaid({{ o.id }})"><i class="bi bi-check2"></i></button>
+                            <button class="btn btn-sm btn-outline-warning" onclick="cancelOpos({{ o.id }})"><i class="bi bi-x"></i></button>
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                    {% if open_items|length == 0 %}
+                      <tr><td colspan="6" class="text-muted small">Noch keine offenen Posten.</td></tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="cash" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Kasse (Kassenbuch)</div>
+              <div class="small text-muted">Ein-/Auszahlungen, laufender Kassenbestand.</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Kassenbuch‑Eintrag</div>
+              <form id="cashForm" class="row g-2 form-autolabel">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-6"><input class="form-control" name="date" placeholder="Datum YYYY-MM-DD"></div>
+                <div class="col-6">
+                  <select class="form-select" name="entry_type">
+                    <option value="in">Einzahlung</option>
+                    <option value="out">Auszahlung</option>
+                  </select>
+                </div>
+                <div class="col-12"><input class="form-control" name="amount" placeholder="Betrag" required></div>
+                <div class="col-12"><input class="form-control" name="purpose" placeholder="Verwendungszweck"></div>
+                <div class="col-12"><input class="form-control" name="receipt_no" placeholder="Belegnr. (optional)"></div>
+                <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Speichern</button></div>
+                <div class="col-12"><div id="cashResult" class="small text-muted"></div></div>
+              </form>
+            </div>
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Letzte Einträge</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th>Datum</th>
+                      <th>Zweck</th>
+                      <th class="text-end">Betrag</th>
+                      <th class="text-end">Saldo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for c in cashbook %}
+                      <tr>
+                        <td class="small text-muted">{{ c.date.isoformat() if c.date else '' }}</td>
+                        <td>
+                          <div class="fw-semibold">{{ c.purpose }}</div>
+                          <div class="small text-muted">{{ c.receipt_no }}</div>
+                        </td>
+                        <td class="text-end fw-semibold {% if (c.amount or 0) < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(c.amount or 0.0) }} €</td>
+                        <td class="text-end small text-muted">{{ "%.2f"|format(c.balance_after or 0.0) }} €</td>
+                      </tr>
+                    {% endfor %}
+                    {% if cashbook|length == 0 %}
+                      <tr><td colspan="4" class="text-muted small">Noch keine Kassenbuch‑Einträge.</td></tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="tax" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Steuern (UStVA)</div>
+              <div class="small text-muted">Berechnung aus „posted"‑Buchungen (Heuristik: + = USt, − = Vorsteuer).</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">UStVA berechnen</div>
+              <form id="vatForm" class="row g-2 form-autolabel">
+                <div class="col-4"><input class="form-control" name="year" value="" placeholder="Jahr"></div>
+                <div class="col-4">
+                  <select class="form-select" name="type">
+                    <option value="month">Monat</option>
+                    <option value="quarter">Quartal</option>
+                  </select>
+                </div>
+                <div class="col-4"><input class="form-control" name="period" placeholder="1..12" value=""></div>
+                <div class="col-12 d-grid"><button class="btn btn-outline-primary" type="submit">Berechnen</button></div>
+              </form>
+              <div id="vatResult" class="mt-2"></div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="p-3 rounded-4 border" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+                <div class="fw-semibold">Hinweis (MVP)</div>
+                <div class="small text-muted">Für echte UStVA brauchst du Steuerkennzeichen je Buchung, Sonderfälle (Reverse Charge, igE, Drittland), und korrekte Kontierung. Das Framework ist vorbereitet (tax_rate/tax_key).</div>
+              </div>
+
+              <div class="p-3 rounded-4 border mt-3" style="border-color: var(--border) !important; background: rgba(255,255,255,.03);">
+                <div class="fw-semibold">Audit‑Trail</div>
+                <div class="small text-muted">Letzte Events (Auszug):</div>
+                <div class="mt-2 small">
+                  {% for a in audits[:6] %}
+                    <div class="d-flex justify-content-between border rounded-3 p-2 mb-2" style="border-color: var(--border) !important;">
+                      <div>
+                        <div class="fw-semibold">{{ a.entity_type }} · {{ a.action }}</div>
+                        <div class="text-muted">{{ a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else '' }} · {{ a.actor }}</div>
+                      </div>
+                      <div class="text-muted">{{ a.event_hash[:10] if a.event_hash else '' }}…</div>
+                    </div>
+                  {% endfor %}
+                  {% if audits|length == 0 %}
+                    <div class="text-muted">Noch keine Audit‑Events.</div>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="export" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-semibold">Exporte (DATEV / GoBD)</div>
+              <div class="small text-muted">Für Steuerberater & Archivierung.</div>
+              <div class="small text-muted mt-1">Pro‑Flow: <a href="{{ url_for('main.period_closing') }}">Periodenabschluss</a> · <a href="{{ url_for('main.account_mapping') }}">Konten‑Mapping</a></div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-6">
+              <div class="fw-semibold mb-2">GoBD Export (Premium)</div>
+              <div class="d-flex gap-2 flex-wrap">
+                <a class="btn btn-outline-secondary" href="{{ url_for('api.finance_export_audit_csv') }}"><i class="bi bi-clock-history me-1"></i>Audit CSV</a>
+                <a class="btn btn-outline-secondary" href="{{ url_for('api.finance_export_ledger_csv') }}"><i class="bi bi-journal-text me-1"></i>Ledger CSV</a>
+                <a class="btn btn-outline-secondary" href="{{ url_for('api.finance_export_gobd_zip') }}"><i class="bi bi-file-zip me-1"></i>ZIP Export</a>
+              </div>
+              <div class="small text-muted mt-2">ZIP enthält: ledger.csv, audit.csv, documents_manifest.csv.</div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="fw-semibold mb-2">DATEV Buchungsstapel (Premium, MVP)</div>
+              <form class="row g-2 form-autolabel" onsubmit="downloadDatev(event)">
+                <div class="col-4"><input class="form-control" name="start" placeholder="Start YYYY-MM-DD"></div>
+                <div class="col-4"><input class="form-control" name="end" placeholder="Ende YYYY-MM-DD"></div>
+                <div class="col-4">
+                  <select class="form-select" name="skr">
+                    <option value="SKR03">SKR03</option>
+                    <option value="SKR04">SKR04</option>
+                  </select>
+                </div>
+                <div class="col-12 d-grid gap-2">
+                  <button class="btn btn-outline-primary" type="submit"><i class="bi bi-box-arrow-down me-1"></i>DATEV CSV downloaden</button>
+                  <button class="btn btn-outline-secondary" type="button" id="btnDatevZip"><i class="bi bi-file-zip me-1"></i>DATEV + Belege (ZIP)</button>
+                </div>
+                <div class="col-12"><div class="small text-muted">ZIP enthält: Buchungsstapel + Belege (wenn vorhanden) + Manifest.</div></div>
+                <div class="col-12"><div id="datevHint" class="small text-muted"></div></div>
+              </form>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <section id="legacy" class="finance-panel finance-section mt-3">
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div>
+              <div class="fw-semibold">Legacy‑Transaktionen</div>
+              <div class="small text-muted">Schnell erfassen + Export. (Für Compliance: Journal + Belege.)</div>
+            </div>
+            <input class="form-control form-control-sm w-auto" id="tableFilter" placeholder="Filter…">
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-5">
+              <div class="fw-semibold mb-2">Transaktion manuell erfassen</div>
+              <form id="txForm" class="row g-2 form-autolabel">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="col-md-4">
+                  <input class="form-control" name="date" placeholder="YYYY-MM-DD">
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="amount" placeholder="Betrag (z.B. 120 oder -80)" required>
+                </div>
+                <div class="col-md-4">
+                  <input class="form-control" name="category" placeholder="Kategorie">
+                </div>
+                <div class="col-12">
+                  <input class="form-control" name="description" placeholder="Beschreibung">
+                </div>
+                <div class="col-12">
+                  <button class="btn btn-primary" type="submit">Speichern</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="fw-semibold mb-2">Transaktionen</div>
+
+              {% if not tx_all and tx_has_more %}
+                <div class="alert alert-info py-2 px-3 mb-2" role="status" style="border-radius: var(--radius-lg); background: rgba(13,110,253,.08); border-color: rgba(13,110,253,.18);">
+                  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="small">
+                      <i class="bi bi-speedometer2 me-1"></i>
+                      Performance‑Modus: Es werden die <b>neuesten {{ tx_limit }}</b> Transaktionen angezeigt, damit die Seite nicht hängt.
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                      <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.money', tx_limit=2000) }}">Mehr</a>
+                      <a class="btn btn-sm btn-primary" href="{{ url_for('main.money', tx_all=1) }}">Alle laden</a>
+                    </div>
+                  </div>
+                </div>
+              {% elif tx_all and (txs|length > (tx_limit or 800)) %}
+                <div class="alert alert-secondary py-2 px-3 mb-2" role="status" style="border-radius: var(--radius-lg); background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.10);">
+                  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="small"><i class="bi bi-check2-circle me-1"></i>Alle Transaktionen geladen.</div>
+                    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.money') }}">Zurück zur Performance‑Ansicht</a>
+                  </div>
+                </div>
+              {% endif %}
+
+              <div class="table-responsive">
+                <table class="table table-sm align-middle" id="dataTable">
+                  <thead>
+                    <tr>
+                      <th>Datum</th>
+                      <th>Beschreibung</th>
+                      <th>Kategorie</th>
+                      <th>Betrag</th>
+                      <th>Quelle</th>
+                      <th class="text-end">Aktion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for t in txs %}
+                    <tr>
+                      <td>{{ t.date.isoformat() if t.date else "" }}</td>
+                      <td class="fw-semibold">{{ t.description }}</td>
+                      <td>{{ t.category }}</td>
+                      <td class="{% if (t.amount or 0) < 0 %}text-danger{% else %}text-success{% endif %} fw-semibold">
+                        {{ "%.2f"|format(t.amount or 0) }} €
+                      </td>
+                      <td><span class="badge text-bg-light border">{{ t.source }}</span></td>
+                      <td class="text-end">
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteTx({{ t.id }})">Löschen</button>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+                {% if txs|length == 0 %}
+                  <div class="text-muted small">Noch keine Transaktionen.</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    </div>
+
+  </div>
+</div>
+
+
+<!-- Modal: Add Document Version -->
+<div class="modal fade" id="docVersionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content glass-modal">
+      <div class="modal-header">
+        <h5 class="modal-title">Neue Version hochladen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="docVersionForm" class="row g-2 form-autolabel" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="document_id" id="docVersionDocumentId" value="">
+          <div class="col-12">
+            <input class="form-control" type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required>
+          </div>
+          <div class="col-12">
+            <input class="form-control" name="note" placeholder="Notiz (optional)">
+          </div>
+          <div class="col-12 d-grid">
+            <button class="btn btn-outline-primary" type="submit">Upload</button>
+          </div>
+          <div class="col-12"><div id="docVersionResult" class="small text-muted"></div></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.MONEY_PAGE_CFG = {
+    pricingUrl: {{ url_for('main.pricing')|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/pages/money_page.js', v='20260308_step5') }}"></script>
+{% endblock %}
+

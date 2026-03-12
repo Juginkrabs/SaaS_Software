@@ -1,0 +1,904 @@
+{% extends 'base.html' %}
+{% block title %}Beleg-Inbox{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Beleg-Inbox</h2>
+      <div class="text-muted small">Upload-Queue für Belege (PDF/JPG/PNG) <b>und E‑Rechnungen</b> (XRechnung XML / ZUGFeRD‑PDF), Analyse (XML/PDF‑Text), Vorschläge, Matching mit Bankumsätzen und 1‑Klick-Konvertierung in Ausgaben – branchenneutral & Custom‑Fields‑fähig.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-sm" id="riReload">Neu laden</button>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.expenses') }}">Ausgaben</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.money') }}">Bank / Money</a>
+    </div>
+  </div>
+
+  {% if (user.plan or 'basic') != 'premium' %}
+  <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+    <i class="bi bi-shield-lock mt-1"></i>
+    <div>
+      <div class="fw-semibold">Beleg-Inbox ist ein Premium-Modul.</div>
+      <div class="small">Du kannst die Oberfläche ansehen, aber Upload/Analyse/Beleg-Download sind erst im <b>Premium</b>-Plan aktiv.</div>
+      <div class="mt-2"><a class="btn btn-sm btn-primary" href="{{ url_for('main.pricing') }}">Upgrade ansehen</a></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Belege</div><div class="fs-4 fw-semibold" id="riKpiTotal">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Neu</div><div class="fs-4 fw-semibold" id="riKpiNew">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Analysiert</div><div class="fs-4 fw-semibold" id="riKpiAnalyzed">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Umgewandelt (Ausgabe)</div><div class="fs-4 fw-semibold" id="riKpiConverted">0</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Archiv</div><div class="fs-4 fw-semibold" id="riKpiArchived">0</div></div></div></div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>Upload</div>
+      <div class="small text-muted">Tipp: XRechnung/ZUGFeRD wird automatisch strukturiert erkannt. PDFs liefern zusätzlich Text‑Preview. <span id="riOcrHint">OCR wird geprüft…</span></div>
+    </div>
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-lg-6">
+          <div id="riDrop" class="p-3 rounded border border-secondary-subtle" style="border-style:dashed; cursor:pointer;">
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-cloud-arrow-up fs-4"></i>
+              <div>
+                <div class="fw-semibold">Datei hier ablegen oder klicken</div>
+                <div class="small text-muted">PDF/JPG/PNG/XML · max. 10MB</div>
+              </div>
+            </div>
+            <input type="file" class="d-none" id="riFile" accept=".pdf,.png,.jpg,.jpeg,.xml,.eml,application/pdf,image/*,application/xml,text/xml,message/rfc822">
+          </div>
+          <div class="small mt-2" id="riUploadMsg"></div>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label class="form-label">Belegtyp</label>
+          <select class="form-select" id="riUpDocType">
+            <option>Beleg</option>
+            <option>Quittung</option>
+            <option>Rechnung</option>
+            <option>Vertrag</option>
+            <option>Sonstiges</option>
+          </select>
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label class="form-label">Währung</label>
+          <select class="form-select" id="riUpCurrency">
+            <option value="EUR">EUR</option>
+            <option value="USD">USD</option>
+            <option value="CHF">CHF</option>
+            <option value="GBP">GBP</option>
+          </select>
+        </div>
+        <div class="col-lg-2">
+          <label class="form-label">Titel (optional)</label>
+          <input class="form-control" id="riUpTitle" placeholder="z.B. Amazon Februar">
+        </div>
+
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>E‑Mail Import</div>
+      <div class="small text-muted">Optional: Belege per E‑Mail (.eml) oder per Mailhook senden – landet direkt in der Inbox.</div>
+    </div>
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-lg-8">
+          <label class="form-label">Mailhook URL (für Inbound‑Parser / Automationen)</label>
+          <div class="input-group">
+            <input class="form-control" id="riMailhookUrl" readonly value="">
+            <button class="btn btn-outline-secondary" type="button" id="riCopyMailhook"><i class="bi bi-clipboard"></i></button>
+          </div>
+          <div class="small text-muted mt-2">Du kannst auch einfach <b>.eml</b> Dateien oben hochladen. Anhänge werden automatisch als einzelne Inbox‑Items angelegt.</div>
+        </div>
+        <div class="col-lg-4">
+          <button class="btn btn-outline-primary w-100" type="button" id="riRotateToken"><i class="bi bi-arrow-repeat"></i> Token rotieren</button>
+          <div class="small mt-2" id="riMailhookMsg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+          <div class="fw-semibold">Inbox</div>
+          <div class="small text-muted" id="riResultInfo">—</div>
+        </div>
+        <div class="card-body">
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-7">
+              <label class="form-label">Suche</label>
+              <input class="form-control" id="riSearch" placeholder="Partner, Titel, Notiz...">
+            </div>
+            <div class="col-5">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="riStatus">
+                <option value="all">Alle</option>
+                <option value="new">Neu</option>
+                <option value="analyzed">Analysiert</option>
+                <option value="converted">Converted</option>
+                <option value="archived">Archiv</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="list-group" id="riList"></div>
+          <div class="small mt-2" id="riListMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div class="fw-semibold">Detail</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-secondary btn-sm" id="riAnalyzeBtn" disabled><i class="bi bi-lightning-charge"></i> Analyse</button>
+            <button class="btn btn-outline-secondary btn-sm" id="riSaveBtn" disabled><i class="bi bi-save"></i> Speichern</button>
+            <button class="btn btn-primary btn-sm" id="riConvertBtn" disabled><i class="bi bi-arrow-repeat"></i> → Ausgabe</button>
+          </div>
+        </div>
+        <div class="card-body" id="riDetail">
+          <div class="text-muted">Wähle links einen Beleg aus – oder lade oben einen hoch.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.CSRF_TOKEN = "{{ csrf_token }}";
+</script>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = window.CSRF_TOKEN;
+  const initialSelected = Number('{{ selected_item_id|default("") }}' || 0) || null;
+
+  const state = {
+    items: [],
+    selectedId: initialSelected,
+    defs: [],
+    matches: [],
+  };
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) {
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) {
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      e.payload = j;
+      throw e;
+    }
+    return j;
+  };
+
+
+  async function initCapabilities(){
+    try{
+      const j = await apiGet('/api/system/capabilities');
+      const o = j.capabilities?.ocr || {};
+      const el = document.getElementById('riOcrHint');
+      if(el){
+        if(o.available){
+          el.textContent = `OCR aktiv (${o.engine || 'tesseract'})`;
+        }else{
+          el.textContent = 'OCR optional (Tesseract installieren)';
+        }
+      }
+    }catch(e){
+      const el = document.getElementById('riOcrHint');
+      if(el) el.textContent = 'OCR Status unbekannt';
+    }
+  }
+
+  async function loadMailhook(){
+    const urlEl = document.getElementById('riMailhookUrl');
+    if(!urlEl) return;
+    try{
+      const j = await apiGet('/api/purchases/receipts-inbox/email-token');
+      const rel = j.mailhook_url || '';
+      const abs = rel ? (window.location.origin + rel) : '';
+      urlEl.value = abs;
+      msg('riMailhookMsg', 'bereit', true);
+    }catch(e){
+      urlEl.value = '';
+      msg('riMailhookMsg', e.message || 'nicht verfügbar', false);
+    }
+  }
+
+  function msg(id, t, ok=true){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.textContent = t || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  }
+
+  document.getElementById('riCopyMailhook')?.addEventListener('click', async () => {
+    const el = document.getElementById('riMailhookUrl');
+    if(!el || !el.value) return;
+    try{ await navigator.clipboard.writeText(el.value); msg('riMailhookMsg','kopiert'); }catch{ msg('riMailhookMsg','konnte nicht kopieren', false); }
+  });
+
+  document.getElementById('riRotateToken')?.addEventListener('click', async () => {
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    try{
+      const j = await apiPost('/api/purchases/receipts-inbox/email-token/rotate', fd);
+      const rel = j.mailhook_url || '';
+      const abs = rel ? (window.location.origin + rel) : '';
+      const el = document.getElementById('riMailhookUrl');
+      if(el) el.value = abs;
+      msg('riMailhookMsg','Token rotiert');
+    }catch(e){
+      msg('riMailhookMsg', e.message || 'Fehler', false);
+    }
+  });
+
+  const setMsg = (sel, txt, ok=true) => {
+    const el = $(sel); if (!el) return;
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  const fmtMoney = (v, cur='EUR') => {
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur || 'EUR' }).format(Number(v||0)); }
+    catch { return `${Number(v||0).toFixed(2)} ${cur||'EUR'}`; }
+  };
+  const dt = (iso) => iso ? String(iso).slice(0,10) : '';
+
+  function badge(status){
+    const s = String(status||'new');
+    if(s==='new') return '<span class="badge text-bg-secondary">neu</span>';
+    if(s==='analyzed') return '<span class="badge text-bg-info">analysiert</span>';
+    if(s==='converted') return '<span class="badge text-bg-success">ausgabe</span>';
+    if(s==='archived') return '<span class="badge text-bg-dark">archiv</span>';
+    return `<span class="badge text-bg-secondary">${esc(s)}</span>`;
+  }
+
+  function updateKpis(k){
+    $('#riKpiTotal').textContent = String(Number(k?.total||0));
+    $('#riKpiNew').textContent = String(Number(k?.new||0));
+    $('#riKpiAnalyzed').textContent = String(Number(k?.analyzed||0));
+    $('#riKpiConverted').textContent = String(Number(k?.converted||0));
+    $('#riKpiArchived').textContent = String(Number(k?.archived||0));
+  }
+
+  function selected(){
+    return state.items.find(x => Number(x.id) === Number(state.selectedId)) || null;
+  }
+
+  function renderList(){
+    const box = $('#riList');
+    if(!box) return;
+    if(!state.items.length){
+      box.innerHTML = '';
+      $('#riResultInfo').textContent = '0';
+      $('#riListMsg').textContent = 'Keine Belege. Lade oben einen hoch.';
+      return;
+    }
+    $('#riListMsg').textContent = '';
+    $('#riResultInfo').textContent = `${state.items.length}`;
+    box.innerHTML = state.items.map(it => {
+      const d = it.document || {};
+      const active = Number(it.id) === Number(state.selectedId);
+      const title = d.title || '(ohne Titel)';
+      const partner = d.partner_name || '—';
+      const amount = fmtMoney(d.total_gross || 0, d.currency || 'EUR');
+      const extra = it.expense_id ? ' · Ausgabe ✓' : '';
+      return `
+        <button type="button" class="list-group-item list-group-item-action ${active?'active':''}" data-id="${it.id}">
+          <div class="d-flex justify-content-between gap-2">
+            <div class="text-truncate"><div class="fw-semibold text-truncate">${esc(partner)}</div><div class="small text-truncate">${esc(title)}</div></div>
+            <div class="text-end">
+              <div class="small">${badge(it.status)}${extra}</div>
+              <div class="fw-semibold">${esc(amount)}</div>
+              <div class="small text-muted">${esc(dt(d.doc_date) || dt(it.created_at) || '')}</div>
+            </div>
+          </div>
+        </button>
+      `;
+    }).join('');
+    box.querySelectorAll('[data-id]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.selectedId = Number(b.dataset.id);
+        state.matches = [];
+        renderList();
+        renderDetail();
+      });
+    });
+  }
+
+  function customFieldInput(def, value){
+    const k = def.field_key;
+    const id = `cf_${k}`;
+    const label = def.label || k;
+    const req = def.is_required && def.is_active;
+    const help = def.help_text || '';
+    const ph = def.placeholder || '';
+    const t = (def.field_type || 'text').toLowerCase();
+    const dv = (value ?? def.default_value ?? '');
+
+    if(t === 'checkbox'){
+      const checked = (dv === true) || String(dv).toLowerCase() in {'1':1,'true':1,'yes':1,'on':1,'ja':1};
+      return `
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="${esc(id)}" data-cf="${esc(k)}" ${checked?'checked':''}>
+            <label class="form-check-label" for="${esc(id)}">${esc(label)}${req?' *':''}</label>
+          </div>
+          ${help?`<div class="small text-muted">${esc(help)}</div>`:''}
+        </div>
+      `;
+    }
+    if(t === 'select'){
+      const opts = (def.options || []).map(o => String(o));
+      return `
+        <div class="col-md-6">
+          <label class="form-label">${esc(label)}${req?' *':''}</label>
+          <select class="form-select" id="${esc(id)}" data-cf="${esc(k)}">
+            <option value=""></option>
+            ${opts.map(o => `<option value="${esc(o)}" ${(String(dv)===o)?'selected':''}>${esc(o)}</option>`).join('')}
+          </select>
+          ${help?`<div class="small text-muted">${esc(help)}</div>`:''}
+        </div>
+      `;
+    }
+    if(t === 'multiselect'){
+      const opts = (def.options || []).map(o => String(o));
+      const current = Array.isArray(dv) ? dv.map(String) : String(dv||'').split(',').map(s=>s.trim()).filter(Boolean);
+      return `
+        <div class="col-md-6">
+          <label class="form-label">${esc(label)}${req?' *':''}</label>
+          <select class="form-select" id="${esc(id)}" data-cf="${esc(k)}" multiple>
+            ${opts.map(o => `<option value="${esc(o)}" ${current.includes(o)?'selected':''}>${esc(o)}</option>`).join('')}
+          </select>
+          ${help?`<div class="small text-muted">${esc(help)} (Mehrfachauswahl)</div>`:''}
+        </div>
+      `;
+    }
+    const type = (t === 'number') ? 'number' : (t === 'date') ? 'date' : 'text';
+    const val = (type==='date') ? String(dv||'').slice(0,10) : String(dv ?? '');
+    return `
+      <div class="col-md-6">
+        <label class="form-label">${esc(label)}${req?' *':''}</label>
+        <input class="form-control" type="${type}" id="${esc(id)}" data-cf="${esc(k)}" placeholder="${esc(ph)}" value="${esc(val)}">
+        ${help?`<div class="small text-muted">${esc(help)}</div>`:''}
+      </div>
+    `;
+  }
+
+  function readCustomFields(){
+    const obj = {};
+    document.querySelectorAll('[data-cf]').forEach(el => {
+      const key = el.dataset.cf;
+      if(!key) return;
+      if(el.tagName === 'SELECT' && el.multiple){
+        obj[key] = Array.from(el.selectedOptions || []).map(o => o.value);
+      } else if(el.type === 'checkbox'){
+        obj[key] = !!el.checked;
+      } else {
+        obj[key] = el.value;
+      }
+    });
+    return obj;
+  }
+
+  function renderDetail(){
+    const it = selected();
+    const box = $('#riDetail');
+    if(!it){
+      $('#riAnalyzeBtn').disabled = true;
+      $('#riSaveBtn').disabled = true;
+      $('#riConvertBtn').disabled = true;
+      box.innerHTML = '<div class="text-muted">Kein Beleg ausgewählt.</div>';
+      return;
+    }
+    $('#riAnalyzeBtn').disabled = false;
+    $('#riSaveBtn').disabled = false;
+    $('#riConvertBtn').disabled = false;
+
+    const d = it.document || {};
+    const meta = it.meta || {};
+    const sugg = meta.suggestions || {};
+    const parse = it.parse || {};
+    const einv = meta.einvoice || {};
+    const einvFmt = String(einv.format || parse.format || '').trim();
+    const hasEinvoice = !!einvFmt;
+    const einvXmlUrl = `/api/purchases/receipts-inbox/einvoice_xml?item_id=${encodeURIComponent(it.id)}`;
+    const cfs = meta.custom_fields || {};
+    const canPreview = !!d.view_url;
+
+    const previewHtml = canPreview ? `
+      <div class="ratio ratio-16x9 rounded border border-secondary-subtle overflow-hidden">
+        <iframe src="${esc(d.view_url)}" title="Beleg Preview" style="border:0"></iframe>
+      </div>
+    ` : `<div class="text-muted small">Kein Preview verfügbar (oder kein Premium). Nutze „Download“.</div>`;
+
+    const defActive = (state.defs || []).filter(x => x.is_active);
+    const cfHtml = defActive.length ? `
+      <div class="mt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Custom Fields (branchenneutral)</div>
+          <div class="small text-muted">werden beim Erstellen der Ausgabe mitgespeichert</div>
+        </div>
+        <div class="row g-2 mt-1" id="riCustomFields">
+          ${defActive.map(def => customFieldInput(def, cfs[def.field_key])).join('')}
+        </div>
+      </div>
+    ` : `<div class="mt-3 text-muted small">Keine Custom Fields definiert (optional in Settings → Custom Fields).</div>`;
+
+    box.innerHTML = `
+      <div class="row g-3">
+        <div class="col-lg-6">
+          ${previewHtml}
+          <div class="d-flex gap-2 flex-wrap mt-2">
+            ${d.download_url ? `<a class="btn btn-outline-secondary btn-sm" href="${esc(d.download_url)}"><i class="bi bi-download"></i> Download</a>` : ''}
+            ${d.view_url ? `<a class="btn btn-outline-secondary btn-sm" href="${esc(d.view_url)}" target="_blank"><i class="bi bi-box-arrow-up-right"></i> Preview</a>` : ''}
+            ${hasEinvoice ? `<a class="btn btn-outline-secondary btn-sm" href="${esc(einvXmlUrl)}"><i class="bi bi-filetype-xml"></i> XML</a>` : ''}
+            ${it.expense_id ? `<a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.expenses') }}"><i class="bi bi-receipt"></i> Ausgaben öffnen</a>` : ''}
+            <button class="btn btn-outline-danger btn-sm" id="riArchiveBtn"><i class="bi bi-archive"></i> Archivieren</button>
+          </div>
+
+          ${hasEinvoice ? `
+          <div class="mt-3 p-3 rounded border border-secondary-subtle" style="background: rgba(255,255,255,.02)">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div>
+                <div class="fw-semibold">E‑Rechnung erkannt</div>
+                <div class="small text-muted">${esc(einvFmt)}${(parse.invoice_no||sugg.invoice_number)?` · ${esc(parse.invoice_no||sugg.invoice_number)}`:''}</div>
+              </div>
+              ${(parse.hints && parse.hints.multi_rate) ? `<span class="badge text-bg-warning text-dark">Mehrere Steuersätze</span>` : ''}
+            </div>
+            <div class="row g-2 mt-2">
+              <div class="col-6">
+                <div class="small text-muted">Rechnungsdatum</div>
+                <div class="fw-semibold">${esc(parse.invoice_date||dt(d.doc_date)||'')}</div>
+              </div>
+              <div class="col-6">
+                <div class="small text-muted">Fällig</div>
+                <div class="fw-semibold">${esc(parse.due_date||sugg.einvoice_due_date||'')}</div>
+              </div>
+              <div class="col-4">
+                <div class="small text-muted">Netto</div>
+                <div class="fw-semibold">${esc(fmtMoney(parse.net_total||sugg.einvoice_net_total||0, (parse.currency||d.currency||'EUR')))}</div>
+              </div>
+              <div class="col-4">
+                <div class="small text-muted">USt</div>
+                <div class="fw-semibold">${esc(fmtMoney(parse.vat_total||sugg.einvoice_vat_total||0, (parse.currency||d.currency||'EUR')))}</div>
+              </div>
+              <div class="col-4">
+                <div class="small text-muted">Brutto</div>
+                <div class="fw-semibold">${esc(fmtMoney(parse.gross_total||sugg.einvoice_gross_total||d.total_gross||0, (parse.currency||d.currency||'EUR')))}</div>
+              </div>
+              ${(parse.seller_name || d.partner_name) ? `<div class="col-12"><div class="small text-muted">Lieferant</div><div class="fw-semibold">${esc(parse.seller_name||d.partner_name||'')}</div></div>` : ''}
+              ${(parse.buyer_name) ? `<div class="col-12"><div class="small text-muted">Empfänger</div><div class="fw-semibold">${esc(parse.buyer_name||'')}</div></div>` : ''}
+              ${(parse.hints && Array.isArray(parse.hints.vat_rates) && parse.hints.vat_rates.length) ? `<div class="col-12"><div class="small text-muted">USt‑Sätze</div><div class="fw-semibold">${esc(parse.hints.vat_rates.join('%, '))}%</div></div>` : ''}
+            </div>
+          </div>
+          ` : ''}
+          <div class="mt-3">
+            <div class="fw-semibold">${hasEinvoice ? 'PDF‑Text‑Preview (zusätzlich)' : 'Analyse‑Preview (PDF)'}</div>
+            <div class="small text-muted">Best‑effort Text aus PDF (kein OCR für Bilder in dieser Version).</div>
+            <pre class="small mt-1 p-2 rounded border border-secondary-subtle" style="max-height:220px; overflow:auto; white-space:pre-wrap;">${esc(it.extracted_preview || '')}</pre>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <form id="riForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="${esc(csrf)}">
+            <input type="hidden" name="item_id" value="${it.id}">
+            <div class="col-12">
+              <label class="form-label">Titel</label>
+              <input class="form-control" name="title" value="${esc(d.title||'')}" placeholder="z.B. Quittung Tankstelle">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Belegtyp</label>
+              <select class="form-select" name="doc_type">
+                ${['Beleg','Quittung','Rechnung','Vertrag','Sonstiges'].map(x => `<option ${((d.doc_type||'Beleg')===x)?'selected':''}>${x}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Währung</label>
+              <select class="form-select" name="currency">
+                ${['EUR','USD','CHF','GBP'].map(x => `<option value="${x}" ${((d.currency||'EUR')===x)?'selected':''}>${x}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-7">
+              <label class="form-label">Lieferant / Partner</label>
+              <input class="form-control" name="partner_name" value="${esc(d.partner_name||'')}" placeholder="z.B. Amazon EU Sarl">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label">Belegdatum</label>
+              <input class="form-control" name="doc_date" type="date" value="${esc(dt(d.doc_date)||'')}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Brutto</label>
+              <input class="form-control" name="total_gross" inputmode="decimal" value="${esc(String(d.total_gross ?? ''))}" placeholder="z.B. 49,99">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Notiz</label>
+              <input class="form-control" name="note" value="${esc(it.note||'')}" placeholder="optional">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Rechnungsnummer</label>
+              <input class="form-control" name="invoice_number" value="${esc(sugg.invoice_number||parse.invoice_no||'')}" placeholder="z.B. RE-2026-001">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Typ (Ausgabe)</label>
+              <select class="form-select" name="invoice_type">
+                ${['Rechnung','Beleg','Eingangsrechnung','Gutschrift','Vertrag','Sonstiges'].map(x => `<option ${((sugg.invoice_type||'Rechnung')===x)?'selected':''}>${x}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Zahlungsart</label>
+              <input class="form-control" name="payment_method" value="${esc(sugg.payment_method||'')}" placeholder="Bank, Karte, Bar, PayPal">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Beschreibung (Ausgabe)</label>
+              <input class="form-control" name="description" value="${esc(sugg.description||d.title||'')}" placeholder="z.B. AWS Februar 2026">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notizen (Ausgabe)</label>
+              <textarea class="form-control" name="notes" rows="2" placeholder="optional">${esc(sugg.notes||'')}</textarea>
+            </div>
+            <div class="col-12">
+              <div class="p-2 rounded border border-secondary-subtle" style="background: rgba(255,255,255,.02)">
+                <div class="fw-semibold small mb-1">Steuer‑Sonderfälle (optional)</div>
+                <div class="d-flex flex-wrap gap-3">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="riRc" name="reverse_charge" ${(sugg.reverse_charge ?? false) ? 'checked' : ''}>
+                    <label class="form-check-label" for="riRc">Reverse Charge</label>
+                  </div>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="riEu" name="intra_community" ${(sugg.intra_community ?? false) ? 'checked' : ''}>
+                    <label class="form-check-label" for="riEu">EU / igE</label>
+                  </div>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="riImp" name="third_country_customs" ${(sugg.third_country_customs ?? false) ? 'checked' : ''}>
+                    <label class="form-check-label" for="riImp">Import / Drittland‑Zoll</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12"><hr class="my-2"></div>
+            <div class="col-12 d-flex justify-content-between align-items-center">
+              <div class="fw-semibold">Vorschläge → Ausgabe</div>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="riMatchesBtn"><i class="bi bi-link-45deg"></i> Bank‑Matches</button>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Kategorie</label>
+              <input class="form-control" name="category" value="${esc(sugg.category||'')}" placeholder="z.B. Büro / Marketing">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Tags</label>
+              <input class="form-control" name="tags" value="${esc(sugg.tags||'')}" placeholder="SaaS, Marketing, ...">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">SKR Konto</label>
+              <input class="form-control" name="account_konto" value="${esc(sugg.account_konto||'')}" placeholder="z.B. 4930">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Tax Key</label>
+              <input class="form-control" name="tax_key" value="${esc(sugg.tax_key||'')}" placeholder="V19">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Zahlungsziel (Tage)</label>
+              <input class="form-control" type="number" min="0" max="365" name="payment_terms_days" value="${esc(String(sugg.payment_terms_days ?? 14))}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Projekt</label>
+              <input class="form-control" name="project" value="${esc(sugg.project||'')}" placeholder="optional">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Kostenstelle</label>
+              <input class="form-control" name="cost_center" value="${esc(sugg.cost_center||'')}" placeholder="optional">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">USt‑Satz (nur für Split)</label>
+              <input class="form-control" name="vat_rate" inputmode="decimal" value="${esc(String(sugg.vat_rate ?? 19.0))}" placeholder="19">
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="riVatDed" name="input_vat_deductible" ${(sugg.input_vat_deductible ?? true) ? 'checked' : ''}>
+                <label class="form-check-label" for="riVatDed">Vorsteuerabzug</label>
+              </div>
+            </div>
+          </form>
+
+          ${cfHtml}
+
+          <div class="mt-3" id="riMatchesBox" style="display:none">
+            <div class="fw-semibold">Bank‑Match Vorschläge</div>
+            <div class="small text-muted">Score basiert auf Betrag, Datum-Nähe und Text‑Ähnlichkeit (best‑effort).</div>
+            <div class="table-responsive mt-2">
+              <table class="table table-sm align-middle">
+                <thead><tr><th>Score</th><th>Datum</th><th>Betrag</th><th>Text</th><th style="width:1%"></th></tr></thead>
+                <tbody id="riMatchesTbody"></tbody>
+              </table>
+            </div>
+            <div class="small" id="riMatchesMsg"></div>
+          </div>
+
+          <div class="small mt-3" id="riDetailMsg"></div>
+        </div>
+      </div>
+    `;
+
+    // Wire actions
+    $('#riArchiveBtn')?.addEventListener('click', archiveSelected);
+    $('#riMatchesBtn')?.addEventListener('click', loadMatches);
+
+    // Convert/Save/Analyze buttons use header buttons
+  }
+
+  async function loadCustomFieldDefs(){
+    try{
+      const res = await apiGet('/api/settings/custom-fields?entity_type=expense');
+      state.defs = (res.definitions || []).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+    }catch(e){
+      state.defs = [];
+    }
+  }
+
+  async function loadList(){
+    const q = ($('#riSearch')?.value || '').trim();
+    const st = ($('#riStatus')?.value || 'all').trim();
+    const url = `/api/purchases/receipts-inbox/list?q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`;
+    try{
+      const res = await apiGet(url);
+      state.items = res.items || [];
+      updateKpis(res.kpis || {});
+      if(!state.selectedId && state.items.length) state.selectedId = Number(state.items[0].id);
+      // If selected no longer exists, pick first
+      if(state.selectedId && !state.items.some(x=>Number(x.id)===Number(state.selectedId))) state.selectedId = state.items.length ? Number(state.items[0].id) : null;
+      renderList();
+      renderDetail();
+    }catch(e){
+      setMsg('#riListMsg', e.message || 'Fehler', false);
+    }
+  }
+
+  async function uploadFile(file){
+    if(!file) return;
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('file', file);
+    fd.append('doc_type', $('#riUpDocType').value || 'Beleg');
+    fd.append('currency', $('#riUpCurrency').value || 'EUR');
+    fd.append('title', ($('#riUpTitle').value || '').trim());
+    setMsg('#riUploadMsg', 'Upload…');
+    try{
+      const res = await apiPost('/api/purchases/receipts-inbox/upload', fd);
+      setMsg('#riUploadMsg', 'Upload ✓');
+      state.selectedId = Number(res.item_id);
+      await loadList();
+    }catch(e){
+      const hint = (e.status === 403) ? ' → Upgrade nötig (Premium).' : '';
+      setMsg('#riUploadMsg', (e.message || 'Fehler') + hint, false);
+    }
+  }
+
+  async function analyzeSelected(){
+    const it = selected();
+    if(!it) return;
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('item_id', it.id);
+    setMsg('#riDetailMsg', 'Analysiere…');
+    try{
+      // If ASYNC_PROCESSING=1, backend returns {job_id} and we poll.
+      fd.append('async', '1');
+      const res = await apiPost('/api/purchases/receipts-inbox/analyze', fd);
+      if(res && res.job_id){
+        setMsg('#riDetailMsg', 'Analyse geplant… (Worker)');
+        await pollJob(Number(res.job_id));
+        setMsg('#riDetailMsg', 'Analyse ✓');
+        await loadList();
+      }else{
+        setMsg('#riDetailMsg', 'Analyse ✓');
+        await loadList();
+      }
+    }catch(e){
+      const hint = (e.status === 403) ? ' → Upgrade nötig (Premium).' : '';
+      setMsg('#riDetailMsg', (e.message || 'Fehler') + hint, false);
+    }
+  }
+
+  const sleep = (ms)=>new Promise(r=>setTimeout(r, ms));
+  async function pollJob(jobId){
+    if(!jobId) return;
+    const started = Date.now();
+    const maxMs = 120000; // 2min
+    while(true){
+      if(Date.now() - started > maxMs){
+        setMsg('#riDetailMsg', 'Analyse dauert länger… Worker läuft?', false);
+        return;
+      }
+      try{
+        const s = await apiGet(`/api/jobs/status?job_id=${encodeURIComponent(jobId)}`);
+        const j = (s && s.job) ? s.job : null;
+        if(!j){ await sleep(800); continue; }
+        const st = String(j.status||'');
+        if(st==='succeeded') return;
+        if(st==='failed'){
+          setMsg('#riDetailMsg', (j.message||'Analyse fehlgeschlagen'), false);
+          return;
+        }
+        const p = Number(j.progress||0);
+        setMsg('#riDetailMsg', `Analysiere… ${p}%`);
+      }catch(e){
+        // if status endpoint fails, just wait
+      }
+      await sleep(900);
+    }
+  }
+
+  async function saveSelected(){
+    const it = selected();
+    if(!it) return;
+    const form = $('#riForm');
+    if(!form) return;
+    const fd = new FormData(form);
+    // attach custom fields
+    const cf = readCustomFields();
+    fd.append('custom_fields_json', JSON.stringify(cf || {}));
+    setMsg('#riDetailMsg', 'Speichere…');
+    try{
+      await apiPost('/api/purchases/receipts-inbox/update', fd);
+      setMsg('#riDetailMsg', 'Gespeichert ✓');
+      await loadList();
+    }catch(e){
+      const hint = (e.status === 403) ? ' → Upgrade nötig (Premium).' : '';
+      setMsg('#riDetailMsg', (e.message || 'Fehler') + hint, false);
+    }
+  }
+
+  async function convertSelected(){
+    const it = selected();
+    if(!it) return;
+    const form = $('#riForm');
+    if(!form) return;
+    const fd = new FormData(form);
+    const cf = readCustomFields();
+    fd.append('custom_fields_json', JSON.stringify(cf || {}));
+    setMsg('#riDetailMsg', 'Erstelle Ausgabe…');
+    try{
+      const res = await apiPost('/api/purchases/receipts-inbox/convert_expense', fd);
+      setMsg('#riDetailMsg', `Ausgabe erstellt ✓ (ID ${res.expense_id})`);
+      await loadList();
+    }catch(e){
+      setMsg('#riDetailMsg', e.message || 'Fehler', false);
+    }
+  }
+
+  async function loadMatches(){
+    const it = selected();
+    if(!it) return;
+    $('#riMatchesBox').style.display = 'block';
+    $('#riMatchesTbody').innerHTML = '<tr><td colspan="5" class="text-muted">Lade…</td></tr>';
+    $('#riMatchesMsg').textContent = '';
+    try{
+      const res = await apiGet(`/api/purchases/receipts-inbox/matches?item_id=${encodeURIComponent(it.id)}`);
+      state.matches = res.matches || [];
+      renderMatches();
+    }catch(e){
+      $('#riMatchesTbody').innerHTML = '';
+      $('#riMatchesMsg').textContent = (e.message || 'Fehler') + ((e.status===403)?' (Upgrade nötig)':'');
+      $('#riMatchesMsg').className = 'small text-danger';
+    }
+  }
+
+  function renderMatches(){
+    const tb = $('#riMatchesTbody');
+    const it = selected();
+    if(!tb || !it) return;
+    if(!state.matches.length){
+      tb.innerHTML = '<tr><td colspan="5" class="text-muted">Keine passenden Bankumsätze gefunden.</td></tr>';
+      return;
+    }
+    tb.innerHTML = state.matches.map(m => {
+      return `
+        <tr>
+          <td><span class="badge text-bg-info">${esc(m.score)}</span></td>
+          <td>${esc(m.date||'')}</td>
+          <td>${esc(fmtMoney(m.amount||0, m.currency||'EUR'))}</td>
+          <td class="text-truncate" style="max-width: 360px">${esc((m.counterparty||m.description||'').slice(0,120))}</td>
+          <td><button class="btn btn-outline-primary btn-sm" data-link-bm="${m.bank_movement_id}">Link</button></td>
+        </tr>
+      `;
+    }).join('');
+    tb.querySelectorAll('[data-link-bm]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const bm = Number(btn.dataset.linkBm||0);
+        await linkBankMovement(bm);
+      });
+    });
+  }
+
+  async function linkBankMovement(bankMovementId){
+    const it = selected();
+    if(!it) return;
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('item_id', it.id);
+    fd.append('bank_movement_id', bankMovementId);
+    setMsg('#riMatchesMsg', 'Linke…');
+    try{
+      const res = await apiPost('/api/purchases/receipts-inbox/link_bank_movement', fd);
+      setMsg('#riMatchesMsg', `Match ✓ (Differenz ${Number(res.difference||0).toFixed(2)} €)`);
+      await loadList();
+    }catch(e){
+      setMsg('#riMatchesMsg', e.message || 'Fehler', false);
+    }
+  }
+
+  async function archiveSelected(){
+    const it = selected();
+    if(!it) return;
+    const ok = await (window.KMU_CONFIRM ? window.KMU_CONFIRM.ask('Beleg archivieren?', { kind: 'warning', okText: 'Archivieren' }) : Promise.resolve(confirm('Beleg archivieren?')));
+    if(!ok) return;
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('item_id', it.id);
+    try{
+      await apiPost('/api/purchases/receipts-inbox/archive', fd);
+      await loadList();
+    }catch(e){
+      setMsg('#riDetailMsg', e.message || 'Fehler', false);
+    }
+  }
+
+  // Upload dropzone
+  const drop = $('#riDrop');
+  const fileInput = $('#riFile');
+  drop.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => uploadFile(fileInput.files?.[0]));
+  ;['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, (e)=>{ e.preventDefault(); drop.classList.add('border-primary'); }));
+  ;['dragleave','drop'].forEach(ev => drop.addEventListener(ev, (e)=>{ e.preventDefault(); drop.classList.remove('border-primary'); }));
+  drop.addEventListener('drop', (e)=>{
+    const f = e.dataTransfer?.files?.[0];
+    uploadFile(f);
+  });
+
+  // Filters
+  $('#riReload').addEventListener('click', loadList);
+  $('#riSearch').addEventListener('input', () => { clearTimeout(window.__riT); window.__riT = setTimeout(loadList, 250); });
+  $('#riStatus').addEventListener('change', loadList);
+
+  // Header buttons
+  $('#riAnalyzeBtn').addEventListener('click', analyzeSelected);
+  $('#riSaveBtn').addEventListener('click', saveSelected);
+  $('#riConvertBtn').addEventListener('click', convertSelected);
+
+  (async function init(){
+    await initCapabilities();
+    await loadMailhook();
+    await loadCustomFieldDefs();
+    await loadList();
+  })();
+})();
+</script>
+{% endblock %}

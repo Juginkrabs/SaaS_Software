@@ -1,0 +1,683 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="d-flex align-items-center gap-2">
+      <h1 class="h3 mb-0">Übersicht</h1>
+      <span class="badge plan-badge text-uppercase">{{ user.plan }}</span>
+    </div>
+    <div class="text-muted mt-1">{{ user.company_name }} · {{ user.business_type }}</div>
+  </div>
+
+  <div class="d-flex gap-2 align-items-center flex-wrap">
+    <button class="btn btn-neo" type="button" id="openCmdk">
+      <i class="bi bi-command me-1"></i>Command <span class="opacity-75">Ctrl+K</span>
+    </button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.pricing') }}">
+      <i class="bi bi-box-seam me-1"></i>Paket
+    </a>
+  </div>
+</div>
+
+{% if company_setup and (not company_setup.completed) and (not company_setup.skipped) %}
+  <div class="alert alert-warning mt-3 mb-0">
+    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+      <div>
+        <div class="fw-semibold"><i class="bi bi-magic me-1"></i>Setup unvollständig ({{ company_setup.percent }}%)</div>
+        <div class="small">Fehlend: {{ company_setup.missing|join(', ') if company_setup.missing else '—' }}. Das verbessert Defaults (Steuerfall, Zahlungsarten, Rechnungs‑Compliance) und macht die „Verbesserungen“-Checks später deutlich genauer.</div>
+      </div>
+      <a class="btn btn-sm btn-primary" href="{{ url_for('main.company_setup') }}"><i class="bi bi-arrow-right me-1"></i>Setup öffnen</a>
+    </div>
+  </div>
+{% endif %}
+
+
+<!-- KPI RINGS (Quick glance) -->
+<div class="dash-rings mt-3" id="dashRings">
+  <div class="ring-card reveal" data-tilt data-tilt-max="7">
+    <div class="ring-row">
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="36"></circle>
+          <circle class="ring-fg" id="ringMonthProgStroke" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct" id="ringMonthProgPct">—%</div>
+          <div class="ring-caption">Monat</div>
+        </div>
+      </div>
+      <div class="ring-meta">
+        <div class="ring-title"><i class="bi bi-calendar3"></i> Umsatz MTD</div>
+        <div class="ring-value" id="ringIncomeVal">—</div>
+        <div class="ring-sub" id="ringIncomeSub">Dieser Monat</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ring-card reveal" data-tilt data-tilt-max="7">
+    <div class="ring-row">
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="36"></circle>
+          <circle class="ring-fg" id="ringExpenseRatioStroke" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct" id="ringExpenseRatioPct">—%</div>
+          <div class="ring-caption">Quote</div>
+        </div>
+      </div>
+      <div class="ring-meta">
+        <div class="ring-title"><i class="bi bi-receipt"></i> Ausgaben MTD</div>
+        <div class="ring-value" id="ringExpenseVal">—</div>
+        <div class="ring-sub">Ausgaben / Umsatz</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ring-card reveal" data-tilt data-tilt-max="7">
+    <div class="ring-row">
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="36"></circle>
+          <circle class="ring-fg" id="ringMarginStroke" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct" id="ringMarginPct">—%</div>
+          <div class="ring-caption">Marge</div>
+        </div>
+      </div>
+      <div class="ring-meta">
+        <div class="ring-title"><i class="bi bi-lightning-charge"></i> Gewinn MTD</div>
+        <div class="ring-value" id="ringNetVal">—</div>
+        <div class="ring-sub">Netto / Umsatz</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ring-card reveal" data-tilt data-tilt-max="7">
+    <div class="ring-row">
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="36"></circle>
+          <circle class="ring-fg" id="ringQualityStroke" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct" id="ringQualityPct">—%</div>
+          <div class="ring-caption">Qualität</div>
+        </div>
+      </div>
+      <div class="ring-meta">
+        <div class="ring-title"><i class="bi bi-shield-check"></i> Daten</div>
+        <div class="ring-value" id="ringQualityVal">—%</div>
+        <div class="ring-sub">Pflichtfelder & Konsistenz</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- KPI STRIP -->
+<div class="kpi-strip mt-3" id="dashKpis">
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-graph-up-arrow"></i> Umsatz (MTD)</div>
+      <div class="kpi-chip">Live</div>
+    </div>
+    <div class="kpi-value" id="kpiMtdIncome">—</div>
+    <div class="kpi-sub" id="kpiMtdIncomeSub">Dieser Monat</div>
+  </div>
+
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-receipt"></i> Kosten (MTD)</div>
+      <div class="kpi-chip">Live</div>
+    </div>
+    <div class="kpi-value" id="kpiMtdExpense">—</div>
+    <div class="kpi-sub" id="kpiMtdExpenseSub">Dieser Monat</div>
+  </div>
+
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-lightning-charge"></i> Netto (MTD)</div>
+      <div class="kpi-chip">Live</div>
+    </div>
+    <div class="kpi-value" id="kpiMtdNet">—</div>
+    <div class="kpi-sub" id="kpiMtdNetSub">Income − Costs</div>
+  </div>
+
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-bank"></i> Cash</div>
+      <div class="kpi-chip">Summe</div>
+    </div>
+    <div class="kpi-value" id="kpiCash">—</div>
+    <div class="kpi-sub" id="kpiCashSub">Transaktionen</div>
+  </div>
+
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-shield-check"></i> Data‑Quality</div>
+      <div class="kpi-chip">Score</div>
+    </div>
+    <div class="kpi-value" id="kpiQuality">—</div>
+    <div class="kpi-sub">
+      <div class="dq-bar"><span id="kpiQualityBar" style="width:0%"></span></div>
+    </div>
+  </div>
+
+  <div class="kpi-tile reveal">
+    <div class="kpi-top">
+      <div class="kpi-label"><i class="bi bi-link-45deg"></i> Abgleich</div>
+      <div class="kpi-chip">Pro+</div>
+    </div>
+    <div class="kpi-value" id="kpiUnmatched">—</div>
+    <div class="kpi-sub">Nicht zugeordnet</div>
+  </div>
+</div>
+
+<!-- MAIN GRID -->
+<div class="row mt-3 g-3">
+  <div class="col-xl-8">
+    <div class="card h-100 rounded-4">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Cashflow</div>
+            <div class="text-muted small">Letzte 12 Monate · Einnahmen vs Ausgaben</div>
+          </div>
+          <div class="small text-muted">Tip: Hover für Details</div>
+        </div>
+        <div class="mt-3" style="height: 310px;">
+          <canvas id="cashflowChart" height="310"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card h-100 rounded-4">
+      <div class="card-body">
+        <div class="fw-semibold">Kosten nach Kategorie</div>
+        <div class="text-muted small">Letzte 12 Monate</div>
+        <div class="mt-3" style="height: 240px;">
+          <canvas id="categoryChart" height="240"></canvas>
+        </div>
+        <hr class="my-3" />
+        <div class="fw-semibold">Top Lieferanten</div>
+        <div class="text-muted small">nach Brutto (Ausgaben)</div>
+        <div class="mt-2" id="topSuppliers">
+          <div class="text-muted small">Lade…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+<!-- VC FUNDING READY: Realtime Pulse (decorative) -->
+<div class="row mt-3 g-3">
+  <div class="col-12">
+    <div class="card rounded-4 vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold"><i class="bi bi-activity me-1"></i>Realtime Pulse</div>
+            <div class="text-muted small">Nur Optik · VC Demo Mode</div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge plan-badge">LIVE</span>
+            <span class="small text-muted">Market‑like motion</span>
+          </div>
+        </div>
+        <div class="vc-pulse-wrap mt-3">
+          <canvas id="vcPulse" style="width:100%;height:120px;display:block" height="120" aria-hidden="true"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="row mt-3 g-3">
+  <div class="col-lg-6">
+    <div class="card rounded-4 h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <div class="fw-semibold">Health / Alerts</div>
+            <div class="text-muted small">Wichtige Hinweise & Abkürzungen</div>
+          </div>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.search') }}"><i class="bi bi-search me-1"></i>Global Search</a>
+        </div>
+        <div class="mt-3" id="healthAlerts">
+          <div class="text-muted small">Lade…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card rounded-4 h-100">
+      <div class="card-body">
+        <div class="fw-semibold">Quick Actions</div>
+        <div class="text-muted small">Schnell erledigen · 1 Klick</div>
+        <div class="quick-actions mt-3">
+          <a class="qa" href="{{ url_for('main.expenses') }}"><i class="bi bi-plus-circle"></i><span>Ausgabe erfassen</span></a>
+          <a class="qa" href="{{ url_for('main.customers') }}"><i class="bi bi-person-plus"></i><span>Kunde anlegen</span></a>
+          <a class="qa" href="{{ url_for('main.money') }}"><i class="bi bi-cloud-upload"></i><span>Bank‑CSV import</span></a>
+          <a class="qa" href="{{ url_for('api.export_transactions') }}"><i class="bi bi-download"></i><span>Export Transaktionen</span></a>
+          <a class="qa" href="{{ url_for('api.export_expenses') }}"><i class="bi bi-download"></i><span>Export Ausgaben</span></a>
+          <a class="qa" href="{{ url_for('api.export_customers') }}"><i class="bi bi-download"></i><span>Export Kunden</span></a>
+          <a class="qa" href="{{ url_for('main.settings') }}"><i class="bi bi-gear"></i><span>Einstellungen</span></a>
+          <a class="qa" href="{{ url_for('main.workspace_os') }}"><i class="bi bi-grid-1x2"></i><span>Workspace OS</span></a>
+          {% if user.plan == 'premium' %}
+            <a class="qa" href="{{ url_for('ai.board') }}"><i class="bi bi-robot"></i><span>KI‑Board</span></a>
+          {% else %}
+            <a class="qa" href="{{ url_for('main.pricing') }}"><i class="bi bi-stars"></i><span>Upgrade</span></a>
+          {% endif %}
+        </div>
+
+        <div class="mt-3 text-muted small">
+          Pro‑Tipp: Öffne die Command Palette mit <span class="kbd">Ctrl</span> + <span class="kbd">K</span>.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-3 g-3">
+  <div class="col-12">
+    <div class="card rounded-4">
+      <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div>
+          <div class="fw-semibold">Workspace Snapshot</div>
+          <div class="text-muted small">Zähler (Gesamt)</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <span class="badge plan-badge">Kunden: {{ cust_count }}</span>
+          <span class="badge plan-badge">Ausgaben: {{ exp_count }}</span>
+          <span class="badge plan-badge">Transaktionen: {{ tx_count }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-3 g-3">
+  <div class="col-12">
+    <div class="card rounded-4 vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold"><i class="bi bi-grid-1x2 me-1"></i>Premium Dashboard Modulstruktur</div>
+            <div class="text-muted small">Alle Dashboard-Punkte inkl. Unterpunkte (Live + provisorische Vorbereitung)</div>
+          </div>
+          <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_os', section='dashboard') }}">Workspace öffnen</a>
+        </div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-xl-4 col-md-6">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02);">
+              <div class="fw-semibold d-flex align-items-center gap-2"><i class="bi bi-card-checklist"></i>Offene Posten</div>
+              <div class="text-muted small">Forderungen / Verbindlichkeiten / Fälligkeiten</div>
+              <div class="mt-2 small">
+                <div class="d-flex justify-content-between"><span>Forderungen offen</span><strong>{{ open_items_stats.receivable_count if open_items_stats else 0 }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Verbindlichkeiten offen</span><strong>{{ open_items_stats.payable_count if open_items_stats else 0 }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Überfällig</span><strong>{{ open_items_stats.overdue_count if open_items_stats else 0 }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Fällig in 7 Tagen</span><strong>{{ open_items_stats.due_7d_count if open_items_stats else 0 }}</strong></div>
+              </div>
+              <div class="mt-2 d-flex flex-wrap gap-2">
+                <span class="badge text-bg-secondary">Forderungen: {{ '%.2f'|format(open_items_stats.receivable_open if open_items_stats else 0) }} €</span>
+                <span class="badge text-bg-secondary">Verbindlichkeiten: {{ '%.2f'|format(open_items_stats.payable_open if open_items_stats else 0) }} €</span>
+              </div>
+              <div class="mt-3 d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-outline-info" href="{{ url_for('main.dashboard_open_items') }}"><i class="bi bi-arrows-angle-expand me-1"></i>OPOS Vollseite</a>
+                <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='dashboard/open-items') }}"><i class="bi bi-grid-1x2 me-1"></i>Im Workspace</a>
+              </div>
+              {% set opos_preview = (((dashboard_ops_plan.dashboard_cards if dashboard_ops_plan else {}) or {}).get('open_items') or {}) %}
+              <div class="mt-3 p-2 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.01);">
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                  <div class="small fw-semibold">OPOS im Dashboard integriert</div>
+                  <div class="d-flex gap-1 flex-wrap">
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_open_items') }}#opos-status">Status</a>
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_open_items') }}#opos-mahnstufe">Mahnstufe</a>
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_open_items') }}#opos-task">Task</a>
+                  </div>
+                </div>
+                <div class="small text-muted mt-1">Externe Dashboard-OPOS-Seite hat Navigation + Aktionen; hier siehst du Vorschau und Einstieg.</div>
+                <div class="d-grid gap-1 mt-2">
+                  {% for row in (opos_preview.get('top_rows') or [])[:3] %}
+                  <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                    <div class="min-w-0">
+                      <div class="small fw-semibold text-truncate">{{ row.doc_no }} · {{ row.partner }}</div>
+                      <div class="text-muted" style="font-size:.75rem;">{{ row.item_type_label }} · {{ row.due_label }} · {{ row.status_badge }}</div>
+                    </div>
+                    <div class="text-end">
+                      <div class="small fw-semibold">{{ row.amount_fmt }}</div>
+                      <div class="text-muted" style="font-size:.72rem;">{{ row.recommended_action }}</div>
+                    </div>
+                  </div>
+                  {% else %}
+                  <div class="text-muted small">Noch keine OPOS-Daten vorhanden – Navigation/Workflow ist trotzdem vorbereitet.</div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4 col-md-6">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02);">
+              <div class="fw-semibold d-flex align-items-center gap-2"><i class="bi bi-bell"></i>Aufgaben / Erinnerungen</div>
+              <div class="text-muted small">To-dos · Mahnungen · Fälligkeiten · Termine</div>
+              <div class="mt-2 d-grid gap-2">
+                {% for r in (reminder_items or [])[:4] %}
+                  <div class="p-2 rounded-3" style="border:1px dashed rgba(255,255,255,.16);">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                      <div class="fw-semibold small">{{ r.title }}</div>
+                      {% if r.level == 'warn' %}<span class="badge text-bg-warning text-dark">Check</span>{% elif r.level == 'muted' %}<span class="badge text-bg-secondary">Plan</span>{% else %}<span class="badge text-bg-info">Info</span>{% endif %}
+                    </div>
+                    <div class="text-muted" style="font-size:.78rem;">{{ r.meta }}</div>
+                  </div>
+                {% else %}
+                  <div class="text-muted small">Noch keine Erinnerungen.</div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4 col-md-12">
+            <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02);">
+              <div class="fw-semibold d-flex align-items-center gap-2"><i class="bi bi-clock-history"></i>Letzte Aktivitäten</div>
+              <div class="text-muted small">Timeline / Audit / Änderungen</div>
+              <div class="mt-2 d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-outline-info" href="{{ url_for('main.dashboard_recent_activity') }}"><i class="bi bi-arrows-angle-expand me-1"></i>Aktivität Vollseite</a>
+                <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_page', page_code='dashboard/recent-activity') }}"><i class="bi bi-grid-1x2 me-1"></i>Im Workspace</a>
+              </div>
+              <div class="mt-2 d-grid gap-2">
+                {% for a in (recent_activity or [])[:4] %}
+                  <div class="d-flex align-items-start gap-2">
+                    <span class="mt-1"><i class="bi {{ a.icon or 'bi-dot' }}"></i></span>
+                    <div class="min-w-0">
+                      <div class="small fw-semibold">{{ a.title }}</div>
+                      <div class="text-muted" style="font-size:.78rem;">{{ a.meta }}{% if a.ts %} · {{ a.ts.strftime('%d.%m.%Y %H:%M') }}{% endif %}</div>
+                    </div>
+                  </div>
+                {% else %}
+                  <div class="text-muted small">Noch keine Aktivitäten vorhanden.</div>
+                {% endfor %}
+              </div>
+              {% set act_preview = (((dashboard_ops_plan.dashboard_cards if dashboard_ops_plan else {}) or {}).get('recent_activity') or {}) %}
+              <div class="mt-3 p-2 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.01);">
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                  <div class="small fw-semibold">Aktivität im Dashboard integriert</div>
+                  <div class="d-flex gap-1 flex-wrap">
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-filters">Filter</a>
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-entities">Entität</a>
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-actors">Actor</a>
+                    <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-audit">Audit/Hash</a>
+                  </div>
+                </div>
+                <div class="small text-muted mt-1">Externe Dashboard-Aktivitätsseite hat Navigation + Filter + Export; hier siehst du Vorschau und Einstieg.</div>
+                <div class="mt-2 d-flex flex-wrap gap-1">
+                  {% for mix in (act_preview.get('entity_mix') or [])[:4] %}
+                    <span class="badge text-bg-secondary">{{ mix.label }}: {{ mix.count }}</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">Noch keine Timeline-Daten</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        {% set ops_cards = (dashboard_ops_plan.dashboard_cards if dashboard_ops_plan else {}) %}
+        <div class="row g-3 mt-1">
+          <div class="col-xl-4 col-md-6">
+            <div class="p-3 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.015);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="fw-semibold small"><i class="bi bi-diagram-3 me-1"></i>Offene Posten · Ausbauplan</div>
+                <a class="btn btn-sm btn-neo-outline py-1" href="{{ url_for('main.workspace_page', page_code='dashboard/open-items') }}">Workspace</a>
+              </div>
+              <div class="text-muted" style="font-size:.78rem;">Aging, Workflows, Filtersets, Mahnstufen und Branchen-Presets</div>
+
+              <div class="row g-2 mt-1">
+                {% for b in ((ops_cards.get('open_items') or {}).get('aging_buckets') or [])[:4] %}
+                <div class="col-6">
+                  <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+                    <div class="small fw-semibold">{{ b.label }}</div>
+                    <div class="text-muted" style="font-size:.78rem;">{{ b.count }} · {{ b.amount_fmt }}</div>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+
+              <div class="mt-2">
+                <div class="small fw-semibold mb-1">Top OPOS (Preview)</div>
+                <div class="d-grid gap-1">
+                  {% for row in ((ops_cards.get('open_items') or {}).get('top_rows') or [])[:3] %}
+                  <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                    <div class="min-w-0">
+                      <div class="small fw-semibold text-truncate">{{ row.doc_no }} · {{ row.partner }}</div>
+                      <div class="text-muted" style="font-size:.75rem;">{{ row.item_type_label }} · {{ row.due_label }} · {{ row.recommended_action }}</div>
+                    </div>
+                    <div class="text-end">
+                      <div class="small fw-semibold">{{ row.amount_fmt }}</div>
+                      <div class="text-muted" style="font-size:.72rem;">{{ row.status_badge }}</div>
+                    </div>
+                  </div>
+                  {% else %}
+                  <div class="text-muted small">Noch keine offenen Posten – Planstruktur ist trotzdem vorbereitet.</div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                {% for x in ((ops_cards.get('open_items') or {}).get('default_views') or [])[:4] %}
+                  <span class="badge text-bg-secondary">{{ x }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+
+{% set quotes_dash_card = ((sales_quotes_plan.dashboard_card if sales_quotes_plan else {}) or {}) %}
+<div class="col-xl-4 col-md-6">
+  <div class="p-3 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.015);">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+      <div class="fw-semibold small"><i class="bi bi-file-earmark-text me-1"></i>Angebote · Cockpit</div>
+      <div class="d-flex gap-1 flex-wrap">
+        <a class="btn btn-sm btn-outline-info py-1" href="{{ url_for('main.dashboard_quotes') }}">Vollseite</a>
+        <a class="btn btn-sm btn-neo-outline py-1" href="{{ url_for('main.workspace_page', page_code='sales/quotes') }}">Workspace</a>
+      </div>
+    </div>
+    <div class="text-muted" style="font-size:.78rem;">Angebotsliste, Status, Ablaufdaten, Follow-up Queue, Qualität & Konvertierung in Rechnung (branchenneutral)</div>
+
+    <div class="mt-2 d-flex flex-wrap gap-1">
+      <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_quotes') }}#quotes-status">Status</a>
+      <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_quotes') }}#quotes-validity">Gültigkeit</a>
+      <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_quotes') }}#quotes-followup">Follow-up</a>
+      <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_quotes') }}#quotes-quality">Qualität</a>
+      <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_quotes') }}#quotes-convert">Konvertierung</a>
+    </div>
+
+    {% set quotes_summary = (quotes_dash_card.get('summary') or {}) %}
+    <div class="mt-2 d-flex flex-wrap gap-2">
+      <span class="badge text-bg-secondary">Angebote: {{ quotes_summary.get('total', 0) }}</span>
+      <span class="badge text-bg-secondary">Sent: {{ quotes_summary.get('sent', 0) }}</span>
+      <span class="badge text-bg-secondary">Accepted: {{ quotes_summary.get('accepted', 0) }}</span>
+      <span class="badge text-bg-secondary">Konvertiert: {{ quotes_summary.get('converted', 0) }}</span>
+    </div>
+    <div class="mt-1 d-flex flex-wrap gap-2">
+      <span class="badge text-bg-secondary">Ablauf ≤7 Tage: {{ quotes_summary.get('expiring_7d', 0) }}</span>
+      <span class="badge text-bg-secondary">Rechnungsbereit: {{ quotes_summary.get('conversion_ready', 0) }}</span>
+      <span class="badge text-bg-warning text-dark">Follow-up: {{ quotes_summary.get('followup_due', 0) }}</span>
+      <span class="badge text-bg-secondary">Qualität: {{ quotes_summary.get('quality_flagged', 0) }}</span>
+    </div>
+
+    <div class="mt-2">
+      <div class="small fw-semibold mb-1">Status-Mix (Preview)</div>
+      <div class="row g-2">
+        {% for s in (quotes_dash_card.get('status_mix') or [])[:5] %}
+        <div class="col-6">
+          <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+            <div class="small fw-semibold">{{ s.label }}</div>
+            <div class="text-muted" style="font-size:.78rem;">{{ s.count }} Angebote</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="mt-2 d-grid gap-1">
+      {% for r in (quotes_dash_card.get('top_rows') or [])[:3] %}
+        <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <div class="small fw-semibold text-truncate">{{ r.quote_no }} · {{ r.customer }}</div>
+            <span class="badge text-bg-{{ r.status_tone }}">{{ r.status_label }}</span>
+          </div>
+          <div class="text-muted" style="font-size:.75rem;">{{ r.validity_label }} · {{ r.gross_total_fmt }} · {{ r.recommended_action }}</div>
+        </div>
+      {% else %}
+        <div class="text-muted small">Noch keine Angebote vorhanden.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+          <div class="col-xl-4 col-md-6">
+            <div class="p-3 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.015);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="fw-semibold small"><i class="bi bi-kanban me-1"></i>Aufgaben / Erinnerungen · Ausbauplan</div>
+                <div class="d-flex gap-1 flex-wrap">
+                  <a class="btn btn-sm btn-outline-info py-1" href="{{ url_for('main.dashboard_tasks_reminders') }}">Vollseite</a>
+                  <a class="btn btn-sm btn-neo-outline py-1" href="{{ url_for('main.workspace_page', page_code='dashboard/tasks-reminders') }}">Workspace</a>
+                </div>
+              </div>
+              <div class="text-muted" style="font-size:.78rem;">Queue, Mahnungen, Fälligkeiten, SLA-Regeln & Benachrichtigungskanäle</div>
+
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_tasks_reminders') }}#tasks-status">Status</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_tasks_reminders') }}#tasks-priority">Priorität</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_tasks_reminders') }}#tasks-task-actions">Task-Aktionen</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_tasks_reminders') }}#tasks-lanes">Arbeitskörbe</a>
+              </div>
+
+              <div class="mt-2 d-flex flex-wrap gap-2">
+                {% set task_summary = ((ops_cards.get('tasks_reminders') or {}).get('summary') or {}) %}
+                <span class="badge text-bg-secondary">Queue: {{ task_summary.get('total', 0) }}</span>
+                <span class="badge text-bg-secondary">Offen: {{ task_summary.get('open', 0) }}</span>
+                <span class="badge text-bg-secondary">Hochprio: {{ task_summary.get('high', 0) }}</span>
+                <span class="badge text-bg-secondary">Heute/Überfällig: {{ task_summary.get('due_today_or_overdue', 0) }}</span>
+              </div>
+
+              <div class="mt-2">
+                <div class="small fw-semibold mb-1">Arbeitskörbe (Plan)</div>
+                <div class="row g-2">
+                  {% for lane in ((ops_cards.get('tasks_reminders') or {}).get('lanes') or [])[:5] %}
+                  <div class="col-6">
+                    <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+                      <div class="small fw-semibold">{{ lane.label }}</div>
+                      <div class="text-muted" style="font-size:.78rem;">{{ lane.count }} Einträge</div>
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="mt-2 d-grid gap-1">
+                {% for q in ((ops_cards.get('tasks_reminders') or {}).get('queue') or [])[:3] %}
+                  <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                      <div class="small fw-semibold">{{ q.category }} · {{ q.source }}</div>
+                      <span class="badge text-bg-secondary">{{ q.priority|capitalize }}</span>
+                    </div>
+                    <div class="small">{{ q.title }}</div>
+                    <div class="text-muted" style="font-size:.75rem;">{{ q.entity }} · {{ q.due_bucket }} · {{ q.next_step }}</div>
+                  </div>
+                {% else %}
+                  <div class="text-muted small">Noch keine Queue – Planmodule sind vorbereitet.</div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="col-xl-4 col-md-12">
+            <div class="p-3 rounded-3" style="border:1px dashed rgba(255,255,255,.16); background:rgba(255,255,255,.015);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="fw-semibold small"><i class="bi bi-journal-text me-1"></i>Letzte Aktivitäten · Ausbauplan</div>
+                <div class="d-flex gap-1 flex-wrap">
+                  <a class="btn btn-sm btn-outline-info py-1" href="{{ url_for('main.dashboard_recent_activity') }}">Vollseite</a>
+                  <a class="btn btn-sm btn-neo-outline py-1" href="{{ url_for('main.workspace_page', page_code='dashboard/recent-activity') }}">Workspace</a>
+                </div>
+              </div>
+              <div class="text-muted" style="font-size:.78rem;">Timeline + Audit-Log + Änderungsdetails + Filter/Export</div>
+
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-filters">Filter</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-actions">Aktionen</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-entities">Entitäten</a>
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ url_for('main.dashboard_recent_activity') }}#activity-audit">Audit/Hash</a>
+              </div>
+
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                {% for mix in ((ops_cards.get('recent_activity') or {}).get('entity_mix') or [])[:5] %}
+                  <span class="badge text-bg-secondary">{{ mix.label }}: {{ mix.count }}</span>
+                {% endfor %}
+              </div>
+
+              <div class="mt-2 d-grid gap-1">
+                {% for a in ((ops_cards.get('recent_activity') or {}).get('timeline') or [])[:4] %}
+                <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                  <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="small fw-semibold">{{ a.title }}</div>
+                    <span class="badge text-bg-secondary">{{ a.hash_state }}</span>
+                  </div>
+                  <div class="text-muted" style="font-size:.75rem;">{{ a.ts_label }} · {{ a.meta }} · {{ a.changed_fields_text }}</div>
+                </div>
+                {% else %}
+                <div class="text-muted small">Noch keine Aktivität vorhanden.</div>
+                {% endfor %}
+              </div>
+
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                {% for f in ((ops_cards.get('recent_activity') or {}).get('audit_features') or [])[:4] %}
+                  <span class="badge text-bg-secondary">{{ f }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <hr class="my-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Konfigurierbare Widget-Blueprints (Dashboard-Unterpunkte)</div>
+            <div class="text-muted small">Struktur vorbereitet – fachliche Umsetzung kann pro Widget schrittweise erfolgen.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            {% for l in (premium_dashboard_blocks.module_links if premium_dashboard_blocks else []) %}
+              <a class="btn btn-sm btn-neo-outline" href="{{ l.url }}">{{ l.title }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-2 mt-1">
+          {% for w in (premium_dashboard_blocks.widget_blueprint if premium_dashboard_blocks else []) %}
+          <div class="col">
+            <div class="p-2 rounded-3 d-flex align-items-center justify-content-between gap-2" style="border:1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.015);">
+              <span class="small">{{ w }}</span>
+              <span class="badge text-bg-secondary">Widget</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

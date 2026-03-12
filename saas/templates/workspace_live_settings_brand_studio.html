@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% from 'partials/_premium_ui.html' import page_hero, kpi_grid, section_intro, info_bar %}
+{% block title %}Brand Studio{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4 premium-page-shell">
+  {{ page_hero(
+    'Brand Studio',
+    'White-Label-Zentrale für Farben, Logo, PDF-/Portal-Texte, Support-Kontakte und Theme-Presets pro Mandant.',
+    [
+      {'label':'Control Center','href': url_for('main.workspace_live_settings_control_center'),'icon':'bi-stars','variant':'soft'},
+      {'label':'Allg. Einstellungen','href': url_for('main.settings'),'icon':'bi-gear','variant':'outline'}
+    ],
+    eyebrow='Settings · Branding / White-Label',
+    badge=(snapshot.health_score|string) ~ '/100'
+  ) }}
+
+  {{ info_bar([
+    {'icon':'bi-building','text': snapshot.company.name if snapshot.company else 'Firma'},
+    {'icon':'bi-badge-4k','text': 'Portal: ' ~ (snapshot.extras.portal_label or 'nicht gesetzt')},
+    {'icon':'bi-life-preserver','text': snapshot.extras.support_email or snapshot.extras.support_phone or 'kein Support-Kanal', 'tone':'info'},
+    {'icon':'bi-brush','text': (snapshot.company.brand_theme or 'theme?') ~ ' / ' ~ (snapshot.company.brand_preset or 'preset?') if snapshot.company else 'Theme offen', 'tone': snapshot.health_tone}
+  ]) }}
+
+  {{ kpi_grid([
+    {'label':'Brand Health','value': snapshot.health_score, 'sub':'Logo, Farben, Portal, Support, Mobile', 'icon':'bi-heart-pulse', 'tone': snapshot.health_tone},
+    {'label':'Portal bereit','value': 'Ja' if snapshot.checks.customer_portal_ready else 'Nein', 'sub':'Headline + Label gesetzt', 'icon':'bi-window'},
+    {'label':'PDF bereit','value': 'Ja' if snapshot.checks.pdf_ready else 'Nein', 'sub':'Footer / Bank / Issuer vorhanden', 'icon':'bi-file-earmark-pdf'},
+    {'label':'Mobile Action Bar','value': 'An' if snapshot.checks.mobile_ready else 'Aus', 'sub':'Workspace-Bar im Alltag', 'icon':'bi-phone'}
+  ], cols='4') }}
+
+  <div class="row g-3">
+    <div class="col-12 col-xl-7 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Design & White-Label speichern', 'Kombiniert bestehendes Firmenbranding mit neuen Portal-/PDF-Texten für eine konsistente Außenwirkung.') }}
+        <form method="post" class="row g-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="save">
+          <div class="col-md-6"><label class="form-label">Logo URL</label><input class="form-control" name="brand_logo_url" value="{{ snapshot.company.brand_logo_url if snapshot.company else '' }}" placeholder="https://..."></div>
+          <div class="col-md-3"><label class="form-label">Accent</label><input class="form-control" name="brand_accent" value="{{ snapshot.company.brand_accent if snapshot.company else '' }}" placeholder="#5b8cff"></div>
+          <div class="col-md-3"><label class="form-label">Accent 2</label><input class="form-control" name="brand_accent2" value="{{ snapshot.company.brand_accent2 if snapshot.company else '' }}" placeholder="#8c6bff"></div>
+          <div class="col-md-4"><label class="form-label">Theme</label><select class="form-select" name="brand_theme"><option value="">Auto</option><option value="tesla" {% if snapshot.company and snapshot.company.brand_theme=='tesla' %}selected{% endif %}>Tesla</option><option value="cyber" {% if snapshot.company and snapshot.company.brand_theme=='cyber' %}selected{% endif %}>Cyber</option></select></div>
+          <div class="col-md-4"><label class="form-label">Preset</label><select class="form-select" name="brand_preset"><option value="">Auto</option><option value="glass" {% if snapshot.company and snapshot.company.brand_preset=='glass' %}selected{% endif %}>Glass</option><option value="solid" {% if snapshot.company and snapshot.company.brand_preset=='solid' %}selected{% endif %}>Solid</option><option value="neon" {% if snapshot.company and snapshot.company.brand_preset=='neon' %}selected{% endif %}>Neon</option></select></div>
+          <div class="col-md-4"><label class="form-label">Font</label><input class="form-control" name="brand_font" value="{{ snapshot.company.brand_font if snapshot.company else '' }}" placeholder="Inter, system-ui, sans-serif"></div>
+          <div class="col-md-6"><label class="form-label">Portal Label</label><input class="form-control" name="portal_label" value="{{ snapshot.extras.portal_label }}"></div>
+          <div class="col-md-6"><label class="form-label">Portal Headline</label><input class="form-control" name="portal_headline" value="{{ snapshot.extras.portal_headline }}"></div>
+          <div class="col-md-6"><label class="form-label">Primary CTA</label><input class="form-control" name="primary_cta_label" value="{{ snapshot.extras.primary_cta_label }}"></div>
+          <div class="col-md-6"><label class="form-label">Invoice Tagline</label><input class="form-control" name="invoice_tagline" value="{{ snapshot.extras.invoice_tagline }}"></div>
+          <div class="col-md-6"><label class="form-label">Support E-Mail</label><input class="form-control" name="support_email" value="{{ snapshot.extras.support_email }}"></div>
+          <div class="col-md-6"><label class="form-label">Support Telefon</label><input class="form-control" name="support_phone" value="{{ snapshot.extras.support_phone }}"></div>
+          <div class="col-md-6"><label class="form-label">Custom Domain</label><input class="form-control" name="custom_domain" value="{{ snapshot.extras.custom_domain }}" placeholder="portal.meinefirma.de"></div>
+          <div class="col-md-6"><label class="form-label">PDF Highlight</label><input class="form-control" name="pdf_highlight" value="{{ snapshot.extras.pdf_highlight }}"></div>
+          <div class="col-12"><label class="form-label">E-Mail Signatur / White-Label Text</label><textarea class="form-control" name="email_signature" rows="4">{{ snapshot.extras.email_signature }}</textarea></div>
+          <div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-neo" type="submit">Brand Studio speichern</button><a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_settings_control_center') }}">Zur Übersicht</a></div>
+        </form>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Theme Presets', 'Schnelle Stile für sofortige Premium-Wirkung, ohne aktuelle Daten zu verlieren.') }}
+        <div class="row g-3">
+          {% for key, preset in snapshot.theme_presets.items() %}
+          <div class="col-md-6">
+            <form method="post" class="border rounded-4 p-3 h-100">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="apply_theme">
+              <input type="hidden" name="theme_preset" value="{{ key }}">
+              <div class="d-flex justify-content-between align-items-start gap-3">
+                <div>
+                  <div class="fw-semibold text-capitalize">{{ key }}</div>
+                  <div class="small text-muted mt-1">{{ preset.brand_theme }} / {{ preset.brand_preset }} · {{ preset.brand_font }}</div>
+                </div>
+                <div class="d-flex gap-1">
+                  <span class="rounded-circle border" style="width:18px;height:18px;background:{{ preset.brand_accent }}"></span>
+                  <span class="rounded-circle border" style="width:18px;height:18px;background:{{ preset.brand_accent2 }}"></span>
+                </div>
+              </div>
+              <div class="small mt-3">Accent {{ preset.brand_accent }} · Accent2 {{ preset.brand_accent2 }}</div>
+              <div class="mt-3 d-grid"><button class="btn btn-sm btn-outline-secondary" type="submit">Preset anwenden</button></div>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+      </div></div>
+    </div>
+
+    <div class="col-12 col-xl-5 premium-stack-gap">
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Live Preview', 'Simulation für Portal / PDF-Branding / Support-Blöcke.') }}
+        <div class="border rounded-4 p-3 mb-3" style="background: linear-gradient(135deg, {{ snapshot.company.brand_accent or '#5b8cff' }}, {{ snapshot.company.brand_accent2 or '#8c6bff' }}); min-height: 150px;">
+          <div class="d-flex justify-content-between align-items-start text-white gap-3">
+            <div>
+              <div class="small opacity-75">{{ snapshot.extras.portal_label }}</div>
+              <div class="h4 mb-1">{{ snapshot.extras.portal_headline }}</div>
+              <div class="small opacity-75">{{ snapshot.extras.invoice_tagline }}</div>
+            </div>
+            <div class="badge text-bg-light text-dark">{{ snapshot.company.brand_theme or 'auto' }} / {{ snapshot.company.brand_preset or 'auto' }}</div>
+          </div>
+          <div class="mt-4 text-white small">{{ snapshot.extras.primary_cta_label }} · {{ snapshot.extras.pdf_highlight }}</div>
+        </div>
+        <div class="border rounded-4 p-3">
+          <div class="fw-semibold">Support / Absender</div>
+          <div class="small text-muted mt-1">{{ snapshot.extras.support_email or snapshot.invoice_profile.issuer_email or 'support@example.com' }}{% if snapshot.extras.support_phone or snapshot.invoice_profile.issuer_phone %} · {{ snapshot.extras.support_phone or snapshot.invoice_profile.issuer_phone }}{% endif %}</div>
+          <div class="small mt-2">{{ snapshot.extras.email_signature or 'Vielen Dank für die Zusammenarbeit.' }}</div>
+        </div>
+      </div></div>
+
+      <div class="card rounded-4 border-0 shadow-sm"><div class="card-body">
+        {{ section_intro('Checks', 'Was schon bereit ist und wo noch Potenzial steckt.') }}
+        <div class="d-grid gap-2 small">
+          <div class="d-flex justify-content-between"><span>Branding gesetzt</span><strong class="text-{{ 'success' if snapshot.checks.brand_ready else 'warning' }}">{{ 'Ja' if snapshot.checks.brand_ready else 'Nein' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Portal-Text vorhanden</span><strong class="text-{{ 'success' if snapshot.checks.customer_portal_ready else 'warning' }}">{{ 'Ja' if snapshot.checks.customer_portal_ready else 'Nein' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>PDF-/Issuer-Daten</span><strong class="text-{{ 'success' if snapshot.checks.pdf_ready else 'warning' }}">{{ 'Ja' if snapshot.checks.pdf_ready else 'Nein' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Support-Kanal</span><strong class="text-{{ 'success' if snapshot.checks.support_ready else 'warning' }}">{{ 'Ja' if snapshot.checks.support_ready else 'Nein' }}</strong></div>
+          <div class="d-flex justify-content-between"><span>Mobile Quick Action</span><strong class="text-{{ 'success' if snapshot.checks.mobile_ready else 'warning' }}">{{ 'Ja' if snapshot.checks.mobile_ready else 'Nein' }}</strong></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

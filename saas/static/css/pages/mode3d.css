@@ -1,0 +1,554 @@
+/* =====================================================
+   3D Cockpit Mode (CSS 3D, interactive)
+   - No external libs; works offline
+   - Uses same-origin iframes for full feature parity
+   ===================================================== */
+
+body.mode3d{
+  margin: 0;
+  overflow: hidden;
+}
+
+.mode3d .stage{
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  perspective: 1200px;
+  perspective-origin: 50% 45%;
+  background:
+    radial-gradient(900px circle at 20% 15%, var(--glow), transparent 58%),
+    radial-gradient(800px circle at 80% 10%, var(--glow2), transparent 60%),
+    radial-gradient(1000px circle at 50% 120%, rgba(255,255,255,.04), transparent 58%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+}
+
+.mode3d .world{
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+  transform: translate3d(-50%, -50%, 0);
+  will-change: transform;
+}
+
+/* Room primitives */
+.mode3d .plane{
+  position: absolute;
+  transform-style: preserve-3d;
+  background: rgba(255,255,255,.02);
+  border: 1px solid rgba(255,255,255,.06);
+  /* Big blurred shadows on huge 3D planes can cause shimmering/flicker on some GPUs. */
+  box-shadow: none;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+.mode3d .floor{
+  /* Room bounds: X [-2600..1600], Z [-2600..700] */
+  width: 4200px;
+  height: 3300px;
+  transform: translate3d(-2600px, 620px, -2600px) rotateX(90deg);
+  background:
+    radial-gradient(900px circle at 50% 50%, rgba(255,255,255,.06), transparent 60%),
+    /* Wider grid spacing reduces moiré/shimmering while moving (less eye strain). */
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.045) 0 1px, transparent 1px 72px);
+  opacity: .55;
+}
+
+.mode3d .ceiling{
+  width: 4200px;
+  height: 3300px;
+  transform: translate3d(-2600px, -780px, -2600px) rotateX(90deg);
+  background:
+    radial-gradient(1100px circle at 50% 50%, rgba(255,255,255,.05), transparent 70%);
+  opacity: .35;
+}
+
+.mode3d .wall{
+  height: 1400px;
+  background:
+    radial-gradient(1000px circle at 30% 30%, rgba(255,255,255,.06), transparent 62%),
+    linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.01));
+}
+
+/* Back/Front walls span X-range, Side walls span Z-range */
+.mode3d .wall.back,
+.mode3d .wall.front{ width: 4200px; }
+.mode3d .wall.left,
+.mode3d .wall.right{ width: 3300px; }
+
+/* Align walls with floor/ceiling to avoid intersecting planes (prevents flicker + "kreuz und quer" artifacts) */
+.mode3d .wall.back{ transform: translate3d(-2600px, -780px, -2600px); }
+.mode3d .wall.front{ transform: translate3d(-2600px, -780px, 700px) rotateY(180deg); opacity: .14; }
+.mode3d .wall.left{ transform: translate3d(-2600px, -780px, -2600px) rotateY(90deg); }
+.mode3d .wall.right{ transform: translate3d(1600px, -780px, -2600px) rotateY(-90deg); }
+
+/* Portals */
+.mode3d .portal{
+  position: absolute;
+  width: 1100px;
+  height: 720px;
+  border-radius: 22px;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, transparent), color-mix(in srgb, var(--surface2) 92%, transparent));
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: 0 26px 120px rgba(0,0,0,.62), 0 0 0 1px rgba(255,255,255,.05) inset;
+}
+
+/* Aim / hover feedback while in Fly mode */
+.mode3d .portal.portal-hover{
+  box-shadow:
+    0 26px 120px rgba(0,0,0,.62),
+    0 0 0 2px color-mix(in srgb, var(--accent2) 55%, rgba(255,255,255,.25)),
+    0 0 64px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Quick focus glow (used when switching Fly -> Interact via click) */
+.mode3d .portal.portal-focus{
+  box-shadow:
+    0 26px 120px rgba(0,0,0,.62),
+    0 0 0 2px color-mix(in srgb, var(--accent) 50%, rgba(255,255,255,.25)),
+    0 0 48px color-mix(in srgb, var(--accent2) 18%, transparent);
+}
+
+/* Quality toggle (keeps FPS stable on weak GPUs) */
+body.mode3d[data-fx="low"] .portal::before{ display:none; }
+body.mode3d[data-fx="low"] .portal{
+  box-shadow: 0 18px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04) inset;
+}
+body.mode3d[data-fx="low"] .floor{
+  opacity: .35;
+  background:
+    radial-gradient(900px circle at 50% 50%, rgba(255,255,255,.05), transparent 66%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.045) 0 1px, transparent 1px 62px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 1px, transparent 1px 62px);
+}
+
+.mode3d .portal::before{
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.18), transparent 48%),
+    radial-gradient(800px circle at 35% 20%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 65%),
+    radial-gradient(900px circle at 70% 10%, color-mix(in srgb, var(--accent2) 20%, transparent), transparent 66%);
+  opacity: .55;
+  transform: translateZ(20px);
+  backface-visibility: hidden;
+}
+
+.mode3d .portal .bar{
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(0,0,0,.32);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  backdrop-filter: blur(var(--blur));
+  z-index: 5;
+}
+
+.mode3d .portal .dot{
+  width: 10px; height: 10px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.mode3d .portal .title{ font-weight: 700; letter-spacing: .2px; }
+.mode3d .portal .actions{ margin-left: auto; display: flex; gap: 8px; }
+
+.mode3d .portal .btn-mini{
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: .82rem;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.06);
+  color: var(--text);
+  text-decoration: none;
+}
+.mode3d .portal .btn-mini:hover{ background: rgba(255,255,255,.10); }
+
+.mode3d .portal iframe{
+  position: absolute;
+  inset: 48px 0 0 0;
+  width: 100%;
+  height: calc(100% - 48px);
+  border: 0;
+  background: transparent;
+  backface-visibility: hidden;
+}
+
+/* While flying, hide live iframes by default (massive smoothness + avoids iframe flicker).
+   Users can enable Live Frames via the menu (data-live="1"). */
+body.mode3d[data-fly="1"][data-interact="0"]:not([data-live="1"]) .portal iframe{
+  visibility: hidden;
+}
+
+/* Lightweight preview layer (shows portal identity while frames are hidden) */
+.mode3d .portal .preview{
+  position: absolute;
+  inset: 48px 0 0 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 18px;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    radial-gradient(900px circle at 35% 20%, rgba(255,255,255,.06), transparent 60%),
+    linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,.38));
+}
+.mode3d .portal .preview .pv-inner{
+  max-width: 92%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(10,12,18,.40);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: 0 20px 80px rgba(0,0,0,.55);
+}
+.mode3d .portal .preview .pv-title{
+  font-weight: 800;
+  letter-spacing: .2px;
+  font-size: 1.05rem;
+}
+.mode3d .portal .preview .pv-sub{
+  margin-top: 6px;
+  color: rgba(255,255,255,.70);
+  font-size: .86rem;
+}
+body.mode3d[data-fly="1"][data-interact="0"]:not([data-live="1"]) .portal .preview{
+  display: flex;
+}
+
+/* HUD */
+.mode3d .hud{
+  position: fixed;
+  left: 16px;
+  top: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode3d .hud .chip{
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(12, 14, 20, .45);
+  backdrop-filter: blur(var(--blur));
+  padding: 10px 12px;
+  box-shadow: 0 24px 90px rgba(0,0,0,.55);
+}
+
+.mode3d .hud .chip .row{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mode3d .hud .btn-hud{
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.08);
+  color: var(--text);
+  padding: 8px 12px;
+  font-size: .86rem;
+}
+.mode3d .hud .btn-hud:hover{ background: rgba(255,255,255,.12); }
+
+.mode3d .crosshair{
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%,-50%);
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+}
+.mode3d[data-fly="1"] .crosshair{ opacity: .9; }
+
+.mode3d .crosshair::before,
+.mode3d .crosshair::after{
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 2px;
+  transform: translate(-50%,-50%);
+  background: rgba(255,255,255,.7);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.mode3d .crosshair::after{ width: 2px; height: 16px; }
+
+/* Interact mode allows clicking iframes */
+.mode3d[data-interact="0"] .portal iframe{ pointer-events: none; }
+.mode3d[data-interact="1"] .portal iframe{ pointer-events: auto; }
+
+/* Small helper at bottom */
+.mode3d .help{
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(0,0,0,.35);
+  backdrop-filter: blur(var(--blur));
+  color: var(--muted);
+  font-size: .86rem;
+}
+
+@media (prefers-reduced-motion: reduce){
+  .mode3d .floor{ opacity: .35; }
+  .mode3d .portal::before{ display:none; }
+}
+
+/* ===== Mini-map / Teleport ===== */
+.mode3d .kmu3d-map{
+  position: fixed;
+  right: 16px;
+  top: 16px;
+  z-index: 60;
+  width: 320px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(10, 12, 18, .52);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: 0 30px 120px rgba(0,0,0,.58);
+  padding: 12px;
+}
+
+/* Touch controls (shown only on touch devices) */
+.mode3d .kmu3d-touch{
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+}
+.mode3d .kmu3d-touch .pad{
+  position: absolute;
+  bottom: 22px;
+  width: 180px;
+  height: 180px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(0,0,0,.18);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: 0 24px 90px rgba(0,0,0,.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+.mode3d .kmu3d-touch .pad.left{ left: 18px; }
+.mode3d .kmu3d-touch .pad.right{ right: 18px; }
+.mode3d .kmu3d-touch .stick{
+  position:absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  margin-top: -32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.06);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: translate3d(0,0,0);
+}
+.mode3d .kmu3d-touch .label{
+  position:absolute;
+  left: 50%;
+  top: -26px;
+  transform: translateX(-50%);
+  font-size: .78rem;
+  color: rgba(255,255,255,.65);
+}
+
+.mode3d .kmu3d-map .map-head{
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mode3d .kmu3d-map canvas{
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(0,0,0,.25);
+}
+
+.mode3d .kmu3d-map .map-list{
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.mode3d .kmu3d-map .map-item{
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  padding: 10px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.06);
+  cursor: pointer;
+}
+
+.mode3d .kmu3d-map .map-item:hover{ background: rgba(255,255,255,.10); }
+.mode3d .kmu3d-map .map-item .dot{
+  width: 10px; height: 10px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.mode3d .kmu3d-map .map-item .meta{ display:flex; flex-direction:column; line-height: 1.1; }
+.mode3d .kmu3d-map .map-item .meta .name{ font-weight: 700; }
+.mode3d .kmu3d-map .map-item .meta .sub{ font-size: .78rem; color: var(--muted); }
+
+/* Edit mode: show portal outlines (drag on header bar) */
+.mode3d[data-edit="1"] .portal{
+  box-shadow: 0 26px 120px rgba(0,0,0,.62), 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.mode3d[data-edit="1"] .portal .bar{ cursor: move; }
+
+
+
+/* ===== 3D Menu (clean HUD) ===== */
+.mode3d .kmu3d-menu{
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 65;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(10, 12, 18, .62);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: 0 30px 120px rgba(0,0,0,.58);
+  padding: 12px;
+}
+
+.mode3d .kmu3d-menu .menu-head{
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mode3d .kmu3d-menu .menu-grid{
+  display: grid;
+  gap: 10px;
+}
+
+.mode3d .kmu3d-menu .menu-section{
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.05);
+  padding: 10px;
+}
+
+.mode3d .kmu3d-menu .menu-section .title{
+  font-weight: 800;
+  letter-spacing: .2px;
+  margin-bottom: 8px;
+}
+
+.mode3d .kmu3d-menu .menu-section .row{
+  display:flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode3d .kmu3d-menu .hint{
+  font-size: .82rem;
+  color: var(--muted);
+  margin-top: 8px;
+  line-height: 1.25;
+}
+
+
+/* ===== Enter / Spawn overlay ===== */
+.mode3d .kmu3d-enter{
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background:
+    radial-gradient(900px circle at 20% 15%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 55%),
+    radial-gradient(900px circle at 80% 20%, color-mix(in srgb, var(--accent2) 14%, transparent), transparent 58%),
+    rgba(0,0,0,.55);
+  backdrop-filter: blur(calc(var(--blur) * .7));
+}
+
+.mode3d .kmu3d-enter[hidden]{ display:none !important; }
+
+.mode3d .kmu3d-enter .enter-card{
+  width: min(720px, 100%);
+  border-radius: 22px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: linear-gradient(180deg, rgba(16,18,26,.72), rgba(10,12,18,.62));
+  box-shadow: 0 30px 140px rgba(0,0,0,.68);
+  padding: 18px 18px 16px 18px;
+}
+
+.mode3d .kmu3d-enter .enter-badge{
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.12);
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+
+.mode3d .kmu3d-enter .enter-title{
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: .2px;
+  margin-top: 10px;
+}
+
+.mode3d .kmu3d-enter .enter-sub{
+  margin-top: 8px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.mode3d .kmu3d-enter .enter-row{
+  display:flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mode3d .kmu3d-enter .enter-hint{
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: .88rem;
+}

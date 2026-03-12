@@ -1,0 +1,232 @@
+{% extends 'base.html' %}
+{% block title %}Branchen-Template{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Branchenprofil & Starter-Kit</h2>
+      <div class="text-muted small">Preset auswählen und Module, Workflows, Kontierungen, Vorlagen, Zahlungsarten, Terminarten und Workspace-Defaults mit einem Klick vorkonfigurieren.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <span class="badge text-bg-dark">Firma: {{ (active_company.name if active_company else current_user.company_name) or '—' }}</span>
+      <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.workspace_live_settings_setup_studio') }}"><i class="bi bi-stars me-1"></i>Setup Studio</a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h5 class="card-title mb-0">Preset-Auswahl</h5>
+            <button class="btn btn-sm btn-outline-secondary" id="btReload">Neu laden</button>
+          </div>
+          <div class="small text-muted mb-3">Die Profile sind branchenübergreifend, überschreiben aber bestehende Daten nur auf Wunsch.</div>
+          <div id="presetList" class="vstack gap-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <h5 class="mb-1" id="presetTitle">Preset wählen</h5>
+              <div class="text-muted" id="presetDesc">Bitte links ein Branchenprofil auswählen.</div>
+            </div>
+            <div class="text-end small">
+              <div><span class="badge text-bg-primary" id="currentBadge">Aktuell: —</span></div>
+              <div class="text-muted mt-1">Empfohlen: <span id="suggestedBadge">—</span></div>
+            </div>
+          </div>
+
+          <div class="row g-2 mt-1">
+            <div class="col-md-4">
+              <div class="border rounded p-2 h-100">
+                <div class="fw-semibold">Module</div>
+                <div class="small text-muted mb-2">Aktivierung & Fokus</div>
+                <div id="previewModules" class="small"></div>
+                <div class="small text-muted mt-2">Dashboard-Fokus</div>
+                <div id="previewFocus" class="small"></div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="border rounded p-2 h-100">
+                <div class="fw-semibold">Felder & Kategorien</div>
+                <div class="small text-muted mb-2">Custom Fields + Starter-Kategorien</div>
+                <div id="previewCf" class="small mb-2"></div>
+                <div id="previewCategories" class="small"></div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="border rounded p-2 h-100">
+                <div class="fw-semibold">Starter-Paket</div>
+                <div class="small text-muted mb-2">Vorlagen, Regeln, Termine</div>
+                <div id="previewStats" class="small"></div>
+                <div class="small text-muted mt-2">Workspace</div>
+                <div id="previewWorkspace" class="small"></div>
+              </div>
+            </div>
+          </div>
+
+          <hr>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="border rounded p-3 h-100">
+                <div class="fw-semibold mb-2">Checkliste / nächste Schritte</div>
+                <div id="previewChecklist" class="small"></div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="border rounded p-3 h-100">
+                <div class="fw-semibold mb-2">Workflow-Labels</div>
+                <pre id="previewWf" class="small mb-0" style="white-space:pre-wrap"></pre>
+              </div>
+            </div>
+          </div>
+
+          <hr>
+          <form id="applyForm" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="profile_code" id="profileCode">
+
+            <div class="col-12">
+              <div class="row g-2">
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_modules" checked> <span class="form-check-label">Module</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_settings" checked> <span class="form-check-label">Settings/Defaults</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_numbering" checked> <span class="form-check-label">Nummernkreise</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_custom_fields" checked> <span class="form-check-label">Custom Fields</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_workflows" checked> <span class="form-check-label">Workflows / Status</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_account_mappings" checked> <span class="form-check-label">Kontierung / Mappings</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_tax_rules" checked> <span class="form-check-label">Steuerregeln</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_payment_methods" checked> <span class="form-check-label">Zahlungsarten</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_booking_types" checked> <span class="form-check-label">Terminarten</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_templates" checked> <span class="form-check-label">Dokument-/E-Mail-Vorlagen</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="apply_workspace" checked> <span class="form-check-label">Workspace-Defaults</span></label></div>
+                <div class="col-md-4"><label class="form-check"><input class="form-check-input" type="checkbox" name="overwrite_nonempty"> <span class="form-check-label">Bestehende Defaults überschreiben</span></label></div>
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Custom Fields Modus</label>
+              <select class="form-select" name="custom_fields_mode">
+                <option value="merge">Merge / bestehende updaten</option>
+                <option value="replace_missing_only">Nur fehlende hinzufügen</option>
+              </select>
+            </div>
+            <div class="col-md-6 d-flex align-items-end justify-content-end gap-2">
+              <button class="btn btn-primary" type="submit" id="btApply" disabled>Profil anwenden</button>
+            </div>
+          </form>
+          <div id="applyMsg" class="small mt-2"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h6 class="mb-2">Hinweis</h6>
+          <div class="small text-muted">Das System ist standardmäßig defensiv: Vorhandene Daten bleiben erhalten, fehlende Defaults werden ergänzt. Mit „Bestehende Defaults überschreiben“ kannst du ein Profil bewusst stärker durchsetzen.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = { presets: [], current: null, selected: null, suggested: '' };
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const msg = (t, ok=true) => { const el = $('#applyMsg'); el.textContent=t||''; el.className='small mt-2 ' + (ok ? 'text-success' : 'text-danger'); };
+
+  function badges(items){
+    return (items || []).map(x => `<span class="badge text-bg-light border me-1 mb-1">${esc(x)}</span>`).join('') || '<span class="text-muted">—</span>';
+  }
+
+  function renderList(){
+    const box = $('#presetList');
+    box.innerHTML = '';
+    if (!state.presets.length){ box.innerHTML = '<div class="text-muted small">Keine Presets gefunden.</div>'; return; }
+    for (const p of state.presets){
+      const active = state.selected?.code === p.code;
+      const cur = state.current?.code === p.code;
+      const suggested = state.suggested === p.code;
+      const btn = document.createElement('button');
+      btn.type='button';
+      btn.className = 'btn text-start ' + (active ? 'btn-neo' : 'btn-neo-outline');
+      btn.style.borderRadius = '16px';
+      btn.innerHTML = `<div class="d-flex justify-content-between align-items-start gap-2"><div><div class="fw-semibold">${esc(p.label)}</div><div class="small ${active?'text-white-50':'text-muted'}">${esc(p.business_type || '')}</div></div><div class="d-flex flex-column gap-1 align-items-end">${cur?'<span class="badge text-bg-success">Aktuell</span>':''}${suggested?'<span class="badge text-bg-primary">Empfohlen</span>':''}</div></div><div class="small mt-1 ${active?'text-white-50':'text-muted'}">${esc(p.description || '')}</div>`;
+      btn.onclick = () => { state.selected = p; renderDetails(); renderList(); };
+      box.appendChild(btn);
+    }
+  }
+
+  function renderDetails(){
+    const p = state.selected;
+    $('#btApply').disabled = !p;
+    $('#profileCode').value = p?.code || '';
+    $('#currentBadge').textContent = 'Aktuell: ' + (state.current?.label || state.current?.code || '—');
+    $('#suggestedBadge').textContent = state.suggested || '—';
+    if (!p){
+      $('#presetTitle').textContent = 'Preset wählen';
+      $('#presetDesc').textContent = 'Bitte links ein Branchenprofil auswählen.';
+      $('#previewModules').innerHTML = '—';
+      $('#previewFocus').innerHTML = '—';
+      $('#previewCf').innerHTML = '—';
+      $('#previewCategories').innerHTML = '—';
+      $('#previewStats').innerHTML = '—';
+      $('#previewWorkspace').innerHTML = '—';
+      $('#previewChecklist').innerHTML = '—';
+      $('#previewWf').textContent = '';
+      return;
+    }
+    $('#presetTitle').textContent = p.label;
+    $('#presetDesc').textContent = p.description || '';
+    $('#previewModules').innerHTML = badges(p.enabled_modules || []);
+    $('#previewFocus').innerHTML = badges(p.dashboard_focus || []);
+    const c = p.custom_fields_counts || {};
+    $('#previewCf').innerHTML = `<div>Rechnung: <strong>${c.invoice || 0}</strong></div><div>Ausgabe: <strong>${c.expense || 0}</strong></div>`;
+    const cats = p.categories || {};
+    $('#previewCategories').innerHTML = `<div class="text-muted">Ausgaben</div>${badges(cats.expense_categories || [])}<div class="text-muted mt-2">Einnahmen</div>${badges(cats.income_types || [])}`;
+    const st = p.stats || {};
+    $('#previewStats').innerHTML = `<div>${st.payment_methods || 0} Zahlungsarten</div><div>${st.tax_rules || 0} Steuerregeln</div><div>${st.booking_types || 0} Terminarten</div><div>${st.document_templates || 0} Dokument-Templates</div><div>${st.email_templates || 0} E-Mail-Templates</div><div>${st.account_mappings || 0} Mapping-Regeln</div>`;
+    const ws = p.workspace || {};
+    $('#previewWorkspace').innerHTML = `<div>Start: <strong>${esc(ws.start_code || 'dashboard/overview')}</strong></div><div class="mt-2">${badges(ws.favorites || [])}</div>`;
+    $('#previewChecklist').innerHTML = (p.starter_checklist || []).map(item => `<div class="d-flex align-items-start gap-2 mb-1"><i class="bi bi-check2-circle text-success"></i><span>${esc(item)}</span></div>`).join('') || '<span class="text-muted">—</span>';
+    $('#previewWf').textContent = JSON.stringify(p.workflows || {}, null, 2);
+  }
+
+  async function loadData(){
+    msg('');
+    const res = await fetch('/api/settings/branch-template');
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'Laden fehlgeschlagen');
+    state.presets = j.presets || [];
+    state.current = j.current || {};
+    state.suggested = j.suggested_code || '';
+    state.selected = state.presets.find(x => x.code === state.current.code) || state.presets.find(x => x.code === state.suggested) || state.presets[0] || null;
+    renderList(); renderDetails();
+  }
+
+  $('#btReload').onclick = () => loadData().catch(e => msg(e.message, false));
+  $('#applyForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!state.selected) return;
+    const fd = new FormData(ev.target);
+    const btn = $('#btApply'); btn.disabled = true;
+    msg('Wird angewendet …', true);
+    try {
+      const res = await fetch('/api/settings/branch-template/apply', { method:'POST', body: fd });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error || 'Speichern fehlgeschlagen');
+      msg(`Profil angewendet (${j.profile_code}). Vorlagen: ${j.document_templates || 0} Doks / ${j.email_templates || 0} E-Mails · Nummernkreise: ${j.numbering_rules || 0} · Mapping-Regeln: ${j.account_mappings || 0}.`);
+      await loadData();
+    } catch(e){ msg(e.message || String(e), false); }
+    finally { btn.disabled = false; }
+  });
+
+  loadData().catch(e => msg(e.message, false));
+})();
+</script>
+{% endblock %}

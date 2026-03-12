@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+{% block title %}Automationen · Benachrichtigungen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Automationen</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-bell"></i>Benachrichtigungen</h2>
+      <div class="text-muted small">Einfache Preferences (E-Mail, Digests) – Grundlage für spätere Kanäle.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/rules') }}"><i class="bi bi-sliders me-1"></i>Regeln</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/workflow-logs') }}"><i class="bi bi-journal-text me-1"></i>Logs</a>
+      <button class="btn btn-outline-secondary btn-sm" id="nReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-neo btn-sm" id="nSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Settings</div>
+
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="email_enabled">
+            <label class="form-check-label" for="email_enabled">E-Mail Benachrichtigungen aktiv</label>
+          </div>
+
+          <div class="row g-2">
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="daily_digest">
+                <label class="form-check-label" for="daily_digest">Daily Digest</label>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="weekly_digest">
+                <label class="form-check-label" for="weekly_digest">Weekly Digest</label>
+              </div>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Events</div>
+
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="notify_open_items_overdue">
+            <label class="form-check-label" for="notify_open_items_overdue">OPOS überfällig</label>
+          </div>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="notify_receipts_inbox">
+            <label class="form-check-label" for="notify_receipts_inbox">Beleg-Inbox (neu/alt)</label>
+          </div>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="notify_task_due">
+            <label class="form-check-label" for="notify_task_due">Tasks fällig</label>
+          </div>
+
+          <div class="alert alert-success d-none mt-3" id="nOk">Gespeichert.</div>
+          <div class="alert alert-danger d-none mt-3" id="nErr"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Hinweis</div>
+          <div class="small text-muted">
+            Diese Settings speichern nur Preferences. E-Mail Versand kann später über Worker/SMTP integriert werden.
+            Für In-App Workflows nutzen wir bereits Tasks + Logs.
+          </div>
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="small text-muted">API: <code>/api/automation/notifications/get</code> · <code>/api/automation/notifications/set</code></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm rounded-4 mt-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Report Digests</div>
+            <div class="text-muted small">Daily/Weekly Portfolio-PDFs. Manuell jetzt erzeugen oder per Worker automatisch (wenn aktiv).</div>
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" id="dgRefresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap mt-2">
+          <button class="btn btn-outline-primary btn-sm" id="dgDaily"><i class="bi bi-filetype-pdf me-1"></i>Daily jetzt</button>
+          <button class="btn btn-outline-primary btn-sm" id="dgWeekly"><i class="bi bi-filetype-pdf me-1"></i>Weekly jetzt</button>
+        </div>
+
+        <div class="small text-muted mt-2" id="dgMsg">—</div>
+
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Typ</th><th>Zeitraum</th><th>Status</th><th class="text-end" style="width:160px">Aktion</th></tr></thead>
+            <tbody id="dgRows"><tr><td colspan="4" class="text-muted small">Lade…</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="fw-semibold mt-3 mb-2">Outbox (Dev/Audit)</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>To</th><th>Subject</th><th>Status</th></tr></thead>
+            <tbody id="dgOutbox"><tr><td colspan="3" class="text-muted small">—</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="small text-muted">API: <code>/api/automation/digests/list</code> · <code>/api/automation/digests/run_now</code></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const ok = document.getElementById('nOk');
+  const err = document.getElementById('nErr');
+
+  const fields = ['email_enabled','daily_digest','weekly_digest','notify_open_items_overdue','notify_receipts_inbox','notify_task_due'];
+
+  function showOk(){ ok.classList.remove('d-none'); setTimeout(()=>ok.classList.add('d-none'), 1600); }
+  function showErr(m){ err.textContent = m||'Fehler'; err.classList.remove('d-none'); }
+
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function load(){
+    err.classList.add('d-none');
+    const r = await fetch('/api/automation/notifications/get', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok) throw new Error(j.error||'Fehler');
+    const s = j.settings||{};
+    fields.forEach(f=>{ const el=document.getElementById(f); if(el) el.checked = !!s[f]; });
+  }
+
+  async function save(){
+    err.classList.add('d-none');
+    try{
+      const payload = {};
+      fields.forEach(f=>{ const el=document.getElementById(f); if(el) payload[f] = el.checked ? 'on' : 'off'; });
+      await api('/api/automation/notifications/set', payload);
+      showOk();
+    }catch(e){ showErr(e.message||'Fehler'); }
+  }
+
+  document.getElementById('nReload')?.addEventListener('click', ()=>load().catch(e=>showErr(e.message)));
+  document.getElementById('nSave')?.addEventListener('click', save);
+
+
+
+  const toast = (m)=>{ try{ window.toast ? window.toast(m) : alert(m); }catch(e){ alert(m); } };
+
+  async function loadDigests(){
+    try{
+      const r = await fetch('/api/automation/digests/list?limit=15', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok || !j.ok) throw new Error(j.error||'Fehler');
+      const rows = j.digests||[];
+      const tb = document.getElementById('dgRows');
+      const msg = document.getElementById('dgMsg');
+      if(msg) msg.textContent = `Digests: ${rows.length}`;
+      if(tb){
+        if(!rows.length) tb.innerHTML = `<tr><td colspan="4" class="text-muted small">Noch keine Digests erzeugt.</td></tr>`;
+        else tb.innerHTML = rows.map(d=>{
+          const dl = d.download_url || '';
+          const act = dl ? `<a class="btn btn-sm btn-outline-secondary" href="${dl}"><i class="bi bi-download me-1"></i>PDF</a>` : `<span class="text-muted small">—</span>`;
+          const st = (d.email_status||'');
+          const badge = st==='sent' ? 'success' : st==='failed' ? 'danger' : st==='skipped' ? 'secondary' : 'secondary';
+          return `<tr>
+            <td class="fw-semibold">${d.kind||''}</td>
+            <td class="text-muted small">${(d.period_start||'')} → ${(d.period_end||'')}</td>
+            <td><span class="badge text-bg-${badge}">${st||'—'}</span>${d.error?` <span class="text-muted small">${d.error}</span>`:''}</td>
+            <td class="text-end">${act}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      const ob = document.getElementById('dgOutbox');
+      const out = j.outbox||[];
+      if(ob){
+        if(!out.length) ob.innerHTML = `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+        else ob.innerHTML = out.slice(0,10).map(o=>{
+          const badge = o.status==='sent' ? 'success' : o.status==='failed' ? 'danger' : o.status==='skipped' ? 'secondary' : 'secondary';
+          return `<tr><td class="text-muted small">${o.to||''}</td><td class="text-muted small">${o.subject||''}</td><td><span class="badge text-bg-${badge}">${o.status||''}</span></td></tr>`;
+        }).join('');
+      }
+
+    }catch(e){
+      const tb = document.getElementById('dgRows');
+      if(tb) tb.innerHTML = `<tr><td colspan="4" class="text-muted small">Fehler: ${e.message||''}</td></tr>`;
+    }
+  }
+
+  async function runDigest(kind){
+    try{
+      const fd = new FormData();
+      fd.append('kind', kind);
+      if(csrf) fd.append('csrf_token', csrf);
+      const r = await fetch('/api/automation/digests/run_now', {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok || !j.ok) throw new Error(j.error||'Fehler');
+      toast(`Digest erzeugt (${kind}).`);
+      if(j.download_url) window.open(j.download_url, '_blank');
+      await loadDigests();
+    }catch(e){ showErr(e.message||'Fehler'); }
+  }
+
+  document.getElementById('dgRefresh')?.addEventListener('click', ()=>loadDigests());
+  document.getElementById('dgDaily')?.addEventListener('click', ()=>runDigest('daily'));
+  document.getElementById('dgWeekly')?.addEventListener('click', ()=>runDigest('weekly'));
+
+  load().catch(e=>showErr(e.message));
+  loadDigests();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weiterleitung…</title>
+  <meta name="color-scheme" content="dark light">
+</head>
+<body style="margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background:#0b0d12; color:#e6e7ea; display:flex; align-items:center; justify-content:center; min-height:100vh;">
+  <div style="max-width:560px; padding:24px; border-radius:16px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.06);">
+    <div style="font-weight:800; letter-spacing:.2px; font-size:18px;">Weiterleitung…</div>
+    <div style="opacity:.78; margin-top:8px; line-height:1.3;">Du wirst gleich automatisch weitergeleitet. Falls nicht: <a href="{{ target }}" style="color:#9ad1ff;">hier klicken</a>.</div>
+  </div>
+
+  <script>
+    (function(){
+      var target = "{{ target|e }}";
+      try {
+        var targetAbs = new URL(target, window.location.origin).href;
+        // Avoid accidental self-redirect loops.
+        try {
+          if (window.location.href === targetAbs) return;
+        } catch (x) {}
+        // Escape iframe → navigate the top window (3D space needs this after login/logout/onboarding).
+        try {
+          if (window.top && window.top.location && window.top.location.href === targetAbs) return;
+        } catch (x2) {}
+        window.top.location.href = targetAbs;
+      } catch (e) {
+        try { window.location.href = target; } catch (e2) {}
+      }
+    })();
+  </script>
+</body>
+</html>

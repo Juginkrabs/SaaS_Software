@@ -1,0 +1,547 @@
+{% extends "base.html" %}
+{% block title %}Branchenmodule{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3" data-vt="hero">
+  <div>
+    <h1 class="h3 mb-1">Branchenmodule</h1>
+    <div class="text-muted">Optional Add‑ons pro Mandant: Handwerk, E‑Commerce, Agentur, Immobilien, SaaS (Punkt 10).</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.einnahmen') }}"><i class="bi bi-cash-stack me-1"></i>Einnahmen</a>
+    <a class="btn btn-sm btn-neo" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card rounded-4 shadow-sm vc-border">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Module aktivieren</div>
+            <div class="text-muted small">Gilt nur für <b>{{ active_company.name if active_company else 'deinen Mandanten' }}</b>. Du kannst pro Firma unterschiedliche Module fahren.</div>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-neo-outline" type="button" id="modsApplyRecommended"><i class="bi bi-magic me-1"></i>Empfohlen aktivieren</button>
+            <button class="btn btn-sm btn-neo" type="button" id="modsSave"><i class="bi bi-check2-circle me-1"></i>Speichern</button>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1" id="modsGrid">
+          <!-- filled by JS -->
+        </div>
+
+        <div class="text-muted small mt-3">Tipp: Wenn du ein Modul aktivierst, erscheinen im <b>Einnahmen → Erfassen</b> und im <b>Rechnungs‑Modal</b> automatisch passende Zusatzfelder.</div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="fw-semibold">Immobilien: Mietverträge</div>
+        <div class="text-muted small">MVP‑Manager: Mietvertrag → erzeugt automatisch eine <b>Recurring Income Regel</b> (Abos Tab) für regelmäßige Mieteingänge.</div>
+
+        <div class="d-flex gap-2 flex-wrap mt-3">
+          <button class="btn btn-sm btn-neo" type="button" data-bs-toggle="modal" data-bs-target="#rentCreateModal"><i class="bi bi-plus-lg me-1"></i>Neuer Vertrag</button>
+          <button class="btn btn-sm btn-neo-outline" type="button" id="rentRefresh"><i class="bi bi-arrow-repeat me-1"></i>Aktualisieren</button>
+        </div>
+
+        <div class="table-responsive mt-3">
+          <table class="table table-sm align-middle" id="rentTable">
+            <thead>
+              <tr>
+                <th>Objekt</th>
+                <th>Mieter</th>
+                <th class="text-end">Miete</th>
+                <th class="text-end">NK</th>
+                <th class="text-end">Kaution</th>
+                <th>Fälligkeit</th>
+                <th>Auto‑Abo</th>
+                <th class="text-end">Aktion</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="text-muted small" id="rentEmpty" style="display:none">Noch keine Verträge. Lege einen Vertrag an.</div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="fw-semibold">Mandant (Multi‑Mandant)</div>
+        <div class="text-muted small mt-1">Punkt 12: Firmenumschaltung, getrennte Nummernkreise & Profile pro Firma.</div>
+
+        <div class="mt-3">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="small text-muted">Aktiv</div>
+              <div class="fw-semibold">{{ active_company.name if active_company else '—' }}</div>
+            </div>
+            <button class="btn btn-sm btn-neo-outline" type="button" data-open-workspace-switch><i class="bi bi-building me-1"></i>Wechseln</button>
+          </div>
+          <div class="small text-muted mt-2">Wechsel erfolgt oben rechts in der Navigation (Workspace‑Dropdown).</div>
+        </div>
+
+        <hr class="my-3"/>
+
+        <div class="fw-semibold">Was wird pro Firma getrennt?</div>
+        <ul class="small text-muted mt-2 mb-0">
+          <li>Rechnungs‑Nummernkreis (RE‑YYYY‑00001 …)</li>
+          <li>Steuer‑Defaults (Invoice Profile)</li>
+          <li>Branding (Logo, Accent, Theme Presets)</li>
+          <li>Konten, Bank‑Imports, Einnahmen/Ausgaben‑Daten</li>
+          <li>Branchenmodule (dieser Screen)</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card rounded-4 shadow-sm mt-3 vc-border">
+      <div class="card-body">
+        <div class="fw-semibold">Handwerk: Abschlag‑Wizard</div>
+        <div class="text-muted small mt-1">Erstellt aus einem Projektbetrag schnell eine Abschlagsrechnung (Entwurf) – perfekt für Bau/Handwerk.</div>
+
+        <form id="handwerkWizard" class="mt-3 row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Kunde (Name)</label>
+            <input class="form-control" name="customer_name" placeholder="z.B. Müller GmbH">
+          </div>
+          <div class="col-7">
+            <label class="form-label small text-muted mb-1">Projektbetrag (Brutto)</label>
+            <input class="form-control" name="project_gross" placeholder="0,00">
+          </div>
+          <div class="col-5">
+            <label class="form-label small text-muted mb-1">Abschlag %</label>
+            <input class="form-control" name="percent" value="30">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Bauabschnitt</label>
+            <input class="form-control" name="stage" placeholder="z.B. Rohbau">
+          </div>
+          <div class="col-12 d-grid">
+            <button class="btn btn-neo" type="submit"><i class="bi bi-file-earmark-plus me-1"></i>Entwurf erzeugen</button>
+          </div>
+          <div class="small text-muted">Der Entwurf landet unter <b>Einnahmen → Rechnungen</b>.</div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ===== Modal: New Rental Contract ===== -->
+<div class="modal fade" id="rentCreateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Neuer Mietvertrag</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="rentCreateForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Objekt / Einheit *</label>
+            <input class="form-control" name="property_label" placeholder="z.B. Wohnung 3 · Hauptstraße 12" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Mieter *</label>
+            <input class="form-control" name="tenant_name" placeholder="z.B. Max Mustermann" required>
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Adresse (optional)</label>
+            <input class="form-control" name="address" placeholder="Straße, PLZ Ort">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Start</label>
+            <input class="form-control" name="start_date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Ende</label>
+            <input class="form-control" name="end_date" placeholder="YYYY-MM-DD">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Fällig‑Tag</label>
+            <input class="form-control" name="due_day" value="1">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" value="EUR">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Steuer</label>
+            <select class="form-select" name="tax_mode">
+              <option value="taxfree" selected>Steuerfrei</option>
+              <option value="standard">Standard</option>
+              <option value="small_business">Kleinunternehmer</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Miete (Brutto) *</label>
+            <input class="form-control" name="rent_gross" placeholder="0,00" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Nebenkosten (optional)</label>
+            <input class="form-control" name="ancillary_gross" placeholder="0,00">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Kaution (optional)</label>
+            <input class="form-control" name="deposit" placeholder="0,00">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notiz</label>
+            <textarea class="form-control" name="notes" rows="2" placeholder="optional"></textarea>
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  const grid = document.getElementById('modsGrid');
+  const btnSave = document.getElementById('modsSave');
+  const btnRec = document.getElementById('modsApplyRecommended');
+
+  let mods = [];
+  let enabled = [];
+  let config = {};
+  let recommended = [];
+
+  async function apiGet(url){
+    const resp = await fetch(url, { headers: { 'X-CSRF-Token': getCsrfTokenFromDom() } });
+    let data = {};
+    try { data = await resp.json(); } catch(e) {}
+    data.status = resp.status;
+    data.ok = !!data.ok && resp.ok;
+    if (!resp.ok && !data.error) data.error = 'HTTP ' + resp.status;
+    return data;
+  }
+
+  function esc(s){ return escapeHtml(s); }
+
+  function isOn(k){ return enabled.includes(k); }
+
+  function render(){
+    if (!grid) return;
+    grid.innerHTML = '';
+    mods.forEach(m => {
+      const k = m.key;
+      const on = isOn(k);
+      const rec = recommended.includes(k);
+      const cfg = (config && config[k]) ? config[k] : {};
+
+      const el = document.createElement('div');
+      el.className = 'col-md-6';
+      el.innerHTML = `
+        <div class="card rounded-4 h-100 ${rec ? 'vc-border' : ''}">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold"><i class="bi ${esc(m.icon)} me-2"></i>${esc(m.name)} ${rec ? '<span class="badge text-bg-info ms-1">Empfohlen</span>' : ''}</div>
+                <div class="text-muted small mt-1">${esc(m.desc)}</div>
+              </div>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" ${on ? 'checked' : ''} data-mod-toggle="${esc(k)}">
+              </div>
+            </div>
+
+            <div class="mt-3 small text-muted">Quick Settings</div>
+            <div class="row g-2 mt-1">
+              ${k === 'handwerk' ? `
+                <div class="col-7">
+                  <label class="form-label small text-muted mb-1">Default Bauabschnitt</label>
+                  <input class="form-control form-control-sm" data-mod-cfg="handwerk.default_stage_label" value="${esc(cfg.default_stage_label || 'Bauabschnitt')}">
+                </div>
+                <div class="col-5">
+                  <label class="form-label small text-muted mb-1">Retention %</label>
+                  <input class="form-control form-control-sm" data-mod-cfg="handwerk.default_retention_percent" value="${esc((cfg.default_retention_percent ?? 0).toString())}">
+                </div>
+              ` : ''}
+
+              ${k === 'ecom' ? `
+                <div class="col-7">
+                  <label class="form-label small text-muted mb-1">Marketplace Default</label>
+                  <input class="form-control form-control-sm" data-mod-cfg="ecom.default_marketplace" value="${esc(cfg.default_marketplace || 'Shop')}">
+                </div>
+                <div class="col-5">
+                  <label class="form-label small text-muted mb-1">Fee‑Split</label>
+                  <select class="form-select form-select-sm" data-mod-cfg="ecom.auto_fee_split">
+                    <option value="true" ${cfg.auto_fee_split !== false ? 'selected' : ''}>On</option>
+                    <option value="false" ${cfg.auto_fee_split === false ? 'selected' : ''}>Off</option>
+                  </select>
+                </div>
+              ` : ''}
+
+              ${k === 'agency' ? `
+                <div class="col-7">
+                  <label class="form-label small text-muted mb-1">Hours/Rate</label>
+                  <select class="form-select form-select-sm" data-mod-cfg="agency.enable_hours_rate">
+                    <option value="true" ${cfg.enable_hours_rate !== false ? 'selected' : ''}>On</option>
+                    <option value="false" ${cfg.enable_hours_rate === false ? 'selected' : ''}>Off</option>
+                  </select>
+                </div>
+                <div class="col-5">
+                  <label class="form-label small text-muted mb-1">Std‑Satz</label>
+                  <input class="form-control form-control-sm" data-mod-cfg="agency.default_hourly_rate" value="${esc((cfg.default_hourly_rate ?? 90).toString())}">
+                </div>
+              ` : ''}
+
+              ${k === 'realestate' ? `
+                <div class="col-7">
+                  <label class="form-label small text-muted mb-1">Contracts</label>
+                  <select class="form-select form-select-sm" data-mod-cfg="realestate.enable_contracts">
+                    <option value="true" ${cfg.enable_contracts !== false ? 'selected' : ''}>On</option>
+                    <option value="false" ${cfg.enable_contracts === false ? 'selected' : ''}>Off</option>
+                  </select>
+                </div>
+                <div class="col-5">
+                  <label class="form-label small text-muted mb-1">Fällig‑Tag</label>
+                  <input class="form-control form-control-sm" data-mod-cfg="realestate.default_due_day" value="${esc((cfg.default_due_day ?? 1).toString())}">
+                </div>
+              ` : ''}
+
+              ${k === 'saas' ? `
+                <div class="col-7">
+                  <label class="form-label small text-muted mb-1">Metrics</label>
+                  <select class="form-select form-select-sm" data-mod-cfg="saas.enable_metrics">
+                    <option value="true" ${cfg.enable_metrics !== false ? 'selected' : ''}>On</option>
+                    <option value="false" ${cfg.enable_metrics === false ? 'selected' : ''}>Off</option>
+                  </select>
+                </div>
+                <div class="col-5">
+                  <label class="form-label small text-muted mb-1">Seats</label>
+                  <select class="form-select form-select-sm" data-mod-cfg="saas.seat_tracking">
+                    <option value="true" ${cfg.seat_tracking !== false ? 'selected' : ''}>On</option>
+                    <option value="false" ${cfg.seat_tracking === false ? 'selected' : ''}>Off</option>
+                  </select>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="small text-muted mt-3">${on ? '<span class="badge text-bg-success">Aktiv</span>' : '<span class="badge text-bg-secondary">Aus</span>'} · Zusatzfelder werden automatisch eingeblendet.</div>
+          </div>
+        </div>
+      `;
+      grid.appendChild(el);
+    });
+
+    // bind toggles
+    grid.querySelectorAll('[data-mod-toggle]').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const k = chk.getAttribute('data-mod-toggle');
+        if (!k) return;
+        if (chk.checked) {
+          if (!enabled.includes(k)) enabled.push(k);
+        } else {
+          enabled = enabled.filter(x => x !== k);
+        }
+      });
+    });
+  }
+
+  function readCfgFromDom(){
+    const root = document;
+    root.querySelectorAll('[data-mod-cfg]').forEach(el => {
+      const key = el.getAttribute('data-mod-cfg');
+      if (!key) return;
+      const parts = key.split('.');
+      const mod = parts[0];
+      const field = parts.slice(1).join('.');
+      config[mod] = config[mod] || {};
+
+      let v = (el.value ?? '').toString();
+      if (v === 'true') v = true;
+      if (v === 'false') v = false;
+      // numeric normalization
+      if (typeof v === 'string' && v.trim() !== '' && /^[0-9]+([\.,][0-9]+)?$/.test(v.trim())){
+        v = parseFloat(v.replace(',', '.'));
+      }
+      config[mod][field] = v;
+    });
+  }
+
+  async function load(){
+    const res = await apiGet('/api/company/modules');
+    if (!res.ok) {
+      alert(res.error || 'Fehler');
+      return;
+    }
+    mods = res.modules || [];
+    enabled = res.enabled || [];
+    config = res.config || {};
+    recommended = res.recommended || [];
+    render();
+    await refreshRent();
+  }
+
+  async function save(){
+    readCfgFromDom();
+    const fd = new FormData();
+    fd.append('enabled_json', JSON.stringify(enabled || []));
+    fd.append('config_json', JSON.stringify(config || {}));
+    const res = await apiPost('/api/company/modules/update', fd);
+    if (!res.ok) {
+      alert(res.error || 'Fehler beim Speichern');
+      return;
+    }
+    // Subtle UI feedback
+    try { window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); } catch(e) {}
+  }
+
+  if (btnSave) btnSave.addEventListener('click', save);
+  if (btnRec) btnRec.addEventListener('click', () => {
+    recommended.forEach(k => { if (!enabled.includes(k)) enabled.push(k); });
+    render();
+  });
+
+  // Workspace switch hint: open dropdown
+  document.querySelectorAll('[data-open-workspace-switch]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      try{
+        const t = document.querySelector('[data-workspace-toggle]');
+        if (t) t.click();
+      }catch(e){}
+    });
+  });
+
+  // ===== Real estate contracts =====
+  const rentTable = document.getElementById('rentTable');
+  const rentEmpty = document.getElementById('rentEmpty');
+  const rentRefresh = document.getElementById('rentRefresh');
+  const rentForm = document.getElementById('rentCreateForm');
+
+  function eur(n){
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency:'EUR' }).format(Number(n||0)); }
+    catch(e){ return (Number(n||0)).toFixed(2) + ' €'; }
+  }
+
+  function renderRent(rows){
+    const tb = rentTable ? rentTable.querySelector('tbody') : null;
+    if (!tb) return;
+    tb.innerHTML = '';
+    (rows||[]).forEach(r => {
+      const hasRule = (r.linked_recurring_rule_id||0) > 0;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${esc(r.property_label||'')}</td>
+        <td>${esc(r.tenant_name||'')}</td>
+        <td class="text-end fw-semibold">${eur(r.rent_gross)}</td>
+        <td class="text-end">${eur(r.ancillary_gross)}</td>
+        <td class="text-end">${eur(r.deposit)}</td>
+        <td><span class="badge text-bg-dark">${esc(String(r.due_day||1))}.</span></td>
+        <td>${hasRule ? '<span class="badge text-bg-success">Aktiv</span>' : '<span class="badge text-bg-secondary">—</span>'}</td>
+        <td class="text-end">
+          <div class="btn-group btn-group-sm" role="group">
+            <button class="btn btn-neo-outline" type="button" data-rent-rule="${r.id}"><i class="bi bi-repeat"></i></button>
+            <button class="btn btn-outline-danger" type="button" data-rent-del="${r.id}"><i class="bi bi-trash"></i></button>
+          </div>
+        </td>
+      `;
+      tb.appendChild(tr);
+    });
+
+    if (rentEmpty) rentEmpty.style.display = (rows && rows.length) ? 'none' : '';
+
+    tb.querySelectorAll('[data-rent-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Vertrag löschen?')) return;
+        const id = btn.getAttribute('data-rent-del');
+        const fd = new FormData();
+        fd.append('contract_id', id);
+        const res = await apiPost('/api/realestate/contracts/delete', fd);
+        if (!res.ok) { alert(res.error||'Fehler'); return; }
+        await refreshRent();
+      });
+    });
+
+    tb.querySelectorAll('[data-rent-rule]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-rent-rule');
+        const fd = new FormData();
+        fd.append('contract_id', id);
+        const res = await apiPost('/api/realestate/contracts/create_recurring', fd);
+        if (!res.ok) { alert(res.error||'Fehler'); return; }
+        await refreshRent();
+      });
+    });
+  }
+
+  async function refreshRent(){
+    const res = await apiGet('/api/realestate/contracts');
+    if (!res.ok) return;
+    renderRent(res.contracts || []);
+  }
+
+  if (rentRefresh) rentRefresh.addEventListener('click', refreshRent);
+
+  if (rentForm) rentForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(rentForm);
+    const res = await apiPost('/api/realestate/contracts/create', fd);
+    if (!res.ok) { alert(res.error||'Fehler'); return; }
+    try{ bootstrap.Modal.getInstance(document.getElementById('rentCreateModal'))?.hide(); }catch(x){}
+    rentForm.reset();
+    await refreshRent();
+  });
+
+
+  // ===== Handwerk Abschlag wizard =====
+  const hw = document.getElementById('handwerkWizard');
+  if (hw) hw.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(hw);
+    const gross = parseFloat((fd.get('project_gross')||'0').toString().replace(',', '.')) || 0;
+    const pct = parseFloat((fd.get('percent')||'0').toString().replace(',', '.')) || 0;
+    if (gross <= 0 || pct <= 0) { alert('Bitte Projektbetrag und Prozent angeben.'); return; }
+
+    // create invoice draft: 1 item "Abschlag xx%" (net)
+    // assume standard 19% VAT for draft; user can edit later.
+    const vatRate = 19.0;
+    const factor = 1 + vatRate/100.0;
+    const partialGross = Math.round((gross * (pct/100.0)) * 100) / 100;
+    const unitNet = Math.round((partialGross / factor) * 100) / 100;
+
+    const items = [{
+      description: `Abschlagszahlung ${pct}% · ${(fd.get('stage')||'').toString().trim()}`.trim(),
+      qty: 1,
+      unit_price_net: unitNet,
+      vat_rate: vatRate,
+      category: 'Handwerk',
+      item_type: 'project'
+    }];
+
+    const ifd = new FormData();
+    ifd.append('csrf_token', getCsrfTokenFromDom());
+    ifd.append('is_draft', '1');
+    ifd.append('customer_name', (fd.get('customer_name')||'').toString());
+    ifd.append('invoice_date', new Date().toISOString().slice(0,10));
+    ifd.append('tax_mode', 'standard');
+    ifd.append('items_json', JSON.stringify(items));
+    ifd.append('module_json', JSON.stringify({ handwerk: { stage: (fd.get('stage')||'').toString(), percent: pct, project_gross: gross } }));
+
+    const res = await apiPost('/api/finance/invoices/create', ifd);
+    if (!res.ok) { alert(res.error||'Fehler'); return; }
+    alert('Entwurf erzeugt: ' + (res.invoice_no || 'OK'));
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

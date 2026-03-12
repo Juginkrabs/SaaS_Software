@@ -1,0 +1,312 @@
+{% extends 'base.html' %}
+{% block title %}{{ entity_title }} · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Finanzen/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi {{ entity_icon }}"></i>{{ entity_title }}</h2>
+      <div class="text-muted small">
+        Branchenneutral: Codes + Namen + Aktiv/Archiv. Diese Liste speist Vorschläge in Ausgaben, Rechnungen und Reports.
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-sm" id="pcReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-outline-secondary btn-sm" id="pcExport"><i class="bi bi-download me-1"></i>CSV</button>
+      <button class="btn btn-neo btn-sm" id="pcAdd"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Filter</div>
+          <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input class="form-control" id="pcSearch" placeholder="Suchen… (Code/Name)" autocomplete="off">
+            <button class="btn btn-outline-secondary" type="button" id="pcClear"><i class="bi bi-x-lg"></i></button>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="pcShowArchived">
+              <label class="form-check-label small" for="pcShowArchived">Archivierte anzeigen</label>
+            </div>
+            <span class="badge text-bg-secondary" id="pcCount">0</span>
+            <span class="badge text-bg-success" id="pcCountActive">0 aktiv</span>
+            <span class="badge text-bg-warning text-dark" id="pcCountArchived">0 archiv</span>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+
+          <div class="fw-semibold mb-2">Tipps</div>
+          <ul class="small text-muted ps-3 mb-0">
+            <li><b>Code</b> ist optional, aber empfehlenswert (z.B. PRJ-2026-01).</li>
+            <li><b>Archiv</b> statt Löschen (safer, GoBD-freundlich).</li>
+            <li>In Ausgaben/Rechnungen kannst du danach per Vorschlag auswählen.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle" id="pcTable">
+              <thead>
+                <tr>
+                  <th style="width:90px">Status</th>
+                  <th style="width:160px">Code</th>
+                  <th>Name</th>
+                  <th style="width:140px">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="pcTbody">
+                <tr><td colspan="4" class="text-muted small">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small text-muted mt-2">
+            Datenquelle: <code>/api/finance/projects/list</code> (Company-scope). Änderungen werden auditiert.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: create/edit -->
+<div class="modal fade" id="pcModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title" id="pcModalTitle">Neu</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Code (optional)</label>
+          <input class="form-control" id="pcCode" maxlength="40" placeholder="z.B. PRJ-2026-01">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Name</label>
+          <input class="form-control" id="pcName" maxlength="160" placeholder="z.B. Website Relaunch">
+        </div>
+        <div class="form-check form-switch mt-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="pcActive" checked>
+          <label class="form-check-label small" for="pcActive">Aktiv</label>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="pcErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="pcSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const ENTITY = {{ entity|tojson }};
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const tbody = document.getElementById('pcTbody');
+  const search = document.getElementById('pcSearch');
+  const showArchived = document.getElementById('pcShowArchived');
+  const count = document.getElementById('pcCount');
+  const countA = document.getElementById('pcCountActive');
+  const countX = document.getElementById('pcCountArchived');
+
+  const modalEl = document.getElementById('pcModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+  const mt = document.getElementById('pcModalTitle');
+  const inCode = document.getElementById('pcCode');
+  const inName = document.getElementById('pcName');
+  const inActive = document.getElementById('pcActive');
+  const err = document.getElementById('pcErr');
+
+  let rows = [];
+  let editId = null;
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function isTrue(v){ v=(''+(v??'')).toLowerCase(); return ['1','true','yes','on'].includes(v); }
+
+  async function api(url, form){
+    const opts = { method:'POST', headers: {'X-Requested-With':'fetch'} };
+    if (form){
+      const fd = new FormData();
+      Object.keys(form).forEach(k => fd.append(k, form[k]));
+      if (csrf) fd.append('csrf_token', csrf);
+      opts.body = fd;
+    }
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok){
+      throw new Error(j.error || 'Request fehlgeschlagen');
+    }
+    return j;
+  }
+
+  async function load(){
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted small">Lade…</td></tr>';
+    const r = await fetch('/api/finance/projects/list', { headers: {'X-Requested-With':'fetch'} });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok){ tbody.innerHTML = '<tr><td colspan="4" class="text-danger small">Fehler beim Laden</td></tr>'; return; }
+
+    rows = (ENTITY === 'projects') ? (j.projects || []) : (j.cost_centers || []);
+    render();
+  }
+
+  function render(){
+    const q = (search?.value || '').toLowerCase().trim();
+    const showX = !!showArchived?.checked;
+
+    let view = rows.filter(x => {
+      const code = (x.code || '').toLowerCase();
+      const name = (x.name || '').toLowerCase();
+      const okQ = !q || code.includes(q) || name.includes(q);
+      const okSt = showX ? true : !!x.active;
+      return okQ && okSt;
+    });
+
+    const aCount = rows.filter(x => !!x.active).length;
+    const xCount = rows.length - aCount;
+    if (count) count.textContent = String(view.length);
+    if (countA) countA.textContent = aCount + ' aktiv';
+    if (countX) countX.textContent = xCount + ' archiv';
+
+    if (!view.length){
+      tbody.innerHTML = '<tr><td colspan="4" class="text-muted small">Keine Treffer.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = view.map(x => {
+      const st = x.active ? '<span class="badge text-bg-success">Aktiv</span>' : '<span class="badge text-bg-warning text-dark">Archiv</span>';
+      const code = esc(x.code || '');
+      const name = esc(x.name || '');
+      const openBtn = (ENTITY === 'projects')
+        ? `<a class="btn btn-sm btn-outline-primary" href="/workspace-live/work/projects/${x.id}"><i class="bi bi-box-arrow-up-right me-1"></i>Öffnen</a>`
+        : '';
+      const actBtn = x.active
+        ? '<button class="btn btn-sm btn-outline-warning" data-archive="'+x.id+'"><i class="bi bi-archive me-1"></i>Archiv</button>'
+        : '<button class="btn btn-sm btn-outline-success" data-unarchive="'+x.id+'"><i class="bi bi-arrow-counterclockwise me-1"></i>Reaktiv</button>';
+      return `<tr>
+        <td>${st}</td>
+        <td><code class="text-muted">${code || '—'}</code></td>
+        <td>
+          <div class="fw-semibold">${name}</div>
+          <div class="text-muted small">ID: ${x.id}</div>
+        </td>
+        <td class="text-end d-flex justify-content-end gap-2 flex-wrap">
+          ${openBtn}
+          <button class="btn btn-sm btn-outline-secondary" data-edit="${x.id}"><i class="bi bi-pencil me-1"></i>Edit</button>
+          ${actBtn}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function openCreate(){
+    editId = null;
+    mt.textContent = 'Neu – ' + (ENTITY === 'projects' ? 'Projekt' : 'Kostenstelle');
+    inCode.value = '';
+    inName.value = '';
+    inActive.checked = true;
+    err.classList.add('d-none');
+    modal?.show();
+    setTimeout(() => inName?.focus(), 50);
+  }
+
+  function openEdit(id){
+    const x = rows.find(r => String(r.id) === String(id));
+    if (!x) return;
+    editId = x.id;
+    mt.textContent = 'Bearbeiten – ' + (ENTITY === 'projects' ? 'Projekt' : 'Kostenstelle');
+    inCode.value = x.code || '';
+    inName.value = x.name || '';
+    inActive.checked = !!x.active;
+    err.classList.add('d-none');
+    modal?.show();
+    setTimeout(() => inName?.focus(), 50);
+  }
+
+  async function save(){
+    err.classList.add('d-none');
+    const name = (inName.value || '').trim();
+    const code = (inCode.value || '').trim();
+    const active = inActive.checked ? '1' : '0';
+
+    try{
+      if (!name){
+        throw new Error('Name fehlt');
+      }
+      if (!editId){
+        const url = (ENTITY === 'projects') ? '/api/finance/projects/create' : '/api/finance/cost_centers/create';
+        await api(url, { name, code });
+      } else {
+        const url = (ENTITY === 'projects') ? '/api/finance/projects/update' : '/api/finance/cost_centers/update';
+        await api(url, { id: String(editId), name, code, active });
+      }
+      modal?.hide();
+      await load();
+    }catch(e){
+      err.textContent = e.message || 'Fehler';
+      err.classList.remove('d-none');
+    }
+  }
+
+  async function archive(id, active){
+    try{
+      const url = (ENTITY === 'projects') ? '/api/finance/projects/update' : '/api/finance/cost_centers/update';
+      await api(url, { id: String(id), active: active ? '1' : '0' });
+      await load();
+    }catch(e){
+      alert(e.message || 'Fehler');
+    }
+  }
+
+  function exportCsv(){
+    try{
+      const header = ['id','code','name','active'];
+      const lines = [header.join(',')];
+      rows.forEach(r => {
+        lines.push([r.id, (r.code||''), (r.name||''), (r.active?1:0)].map(v => '"'+String(v).replace(/"/g,'""')+'"').join(','));
+      });
+      const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8'});
+      const a = document.createElement('a');
+      const fn = (ENTITY === 'projects' ? 'projects' : 'cost_centers') + '_export.csv';
+      a.href = URL.createObjectURL(blob);
+      a.download = fn;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    }catch(e){}
+  }
+
+  // Events
+  document.getElementById('pcReload')?.addEventListener('click', load);
+  document.getElementById('pcAdd')?.addEventListener('click', openCreate);
+  document.getElementById('pcSave')?.addEventListener('click', save);
+  document.getElementById('pcExport')?.addEventListener('click', exportCsv);
+  document.getElementById('pcClear')?.addEventListener('click', () => { search.value=''; showArchived.checked=false; render(); search.focus(); });
+
+  search?.addEventListener('input', render);
+  showArchived?.addEventListener('change', render);
+
+  tbody?.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    const ed = t.getAttribute('data-edit');
+    const ar = t.getAttribute('data-archive');
+    const un = t.getAttribute('data-unarchive');
+    if (ed) return openEdit(ed);
+    if (ar) return archive(ar, false);
+    if (un) return archive(un, true);
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

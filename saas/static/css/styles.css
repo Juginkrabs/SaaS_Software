@@ -1,0 +1,53 @@
+/* Legacy entrypoint (kept for compatibility)
+   Loads the Design System split files.
+*/
+@import url("tokens.css");
+@import url("components.css");
+@import url("pages/embed_generic.css");
+@import url("pages/dashboard.css");
+@import url("pages/money.css");
+@import url("pages/umsatz.css");
+@import url("vc_ready.css");
+
+@import url("pages/ultra_pp.css");
+
+@import url("pages/endlevel_3d.css");
+
+@import url("pages/page_morph.css");
+
+/* Max Boss Pack (pure UI layer) */
+@import url("pages/max_boss.css");
+
+/* Design Studio + 3D Cockpit */
+@import url("pages/design_studio.css");
+@import url("pages/mode3d.css");
+
+/* Auth & public navigation enhancements */
+@import url("pages/auth_portal.css");
+@import url("pages/quick_nav.css");
+
+
+
+/* =====================================================
+   Embed mode (Workspace live iframes)
+   - Hide global chrome to avoid nested navbars
+   - Reduce heavy background canvas noise
+   ===================================================== */
+body.app.is-embed nav.navbar,
+body.app.is-embed .skip-link{
+  display:none !important;
+}
+body.app.is-embed #vcBg,
+body.app.is-embed #vcShader,
+body.app.is-embed #vcFluid,
+body.app.is-embed #vc3dScene,
+body.app.is-embed #vcVolumetric{
+  display:none !important;
+}
+body.app.is-embed .container,
+body.app.is-embed .container-fluid{
+  max-width: 100% !important;
+}
+body.app.is-embed{
+  padding-top: 0 !important;
+}

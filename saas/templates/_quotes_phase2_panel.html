@@ -1,0 +1,550 @@
+{% set qd = workspace_runtime_data or {} %}
+{% set qf = qd.filters or {} %}
+{% set qc = qd.counts or {} %}
+{% set qurls = qd.quote_action_urls or {} %}
+<div class="card rounded-4 workspace-panel mb-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02);">
+  <div class="card-body p-3 p-xl-4">
+    <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+      <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <div class="fw-semibold">{{ quotes_panel_title or 'Angebote Cockpit' }}</div>
+          <span class="badge text-bg-dark">Phase 2 · Punkt 4</span>
+          <span class="badge text-bg-info text-dark">Sales / Quotes</span>
+        </div>
+        <div class="text-muted small mt-1">{{ quotes_panel_subtitle or 'Angebotssteuerung mit Pipeline, Ablauf-Fokus, Follow-up Queue und Konvertierungsvorbereitung' }}</div>
+      </div>
+      <div class="d-flex gap-2 flex-wrap">
+        {% if quotes_nav_dashboard_open_href %}<a class="btn btn-sm btn-outline-info" href="{{ quotes_nav_dashboard_open_href }}"><i class="bi bi-arrows-angle-expand me-1"></i>Vollseite</a>{% endif %}
+        {% if quotes_nav_workspace_href %}<a class="btn btn-sm btn-neo-outline" href="{{ quotes_nav_workspace_href }}"><i class="bi bi-grid-1x2 me-1"></i>Workspace</a>{% endif %}
+        {% if quotes_nav_dashboard_home_href %}<a class="btn btn-sm btn-neo-outline" href="{{ quotes_nav_dashboard_home_href }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>{% endif %}
+        {% if qd.export_quotes_csv_href %}<a class="btn btn-sm btn-neo" href="{{ qd.export_quotes_csv_href }}"><i class="bi bi-download me-1"></i>CSV</a>{% endif %}
+      </div>
+    </div>
+
+    <div class="mt-3 d-flex flex-wrap gap-2" id="quotes-overview">
+      {% for nav in (qd.section_nav or []) %}
+        <a class="btn btn-sm btn-outline-secondary" href="#{{ nav.anchor }}">{{ nav.label }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="row g-2 mt-1">
+      {% for c in (qd.kpi_cards or []) %}
+      <div class="col-12 col-md-6 col-xl-4">
+        <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01); height:100%;">
+          <div class="small fw-semibold"><i class="bi {{ c.icon or 'bi-dot' }} me-1"></i>{{ c.label }}</div>
+          <div class="h6 mb-0 mt-1">{{ c.value }}</div>
+          <div class="text-muted" style="font-size:.78rem;">{{ c.note }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="mt-3 p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div>
+          <div class="fw-semibold">Cockpit-Aktionen</div>
+          <div class="text-muted small">Follow-ups erzeugen, Filter-Views wechseln und Angebote direkt aus der Liste steuern.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          {% if qurls.followup_bulk %}
+          <form method="post" action="{{ qurls.followup_bulk }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="page_code" value="sales/quotes">
+            {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+            <button class="btn btn-sm btn-outline-warning" type="submit"><i class="bi bi-bell me-1"></i>Follow-ups erzeugen</button>
+          </form>
+          {% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="#quotes-followup"><i class="bi bi-arrow-down-right me-1"></i>Zur Follow-up Queue</a>
+          <a class="btn btn-sm btn-outline-secondary" href="#quotes-convert"><i class="bi bi-arrow-down-right me-1"></i>Zur Konvertierung</a>
+          <a class="btn btn-sm btn-outline-secondary" href="#quotes-quality"><i class="bi bi-arrow-down-right me-1"></i>Zu Qualität</a>
+        </div>
+      </div>
+      <div class="row g-2 mt-2">
+        {% for ac in (qd.quote_action_center or []) %}
+        <div class="col-12 col-md-6 col-xl-3">
+          <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01); height:100%;">
+            <div class="small fw-semibold"><i class="bi {{ ac.icon or 'bi-dot' }} me-1"></i>{{ ac.label }}</div>
+            <div class="h6 mb-0 mt-1">{{ ac.value }}</div>
+            <div class="text-muted" style="font-size:.74rem;">{{ ac.note }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <form class="mt-3" method="get" action="">
+      <div class="p-3 rounded-3" id="quotes-filters" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div>
+            <div class="fw-semibold">Filter / Ansicht</div>
+            <div class="text-muted small">Liste, Pipeline, Follow-up, Konvertierung oder Qualitätsfokus – dieselben Daten, unterschiedliche Arbeitsansichten.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+            <a class="btn btn-sm btn-outline-secondary" href="?">Reset</a>
+            <button type="submit" class="btn btn-sm btn-neo"><i class="bi bi-funnel me-1"></i>Anwenden</button>
+          </div>
+        </div>
+        <div class="row g-2">
+          <div class="col-lg-4">
+            <label class="form-label small text-muted mb-1">Suche (Nr / Kunde / E-Mail)</label>
+            <input class="form-control form-control-sm" type="text" name="q" value="{{ qf.q or '' }}" placeholder="z. B. ANG-2026-001 oder Kunde">
+          </div>
+          <div class="col-sm-6 col-lg-2">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select form-select-sm" name="status">
+              {% for val,label in [('all','Alle'),('draft','Draft'),('sent','Sent'),('accepted','Accepted'),('declined','Declined'),('converted','Converted')] %}
+                <option value="{{ val }}" {% if (qf.status or 'all') == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6 col-lg-2">
+            <label class="form-label small text-muted mb-1">Gültigkeit</label>
+            <select class="form-select form-select-sm" name="validity">
+              {% for val,label in [('all','Alle'),('expired','Abgelaufen'),('today','Heute'),('next7','1–7 Tage'),('next30','8–30 Tage'),('later','>30 Tage'),('no_date','Ohne Datum')] %}
+                <option value="{{ val }}" {% if (qf.validity or 'all') == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6 col-lg-2">
+            <label class="form-label small text-muted mb-1">Kundenzuordnung</label>
+            <select class="form-select form-select-sm" name="owner">
+              {% for val,label in [('all','Alle'),('assigned','Verknüpft'),('unassigned','Freitext')] %}
+                <option value="{{ val }}" {% if (qf.owner or 'all') == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6 col-lg-2">
+            <label class="form-label small text-muted mb-1">Sortierung</label>
+            <select class="form-select form-select-sm" name="sort">
+              {% for val,label in [('created_desc','Neueste zuerst'),('valid_asc','Ablauf zuerst'),('valid_desc','Ablauf absteigend'),('gross_desc','Betrag absteigend'),('gross_asc','Betrag aufsteigend'),('quote_date_desc','Angebotsdatum'),('status','Status')] %}
+                <option value="{{ val }}" {% if (qf.sort or 'created_desc') == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6 col-lg-2">
+            <label class="form-label small text-muted mb-1">Arbeitsansicht</label>
+            <select class="form-select form-select-sm" name="view">
+              {% for opt in (qd.view_options or []) %}
+                <option value="{{ opt.value }}" {% if (qf.view or 'list') == opt.value %}selected{% endif %}>{{ opt.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+    </form>
+
+    <div class="row g-3 mt-1">
+      <div class="col-12 col-xl-8">
+        <div class="p-3 rounded-3" id="quotes-list" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div>
+              <div class="fw-semibold">Angebotsliste · Operatives Cockpit</div>
+              <div class="text-muted small">Statuswechsel, Follow-up-Tasks und Duplikat direkt je Angebot – plus Positions- und Qualitätsvorschau.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              {% for b in (qd.summary_badges or []) %}<span class="badge text-bg-secondary">{{ b }}</span>{% endfor %}
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th style="min-width:180px;">Angebot</th>
+                  <th style="min-width:200px;">Kunde / Scope</th>
+                  <th>Status / Ablauf</th>
+                  <th style="min-width:155px;">Wert</th>
+                  <th style="min-width:280px;">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in (qd.rows or []) %}
+                <tr>
+                  <td>
+                    <div class="fw-semibold">{{ r.quote_no }}</div>
+                    <div class="text-muted small">{{ r.quote_date_label }} · {{ r.item_count }} Pos. · {{ r.tax_mode }}</div>
+                    {% if r.item_categories %}
+                    <div class="mt-1 d-flex flex-wrap gap-1">
+                      {% for cat in r.item_categories[:3] %}<span class="badge text-bg-dark">{{ cat }}</span>{% endfor %}
+                    </div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="fw-semibold">{{ r.customer }}</div>
+                    <div class="text-muted small">{{ r.owner_state }}{% if r.customer_email %} · {{ r.customer_email }}{% endif %}</div>
+                    {% if r.is_stale_draft %}<div class="mt-1"><span class="badge text-bg-warning text-dark">Alter Draft</span></div>{% endif %}
+                  </td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="badge text-bg-{{ r.status_tone }}">{{ r.status_label }}</span>
+                      {% if r.can_convert %}<span class="badge text-bg-success">Rechnungsbereit</span>{% endif %}
+                    </div>
+                    <div class="mt-1 small">{{ r.valid_until_label }}</div>
+                    <div class="text-muted small">{{ r.validity_label }}</div>
+                    {% if r.converted %}<div class="text-muted" style="font-size:.75rem;">Rechnung-ID: #{{ r.converted_invoice_id or '—' }}</div>{% endif %}
+                  </td>
+                  <td>
+                    <div class="fw-semibold">{{ r.gross_total_fmt }}</div>
+                    <div class="text-muted small">Netto {{ r.net_total_fmt }}</div>
+                    <div class="text-muted" style="font-size:.74rem;">MwSt {{ r.vat_total_fmt }}</div>
+                  </td>
+                  <td>
+                    <div class="d-grid gap-1">
+                      <form method="post" action="{{ qurls.status or url_for('main.workspace_action_quote_status') }}" class="d-flex flex-wrap gap-1 align-items-center">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="quote_id" value="{{ r.id }}">
+                        <input type="hidden" name="page_code" value="sales/quotes">
+                        {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+                        <select class="form-select form-select-sm" name="status" style="min-width:124px; max-width:160px;">
+                          {% for s in (qd.status_options or ['draft','sent','accepted','declined','converted']) %}
+                            <option value="{{ s }}" {% if r.status == s %}selected{% endif %}>{{ s }}</option>
+                          {% endfor %}
+                        </select>
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Status setzen</button>
+                      </form>
+
+                      <div class="d-flex flex-wrap gap-1">
+                        {% set open_href = (qurls.open_base or url_for('main.quote_detail', quote_id=r.id)).replace('/0','/' ~ r.id) %}
+                        {% set pdf_href = (qurls.pdf_base or url_for('main.quote_pdf', quote_id=r.id)).replace('/0','/' ~ r.id) %}
+                        {% set convert_action = (qurls.convert_base or url_for('main.quote_convert_to_invoice', quote_id=r.id)).replace('/0','/' ~ r.id) %}
+                        <a class="btn btn-sm btn-neo" href="{{ open_href }}"><i class="bi bi-box-arrow-up-right me-1"></i>Öffnen</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ pdf_href }}" target="_blank" rel="noopener"><i class="bi bi-filetype-pdf me-1"></i>PDF</a>
+                        {% if r.can_convert %}
+                          <form method="post" action="{{ convert_action }}" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-arrow-repeat me-1"></i>In Rechnung</button>
+                          </form>
+                        {% endif %}
+                      </div>
+
+                      <div class="d-flex flex-wrap gap-1">
+                        {% if qurls.followup_single %}
+                        <form method="post" action="{{ qurls.followup_single }}" class="d-inline">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                          <input type="hidden" name="quote_id" value="{{ r.id }}">
+                          <input type="hidden" name="page_code" value="sales/quotes">
+                          {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+                          <button class="btn btn-sm btn-outline-warning" type="submit"><i class="bi bi-bell me-1"></i>Task</button>
+                        </form>
+                        {% endif %}
+                        {% if qurls.duplicate %}
+                        <form method="post" action="{{ qurls.duplicate }}" class="d-inline">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                          <input type="hidden" name="quote_id" value="{{ r.id }}">
+                          <input type="hidden" name="page_code" value="sales/quotes">
+                          {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+                          <button class="btn btn-sm btn-outline-info" type="submit"><i class="bi bi-copy me-1"></i>Duplizieren</button>
+                        </form>
+                        {% endif %}
+                        <span class="badge text-bg-dark align-self-center">{{ r.recommended_action }}</span>
+                      </div>
+
+                      <details>
+                        <summary class="small text-muted" style="cursor:pointer;">Details / Positionen / Qualitätscheck</summary>
+                        <div class="mt-2 p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                          <div class="small"><strong>Erstellt:</strong> {{ r.created_label }}{% if r.created_age_days is not none %} · vor {{ r.created_age_days }}d{% endif %}</div>
+                          <div class="small"><strong>Positionen:</strong> {{ r.item_count }} · Summe (Pos.-Brutto): {{ r.line_gross_sum_fmt }}</div>
+                          {% if r.item_preview_lines %}
+                          <ul class="small text-muted ps-3 mb-1 mt-1">
+                            {% for line in r.item_preview_lines %}<li>{{ line }}</li>{% endfor %}
+                          </ul>
+                          {% endif %}
+                          <div class="d-flex flex-wrap gap-1 mt-1">
+                            {% if r.missing_valid_until %}<span class="badge text-bg-warning text-dark">Kein Ablaufdatum</span>{% endif %}
+                            {% if r.is_freitext_customer %}<span class="badge text-bg-secondary">Freitextkunde</span>{% endif %}
+                            {% if not r.has_customer_email %}<span class="badge text-bg-secondary">Keine E-Mail</span>{% endif %}
+                            {% if r.zero_total %}<span class="badge text-bg-danger">0 € Gesamt</span>{% endif %}
+                            {% if r.item_count <= 0 %}<span class="badge text-bg-danger">Keine Positionen</span>{% endif %}
+                          </div>
+                        </div>
+                      </details>
+                    </div>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-muted">Keine Angebote im Filter.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-xl-4">
+        <div class="d-grid gap-3">
+          <div class="p-3 rounded-3" id="quotes-status" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+            <div class="fw-semibold mb-2">Status-Mix</div>
+            <div class="d-grid gap-2">
+              {% for s in (qd.status_mix_rows or []) %}
+                <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                  <div class="small">{{ s.label }}</div>
+                  <span class="badge text-bg-secondary">{{ s.count }}</span>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="mt-2 d-flex flex-wrap gap-1">
+              {% for x in (qd.default_views or [])[:5] %}<span class="badge text-bg-secondary">{{ x }}</span>{% endfor %}
+            </div>
+          </div>
+
+          <div class="p-3 rounded-3" id="quotes-validity" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+            <div class="fw-semibold mb-2">Gültigkeit / Ablauf</div>
+            <div class="d-grid gap-2">
+              {% for v in (qd.validity_mix_rows or []) %}
+              <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                <div>
+                  <div class="small fw-semibold">{{ v.label }}</div>
+                  <div class="text-muted" style="font-size:.75rem;">{{ v.amount_fmt }}</div>
+                </div>
+                <span class="badge text-bg-secondary">{{ v.count }}</span>
+              </div>
+              {% endfor %}
+            </div>
+            <div class="mt-2 d-flex flex-wrap gap-1">
+              <span class="badge text-bg-warning text-dark">Expiring/Follow-up: {{ qc.followup_due or 0 }}</span>
+              <span class="badge text-bg-secondary">Abgelaufen: {{ qc.expired_open or 0 }}</span>
+              <span class="badge text-bg-secondary">Ohne Ablauf: {{ qc.missing_validity or 0 }}</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-3" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+            <div class="fw-semibold mb-2">Wertsegmente</div>
+            <div class="d-grid gap-2">
+              {% for vb in (qd.value_bucket_rows or []) %}
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small">{{ vb.label }}</div>
+                <div class="text-end">
+                  <div class="badge text-bg-secondary">{{ vb.count }}</div>
+                  <div class="text-muted" style="font-size:.72rem;">{{ vb.amount_fmt }}</div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="p-3 rounded-3 mt-3" id="quotes-pipeline" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <div>
+          <div class="fw-semibold">Pipeline-Board</div>
+          <div class="text-muted small">Status-spalten mit Volumen und Top-Fällen – sinnvoll für Angebote, egal ob Dienstleistung, Projekt, Produkt oder Paket.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+          <span class="badge text-bg-secondary">Ansicht: {{ qf.view or 'list' }}</span>
+          <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="#quotes-list">Liste</a>
+        </div>
+      </div>
+      <div class="row g-2">
+        {% for col in (qd.pipeline_columns or []) %}
+        <div class="col-12 col-md-6 col-xxl">
+          <div class="p-2 rounded-3 h-100" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01); min-height:220px;">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="small fw-semibold"><span class="badge text-bg-{{ col.tone }} me-1">{{ col.count }}</span>{{ col.label }}</div>
+                <div class="text-muted" style="font-size:.72rem;">{{ col.subtitle }}</div>
+              </div>
+              <div class="text-end text-muted" style="font-size:.72rem;">{{ col.amount_fmt }}</div>
+            </div>
+            <div class="d-grid gap-2 mt-2">
+              {% for r in (col.rows or []) %}
+              <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.05); background:rgba(255,255,255,.01);">
+                <div class="small fw-semibold text-truncate">{{ r.quote_no }}</div>
+                <div class="text-muted" style="font-size:.72rem;">{{ r.customer }}</div>
+                <div class="d-flex align-items-center justify-content-between gap-1 mt-1">
+                  <span class="text-muted" style="font-size:.72rem;">{{ r.validity_label }}</span>
+                  <span class="small">{{ r.gross_total_fmt }}</span>
+                </div>
+              </div>
+              {% else %}
+              <div class="text-muted small">Keine Einträge.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-12 col-xl-6">
+        <div class="p-3 rounded-3 h-100" id="quotes-followup" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div>
+              <div class="fw-semibold">Follow-up Queue</div>
+              <div class="text-muted small">Priorisiert nach Ablaufdringlichkeit (abgelaufen → heute → nächste 7 Tage).</div>
+            </div>
+            <span class="badge text-bg-warning text-dark">{{ (qd.followup_queue or [])|length }} Fälle</span>
+          </div>
+          <div class="d-grid gap-2">
+            {% for r in (qd.followup_queue or [])[:10] %}
+            <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small fw-semibold text-truncate">{{ r.quote_no }} · {{ r.customer }}</div>
+                <span class="badge text-bg-{{ r.status_tone }}">{{ r.status_label }}</span>
+              </div>
+              <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                <div class="text-muted small">{{ r.validity_label }} · {{ r.valid_until_label }}</div>
+                <div class="small">{{ r.gross_total_fmt }}</div>
+              </div>
+              <div class="text-muted" style="font-size:.74rem;">{{ r.recommended_action }}</div>
+              <div class="mt-2 d-flex flex-wrap gap-1">
+                {% if qurls.followup_single %}
+                <form method="post" action="{{ qurls.followup_single }}" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="quote_id" value="{{ r.id }}">
+                  <input type="hidden" name="page_code" value="sales/quotes">
+                  {% if quotes_return_to %}<input type="hidden" name="return_to" value="{{ quotes_return_to }}">{% endif %}
+                  <button class="btn btn-sm btn-outline-warning py-0 px-2" type="submit">Task anlegen</button>
+                </form>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="#quotes-list">In Liste prüfen</a>
+              </div>
+            </div>
+            {% else %}
+            <div class="text-muted small">Keine akuten Follow-up Fälle im aktuellen Filter.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-xl-6">
+        <div class="p-3 rounded-3 h-100" id="quotes-convert" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div>
+              <div class="fw-semibold">Konvertierungs-Queue</div>
+              <div class="text-muted small">Sent/Accepted-Angebote ohne Konvertierung – nach Wert priorisiert.</div>
+            </div>
+            <span class="badge text-bg-success">{{ (qd.conversion_queue or [])|length }} bereit</span>
+          </div>
+          <div class="d-grid gap-2">
+            {% for r in (qd.conversion_queue or [])[:10] %}
+            <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small fw-semibold text-truncate">{{ r.quote_no }} · {{ r.customer }}</div>
+                <span class="badge text-bg-{{ r.status_tone }}">{{ r.status_label }}</span>
+              </div>
+              <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                <div class="text-muted small">{{ r.item_count }} Pos. · {{ r.tax_mode }}</div>
+                <div class="small">{{ r.gross_total_fmt }}</div>
+              </div>
+              <div class="text-muted" style="font-size:.74rem;">{{ r.validity_label }}</div>
+            </div>
+            {% else %}
+            <div class="text-muted small">Keine konvertierbaren Angebote im aktuellen Filter.</div>
+            {% endfor %}
+          </div>
+          <div class="mt-3 small text-muted">Tipp: Status „accepted“ + kompletter Kunde + saubere Positionen = bester Übergang ins Rechnungsmodul.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-12 col-xl-5">
+        <div class="p-3 rounded-3 h-100" id="quotes-quality" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div>
+              <div class="fw-semibold">Qualität / Datenhygiene</div>
+              <div class="text-muted small">Für jede Branche sinnvoll: Ablaufdaten, Kundenkontakt, Positionsdaten und saubere Zuordnung.</div>
+            </div>
+            <span class="badge text-bg-secondary">{{ (qd.quality_rows or [])|length }} markiert</span>
+          </div>
+
+          <div class="row g-2 mb-2">
+            {% set qs = qd.quality_summary or {} %}
+            {% for lbl,val in [
+              ('Kein Ablaufdatum', qs.missing_validity or 0),
+              ('Freitextkunden', qs.freitext_customer or 0),
+              ('Keine E-Mail', qs.missing_email or 0),
+              ('Keine Positionen', qs.no_items or 0),
+              ('0 € Gesamt', qs.zero_total or 0),
+              ('Alte Drafts', qs.stale_draft or 0)
+            ] %}
+            <div class="col-6">
+              <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+                <div class="small fw-semibold">{{ lbl }}</div>
+                <div class="text-muted" style="font-size:.75rem;">{{ val }} Angebote</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="d-grid gap-2">
+            {% for r in (qd.quality_rows or [])[:8] %}
+            <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small fw-semibold text-truncate">{{ r.quote_no }} · {{ r.customer }}</div>
+                <span class="badge text-bg-{{ r.status_tone }}">{{ r.status_label }}</span>
+              </div>
+              <div class="text-muted" style="font-size:.74rem;">{{ r.gross_total_fmt }}</div>
+              <div class="mt-1 d-flex flex-wrap gap-1">
+                {% for i in (r.issues or []) %}<span class="badge text-bg-dark">{{ i }}</span>{% endfor %}
+              </div>
+            </div>
+            {% else %}
+            <div class="text-muted small">Keine Qualitätsflags im aktuellen Filter – sauberer Datenstand.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-xl-4">
+        <div class="p-3 rounded-3 h-100" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="fw-semibold mb-2">Kunden- & Steuermix</div>
+          <div class="small fw-semibold mb-1">Kundentyp</div>
+          <div class="d-grid gap-2 mb-3">
+            {% for c in (qd.customer_type_mix_rows or []) %}
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div class="small">{{ c.label }}</div>
+              <span class="badge text-bg-secondary">{{ c.count }}</span>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="small fw-semibold mb-1">Tax-Mode Volumen</div>
+          <div class="d-grid gap-2">
+            {% for t in (qd.tax_mode_volume_rows or [])[:6] %}
+            <div class="p-2 rounded-3" style="border:1px solid rgba(255,255,255,.06); background:rgba(255,255,255,.01);">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="small fw-semibold">{{ t.label }}</div>
+                <span class="badge text-bg-secondary">{{ t.count }}</span>
+              </div>
+              <div class="text-muted" style="font-size:.75rem;">{{ t.amount_fmt }}</div>
+            </div>
+            {% else %}
+            <div class="text-muted small">Noch keine Tax-Mode Daten.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-xl-3">
+        <div class="p-3 rounded-3 h-100" id="quotes-actions" style="border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.01);">
+          <div class="fw-semibold mb-2">Steuerungsaktionen & Kontext</div>
+          {% for tile in (qd.action_tiles or []) %}
+          <div class="mb-2">
+            <div class="small fw-semibold">{{ tile.title }}</div>
+            <ul class="small text-muted mb-1 ps-3">
+              {% for i in (tile.get('items') or []) %}<li>{{ i }}</li>{% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+
+          <div class="small fw-semibold mb-1 mt-2">Schnelllinks</div>
+          <div class="d-flex flex-wrap gap-1 mb-2">
+            {% for l in (qd.quick_links or []) %}
+              <a class="btn btn-sm btn-outline-secondary py-0 px-2" href="{{ l.href }}">{{ l.label }}</a>
+            {% endfor %}
+          </div>
+
+          <div class="small fw-semibold mb-1">Branchen-Presets</div>
+          <div class="d-flex flex-wrap gap-1">
+            {% for p in (qd.branch_presets or []) %}<span class="badge text-bg-secondary">{{ p }}</span>{% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

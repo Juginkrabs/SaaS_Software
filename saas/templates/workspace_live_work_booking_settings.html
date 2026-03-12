@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+{% block title %}Buchungs-Einstellungen · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte / Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-sliders"></i>Buchungs-Einstellungen</h2>
+      <div class="text-muted small">Globale Regeln, Terminarten, Puffer, Reminder und Automationsdefaults.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/appointments') }}"><i class="bi bi-calendar2-week me-1"></i>Buchungen</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/resources') }}"><i class="bi bi-box-seam me-1"></i>Ressourcen</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Termin-Typen</div><div class="display-6 fw-semibold">{{ stats.types_total }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Aktiv</div><div class="display-6 fw-semibold">{{ stats.types_active }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Online-fähig</div><div class="display-6 fw-semibold">{{ stats.online }}</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ressourcenpflichtig</div><div class="display-6 fw-semibold">{{ stats.resource_required }}</div></div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-6">
+      <div class="card rounded-4 shadow-sm mb-3">
+        <div class="card-body">
+          <div class="fw-semibold mb-3">Globale Buchungsregeln</div>
+          <form method="post" action="{{ url_for('main.workspace_live_work_booking_settings_profile_save') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="col-md-6"><label class="form-label">Timezone</label><input class="form-control" name="timezone" value="{{ settings_row.timezone }}"></div>
+            <div class="col-md-3"><label class="form-label">Slot-Intervall</label><input class="form-control" type="number" name="slot_interval_min" value="{{ settings_row.slot_interval_min }}"></div>
+            <div class="col-md-3"><label class="form-label">Standarddauer</label><input class="form-control" type="number" name="default_duration_min" value="{{ settings_row.default_duration_min }}"></div>
+            <div class="col-md-3"><label class="form-label">Prep-Puffer</label><input class="form-control" type="number" name="default_buffer_before_min" value="{{ settings_row.default_buffer_before_min }}"></div>
+            <div class="col-md-3"><label class="form-label">Follow-up</label><input class="form-control" type="number" name="default_buffer_after_min" value="{{ settings_row.default_buffer_after_min }}"></div>
+            <div class="col-md-3"><label class="form-label">Lead-Time</label><input class="form-control" type="number" name="lead_time_min" value="{{ settings_row.lead_time_min }}"></div>
+            <div class="col-md-3"><label class="form-label">Buchungsfenster</label><input class="form-control" type="number" name="booking_window_days" value="{{ settings_row.booking_window_days }}"></div>
+            <div class="col-md-4"><label class="form-label">Absagefrist (h)</label><input class="form-control" type="number" name="cancellation_notice_hours" value="{{ settings_row.cancellation_notice_hours }}"></div>
+            <div class="col-md-4"><label class="form-label">Arbeitsbeginn</label><input class="form-control" type="time" name="workday_start" value="{{ settings_row.workday_start }}"></div>
+            <div class="col-md-4"><label class="form-label">Arbeitsende</label><input class="form-control" type="time" name="workday_end" value="{{ settings_row.workday_end }}"></div>
+            <div class="col-md-4"><label class="form-label">Default Ort-Typ</label><select class="form-select" name="default_location_kind">{% for opt in ['onsite','remote','phone','custom'] %}<option value="{{ opt }}" {% if settings_row.default_location_kind==opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-8"><label class="form-label">Default Ort/Label</label><input class="form-control" name="default_location_label" value="{{ settings_row.default_location_label }}"></div>
+            <div class="col-12"><label class="form-label">Default Reminder-Offsets (Minuten, kommagetrennt)</label><input class="form-control" name="default_reminder_offsets" value="{{ (settings_row.default_reminder_offsets_json or [])|join(', ') }}"></div>
+            <div class="col-12 d-flex flex-wrap gap-3">
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="weekend_enabled" id="weekendEnabled" {% if settings_row.weekend_enabled %}checked{% endif %}><label class="form-check-label" for="weekendEnabled">Wochenenden erlauben</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="auto_create_task" id="autoTask" {% if settings_row.auto_create_task %}checked{% endif %}><label class="form-check-label" for="autoTask">Task automatisch anlegen</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="auto_create_time_entry" id="autoTime" {% if settings_row.auto_create_time_entry %}checked{% endif %}><label class="form-check-label" for="autoTime">bei Abschluss Zeiteintrag erzeugen</label></div>
+            </div>
+            <div class="col-12"><label class="form-label">Policy / Hinweise</label><textarea class="form-control" rows="4" name="policy_notes">{{ settings_row.policy_notes }}</textarea></div>
+            <div class="col-12"><button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Globale Regeln speichern</button></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card rounded-4 shadow-sm">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Termin-Typen im Einsatz</div>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead><tr><th>Typ</th><th>Defaults</th><th>Nächste 30 Tage</th><th></th></tr></thead>
+              <tbody>
+              {% for row in rows %}
+                <tr>
+                  <td><div class="fw-semibold">{{ row.name }}</div><div class="small text-muted">{{ row.category }} · {{ row.industry_scope }}</div></td>
+                  <td class="small">{{ row.duration_min }} Min · +{{ row.buffer_before_min }}/{{ row.buffer_after_min }} Puffer<br>{% if row.requires_resource %}<span class="badge text-bg-warning text-dark">Ressource</span>{% endif %} {% if row.allow_online %}<span class="badge text-bg-info">online</span>{% endif %}</td>
+                  <td class="small">{{ upcoming_map.get(row.id, 0) }} Buchungen</td>
+                  <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('main.workspace_live_work_booking_settings', edit_type=row.id) }}"><i class="bi bi-pencil-square"></i></a></td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-6">
+      <div class="card rounded-4 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div><div class="fw-semibold">{{ 'Termin-Typ bearbeiten' if edit_row else 'Neuen Termin-Typ anlegen' }}</div><div class="small text-muted">Bausteine für Beratung, Einsatz, Vermietung, Support, Delivery oder interne Blocker</div></div>
+            {% if edit_row %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_work_booking_settings') }}">Neu</a>{% endif %}
+          </div>
+          <form method="post" action="{{ url_for('main.workspace_live_work_booking_settings_type_save') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="booking_type_id" value="{{ edit_row.id if edit_row else 0 }}">
+            <div class="col-md-8"><label class="form-label">Name</label><input class="form-control" name="name" value="{{ edit_row.name if edit_row else '' }}" placeholder="z.B. Erstgespräch, Serviceeinsatz, Studio-Slot"></div>
+            <div class="col-md-4"><label class="form-label">Code</label><input class="form-control" name="code" value="{{ edit_row.code if edit_row else '' }}"></div>
+            <div class="col-md-4"><label class="form-label">Kategorie</label><input class="form-control" name="category" value="{{ edit_row.category if edit_row else 'general' }}"></div>
+            <div class="col-md-4"><label class="form-label">Industry Scope</label><input class="form-control" name="industry_scope" value="{{ edit_row.industry_scope if edit_row else 'all' }}"></div>
+            <div class="col-md-4"><label class="form-label">Farbton</label><select class="form-select" name="color_token">{% for opt in ['primary','secondary','success','info','warning','danger'] %}<option value="{{ opt }}" {% if edit_row and edit_row.color_token==opt %}selected{% elif not edit_row and opt=='info' %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label">Dauer</label><input class="form-control" type="number" name="duration_min" value="{{ edit_row.duration_min if edit_row else 60 }}"></div>
+            <div class="col-md-3"><label class="form-label">Prep</label><input class="form-control" type="number" name="buffer_before_min" value="{{ edit_row.buffer_before_min if edit_row else 0 }}"></div>
+            <div class="col-md-3"><label class="form-label">Follow-up</label><input class="form-control" type="number" name="buffer_after_min" value="{{ edit_row.buffer_after_min if edit_row else 0 }}"></div>
+            <div class="col-md-3"><label class="form-label">Sortierung</label><input class="form-control" type="number" name="sort_order" value="{{ edit_row.sort_order if edit_row else 100 }}"></div>
+            <div class="col-md-6"><label class="form-label">Lead-Time (Min)</label><input class="form-control" type="number" name="lead_time_min" value="{{ edit_row.lead_time_min if edit_row else 120 }}"></div>
+            <div class="col-md-6"><label class="form-label">Absagefrist (h)</label><input class="form-control" type="number" name="cancellation_notice_hours" value="{{ edit_row.cancellation_notice_hours if edit_row else 24 }}"></div>
+            <div class="col-md-4"><label class="form-label">Ort-Typ</label><select class="form-select" name="default_location_kind">{% for opt in ['onsite','remote','phone','custom'] %}<option value="{{ opt }}" {% if edit_row and edit_row.default_location_kind==opt %}selected{% elif not edit_row and opt=='onsite' %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-8"><label class="form-label">Default Ort/Label</label><input class="form-control" name="default_location_label" value="{{ edit_row.default_location_label if edit_row else '' }}"></div>
+            <div class="col-12"><label class="form-label">Reminder-Offsets (Minuten, kommagetrennt)</label><input class="form-control" name="reminder_offsets" value="{{ (edit_row.reminder_offsets_json if edit_row else [1440,60])|join(', ') }}"></div>
+            <div class="col-12 d-flex flex-wrap gap-3">
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="requires_customer" id="reqCustomer" {% if edit_row and edit_row.requires_customer %}checked{% endif %}><label class="form-check-label" for="reqCustomer">Kunde erforderlich</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="requires_project" id="reqProject" {% if edit_row and edit_row.requires_project %}checked{% endif %}><label class="form-check-label" for="reqProject">Projekt erforderlich</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="requires_resource" id="reqResource" {% if edit_row and edit_row.requires_resource %}checked{% endif %}><label class="form-check-label" for="reqResource">Ressource erforderlich</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="allow_online" id="allowOnline" {% if edit_row and edit_row.allow_online %}checked{% endif %}><label class="form-check-label" for="allowOnline">online-fähig</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="active" id="typeActive" {% if not edit_row or edit_row.active %}checked{% endif %}><label class="form-check-label" for="typeActive">aktiv</label></div>
+            </div>
+            <div class="col-12"><label class="form-label">Notizen / Regelbeschreibung</label><textarea class="form-control" rows="4" name="notes">{{ edit_row.notes if edit_row else '' }}</textarea></div>
+            <div class="col-12"><button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Termin-Typ speichern</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

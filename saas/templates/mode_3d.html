@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="de" data-density="comfortable" data-bg-variant="grid" data-cursor-glow="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Space · KMU SaaS</title>
+  <meta name="color-scheme" content="dark light">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=Sora:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+
+  {# Apply Design Studio tokens early for consistent look #}
+  <script>
+    (function(){
+      try{
+        var raw = localStorage.getItem('kmu_design_settings_v1');
+        if (raw){
+          var s = JSON.parse(raw);
+          var root = document.documentElement;
+          function num(v, min, max, def){ var n=parseFloat(v); if(!isFinite(n)) return def; return Math.max(min, Math.min(max,n)); }
+          function setVar(name, val){ try{ root.style.setProperty(name, val); } catch(e){} }
+
+          var uiScale = num(s.uiScale, 0.85, 1.15, 1.0);
+          setVar('--ui-scale', uiScale.toFixed(3));
+
+          var xl = num(s.radiusXL, 12, 40, 22);
+          var lg = Math.max(10, Math.min(32, Math.round(xl*0.73)));
+          var md = Math.max(8, Math.min(26, Math.round(xl*0.55)));
+          setVar('--radius-xl', xl.toFixed(0) + 'px');
+          setVar('--radius-lg', lg.toFixed(0) + 'px');
+          setVar('--radius-md', md.toFixed(0) + 'px');
+
+          setVar('--blur', num(s.blur, 0, 28, 16).toFixed(1) + 'px');
+          setVar('--grid-opacity', num(s.gridOpacity, 0, 0.18, 0.08).toFixed(3));
+
+          var sh = num(s.shadow, 0.25, 1.25, 1.0);
+          setVar('--shadow-card', '0 16px 46px rgba(0,0,0,' + (0.22*sh).toFixed(3) + ')');
+          setVar('--shadow-soft', '0 18px 60px rgba(0,0,0,' + (0.38*sh).toFixed(3) + ')');
+
+          var c = num(s.contrast, 0.10, 1.00, 0.55);
+          setVar('--border', 'rgba(255,255,255,' + (0.06 + 0.14*c).toFixed(3) + ')');
+          setVar('--border2', 'rgba(255,255,255,' + (0.10 + 0.18*c).toFixed(3) + ')');
+
+          try{ root.dataset.density = String(s.density||'comfortable').toLowerCase(); } catch(e){}
+          try{ root.dataset.bgVariant = String(s.bgVariant||'grid').toLowerCase(); } catch(e){}
+          try{ root.dataset.cursorGlow = String(s.cursorGlow||'on').toLowerCase(); } catch(e){}
+        }
+      }catch(e){}
+    })();
+  </script>
+
+  <script>
+    (function(){
+      try{
+        var brand = {{ (company_branding or {})|tojson }};
+        window.KMU_COMPANY_BRAND = brand || {};
+        window.KMU_3D_COMPANY_ID = {{ active_company_id or 0 }};
+        if (brand && typeof brand === 'object'){
+          if (brand.theme && !localStorage.getItem('kmu_theme')) localStorage.setItem('kmu_theme', brand.theme);
+          if (brand.preset && !localStorage.getItem('kmu_preset')) localStorage.setItem('kmu_preset', brand.preset);
+          if (brand.accent && !localStorage.getItem('kmu_accent')) localStorage.setItem('kmu_accent', brand.accent);
+          if (brand.accent2 && !localStorage.getItem('kmu_accent2')) localStorage.setItem('kmu_accent2', brand.accent2);
+          if (brand.font && !localStorage.getItem('kmu_font_ui')) localStorage.setItem('kmu_font_ui', brand.font);
+          if (brand.logo_url && !localStorage.getItem('kmu_brand_logo_url')) localStorage.setItem('kmu_brand_logo_url', brand.logo_url);
+        }
+      }catch(e){}
+    })();
+  </script>
+
+  <link href="{{ url_for('static', filename='css/styles.css', v='20260303_v9_mode3d_stable') }}" rel="stylesheet">
+</head>
+
+<body class="app mode3d"
+      data-theme="tesla"
+      data-mode="dark"
+      data-bs-theme="dark"
+      data-fly="0"
+      data-interact="0"
+      data-edit="0"
+      data-fx="high"
+      data-live="0"
+      data-auth-state="{{ auth_state or 'anon' }}"
+      data-authenticated="{{ 1 if current_user.is_authenticated else 0 }}"
+      data-onboarded="{{ 1 if (current_user.is_authenticated and current_user.is_onboarded) else 0 }}">
+
+<div class="hud">
+  <div class="chip">
+    <div class="row">
+      <span class="badge plan-badge">3D</span>
+      <span class="fw-semibold">
+        {% if auth_state == 'anon' %}Lobby{% elif auth_state == 'onboarding' %}Onboarding{% else %}Cockpit{% endif %}
+      </span>
+      <span class="text-muted small">
+        WASD · Mouse · <span class="kbd">E</span> Interact · <span class="kbd">Q</span> Menu · <span class="kbd">R</span> Reset
+      </span>
+    </div>
+  </div>
+
+  <div class="chip">
+    <div class="row">
+      <button class="btn-hud" type="button" data-3d-fly><i class="bi bi-crosshair me-1"></i>Fly</button>
+      <button class="btn-hud" type="button" data-3d-interact><i class="bi bi-cursor-fill me-1"></i>Interact</button>
+      <button class="btn-hud" type="button" data-3d-reset><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      <button class="btn-hud" type="button" data-3d-menu><i class="bi bi-grid-3x3-gap me-1"></i>Menu</button>
+
+      {% if auth_state == 'anon' %}
+        <a class="btn-hud" href="{{ url_for('main.home') }}"><i class="bi bi-box-arrow-left me-1"></i>Exit</a>
+      {% elif auth_state == 'onboarding' %}
+        <a class="btn-hud" href="{{ url_for('main.onboarding') }}"><i class="bi bi-box-arrow-left me-1"></i>Exit</a>
+        <a class="btn-hud" href="{{ url_for('auth.logout') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-box-arrow-right me-1"></i>Logout</a>
+      {% else %}
+        <a class="btn-hud" href="{{ url_for('main.dashboard') }}"><i class="bi bi-box-arrow-left me-1"></i>Exit</a>
+        <a class="btn-hud" href="{{ url_for('auth.logout') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-box-arrow-right me-1"></i>Logout</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# Clean menu overlay (keeps HUD uncluttered) #}
+<div class="kmu3d-menu" id="kmu3dMenu" hidden>
+  <div class="menu-head">
+    <div class="fw-semibold">3D Menu</div>
+    <div class="small text-muted">Navigation · Layout · Tools</div>
+    <button class="btn-hud ms-auto" type="button" data-3d-menu-close><i class="bi bi-x-lg"></i></button>
+  </div>
+
+  <div class="menu-grid">
+    <div class="menu-section">
+      <div class="title">Navigation</div>
+      <div class="row">
+        <button class="btn-hud" type="button" data-3d-map><i class="bi bi-map me-1"></i>Mini‑Map</button>
+        <a class="btn-hud" href="{{ url_for('main.design_studio') }}"><i class="bi bi-sliders me-1"></i>Design Studio</a>
+        {% if auth_state != 'anon' %}
+          <a class="btn-hud" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
+        {% endif %}
+      </div>
+      <div class="hint">Tipp: Öffne Mini‑Map → klick ein Portal → Teleport.</div>
+    </div>
+
+    <div class="menu-section">
+      <div class="title">Layout Editor</div>
+      <div class="row">
+        <button class="btn-hud" type="button" data-3d-edit><i class="bi bi-arrows-move me-1"></i>Edit</button>
+        <button class="btn-hud" type="button" data-3d-save><i class="bi bi-save2 me-1"></i>Save</button>
+        <button class="btn-hud" type="button" data-3d-reset-portals><i class="bi bi-layout-sidebar-inset me-1"></i>Reset Layout</button>
+      </div>
+      <div class="hint"><span class="kbd">Edit</span>: Portal am Header ziehen · <span class="kbd">Alt</span>+Drag = Tiefe (Z) · <span class="kbd">Shift</span> = fein.</div>
+    </div>
+
+    <div class="menu-section">
+      <div class="title">Controls</div>
+      <div class="hint">
+        <div><b>Fly:</b> Klick in den Raum → Pointer‑Lock → WASD fliegen.</div>
+        <div><b>Interact:</b> <span class="kbd">E</span> → Panels klicken (Formulare, Buttons, Tabs…)</div>
+        <div><b>Reset:</b> <span class="kbd">R</span> setzt Position + Blick zurück.</div>
+        <div><b>Focus:</b> <span class="kbd">F</span> fokussiert das Portal im Fadenkreuz.</div>
+      </div>
+      <div class="row mt-2">
+        <button class="btn-hud" type="button" data-3d-invert-x aria-pressed="false"><i class="bi bi-arrow-left-right me-1"></i>Invert X</button>
+        <button class="btn-hud" type="button" data-3d-invert-y aria-pressed="false"><i class="bi bi-arrow-down-up me-1"></i>Invert Y</button>
+        <button class="btn-hud" type="button" data-3d-sens-down><i class="bi bi-dash-lg"></i></button>
+        <button class="btn-hud" type="button" data-3d-sens-up><i class="bi bi-plus-lg"></i></button>
+      </div>
+      <div class="hint mt-2" id="kmu3dLookReadout">Look: Sens · Invert</div>
+
+      <div class="row mt-2">
+        <button class="btn-hud" type="button" data-3d-fov-down><i class="bi bi-zoom-out me-1"></i>FOV</button>
+        <button class="btn-hud" type="button" data-3d-fov-up><i class="bi bi-zoom-in me-1"></i>FOV</button>
+        <button class="btn-hud" type="button" data-3d-fx-toggle><i class="bi bi-magic me-1"></i>FX</button>
+        <button class="btn-hud" type="button" data-3d-live-toggle aria-pressed="false"><i class="bi bi-window-fullscreen me-1"></i>Live</button>
+      </div>
+      <div class="hint mt-2" id="kmu3dQualityReadout">Quality: …</div>
+    </div>
+  </div>
+</div>
+
+{# Mini‑map / Teleport #}
+<div class="kmu3d-map" id="kmu3dMap" hidden>
+  <div class="map-head">
+    <div class="fw-semibold">Mini‑Map</div>
+    <div class="small text-muted">Click a Portal to teleport</div>
+    <button class="btn-hud ms-auto" type="button" data-3d-map-close><i class="bi bi-x-lg"></i></button>
+  </div>
+  <canvas id="kmu3dMiniMap" width="260" height="260" aria-label="Mini Map"></canvas>
+  <div class="map-list" id="kmu3dTeleportList"></div>
+</div>
+
+<div class="crosshair" aria-hidden="true"></div>
+
+<!-- Spawn / Enter overlay (one clear click target for pointer-lock) -->
+<div class="kmu3d-enter" id="kmu3dEnter">
+  <div class="enter-card">
+    <div class="enter-badge"><i class="bi bi-stars me-1"></i>3D SPACE</div>
+    <div class="enter-title">Spawn im Raum</div>
+    <div class="enter-sub">
+      Klick <b>Enter</b> → du spawnst im Raum und kannst mit <b>WASD</b> + Maus fliegen.
+      Drück <span class="kbd">E</span> für <b>Interact</b>, um Login/Seiten anzuklicken.
+    </div>
+    <div class="enter-row">
+      <button class="btn-hud" type="button" id="kmu3dEnterBtn"><i class="bi bi-crosshair me-1"></i>Enter (Fly)</button>
+      <button class="btn-hud" type="button" id="kmu3dEnterInteract"><i class="bi bi-cursor-fill me-1"></i>Nur Interact</button>
+      <button class="btn-hud" type="button" id="kmu3dEnterNoLock" style="display:none"><i class="bi bi-mouse2-fill me-1"></i>Fly ohne Pointer‑Lock</button>
+    </div>
+    <div class="enter-hint">
+      <span class="kbd">WASD</span> bewegen · <span class="kbd">Shift</span> Boost · <span class="kbd">Space/Ctrl</span> hoch/runter · <span class="kbd">Q</span> Menu
+    </div>
+  </div>
+</div>
+
+
+<div class="stage" tabindex="0" aria-label="3D Stage">
+  <div class="world" id="kmu3dWorld">
+    <div class="plane floor"></div>
+    <div class="plane ceiling"></div>
+    <div class="plane wall back"></div>
+    <div class="plane wall front"></div>
+    <div class="plane wall left"></div>
+    <div class="plane wall right"></div>
+
+    {% if auth_state == 'anon' %}
+      {# Floating auth portals (in the air) #}
+      <section class="portal" data-portal-id="login" data-portal-title="Login"
+               style="transform: translate3d(-980px, -220px, -1250px) rotateY(8deg); width: 980px; height: 660px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Login</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('auth.login') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('auth.login', embed=1, kmu3d=1) }}" loading="eager"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="register" data-portal-title="Registrieren"
+               style="transform: translate3d(140px, -220px, -1250px) rotateY(-8deg); width: 980px; height: 660px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Registrieren</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('auth.register') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('auth.register', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="home" data-portal-title="Produkt"
+               style="transform: translate3d(-520px, 320px, -2100px) rotateX(-4deg); width: 1240px; height: 720px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Produkt / Landing</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.home') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.home', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="design" data-portal-title="Design Studio"
+               style="transform: translate3d(-2350px, -160px, -980px) rotateY(90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Design Studio</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.design_studio') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.design_studio', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="pricing" data-portal-title="Preise"
+               style="transform: translate3d(1250px, -160px, -980px) rotateY(-90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Preise</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.pricing') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.pricing', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+    {% elif auth_state == 'onboarding' %}
+      <section class="portal" data-portal-id="onboarding" data-portal-title="Onboarding"
+               style="transform: translate3d(-620px, -220px, -1250px) rotateX(2deg); width: 1240px; height: 720px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Onboarding</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.onboarding') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.onboarding', embed=1, kmu3d=1) }}" loading="eager"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="dashboard" data-portal-title="Dashboard (Preview)"
+               style="transform: translate3d(-520px, 380px, -2350px) rotateX(-6deg); width: 1040px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Dashboard (Preview)</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.dashboard') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.dashboard', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="design" data-portal-title="Design Studio"
+               style="transform: translate3d(-2350px, -160px, -980px) rotateY(90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Design Studio</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.design_studio') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.design_studio', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="logout" data-portal-title="Logout"
+               style="transform: translate3d(1250px, -160px, -980px) rotateY(-90deg); width: 760px; height: 420px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Logout</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('auth.logout', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+    {% else %}
+      {# Full cockpit: all core features as portals (same-origin iframes) #}
+
+      <section class="portal" data-portal-id="dashboard" data-portal-title="Dashboard"
+               style="transform: translate3d(-550px, -180px, -2350px) rotateX(-4deg); width: 1040px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Dashboard</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.dashboard') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.dashboard', embed=1, kmu3d=1) }}" loading="eager"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="umsatz" data-portal-title="Umsatz"
+               style="transform: translate3d(-2350px, -220px, -520px) rotateY(90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Umsatz</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.umsatz') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.umsatz', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="einnahmen" data-portal-title="Einnahmen"
+               style="transform: translate3d(-2350px, 160px, -1180px) rotateY(90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Einnahmen</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.einnahmen') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.einnahmen', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="geld" data-portal-title="Geld"
+               style="transform: translate3d(-2350px, 560px, -1700px) rotateY(90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Geld</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.money') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.money', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="kunden" data-portal-title="Kunden"
+               style="transform: translate3d(1250px, -220px, -620px) rotateY(-90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Kunden</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.customers') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.customers', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="ausgaben" data-portal-title="Ausgaben"
+               style="transform: translate3d(1250px, 560px, -1750px) rotateY(-90deg); width: 980px; height: 640px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Ausgaben</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.expenses') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.expenses', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="settings" data-portal-title="Einstellungen"
+               style="transform: translate3d(-520px, -560px, -900px) rotateX(6deg); width: 1040px; height: 540px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Einstellungen</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.settings') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.settings', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="setup" data-portal-title="Setup‑Wizard"
+               style="transform: translate3d(560px, -560px, -900px) rotateX(6deg); width: 760px; height: 540px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Setup‑Wizard</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.company_setup') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.company_setup', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      <section class="portal" data-portal-id="design" data-portal-title="Design Studio"
+               style="transform: translate3d(-520px, 140px, -900px) rotateX(-3deg); width: 1040px; height: 540px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Design Studio</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('main.design_studio') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('main.design_studio', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+      {% if current_user.plan == 'premium' %}
+      <section class="portal" data-portal-id="ai" data-portal-title="KI‑Board"
+               style="transform: translate3d(-520px, 820px, -900px) rotateX(-10deg); width: 1040px; height: 540px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">KI‑Board</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('ai.board') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('ai.board', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+      {% endif %}
+
+      <section class="portal" data-portal-id="logout" data-portal-title="Logout"
+               style="transform: translate3d(-160px, -980px, -900px) rotateX(12deg); width: 760px; height: 420px;">
+        <div class="bar">
+          <span class="dot"></span>
+          <span class="title">Logout</span>
+          <div class="actions">
+            <a class="btn-mini" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+          </div>
+        </div>
+        <iframe src="{{ url_for('auth.logout', embed=1, kmu3d=1) }}" loading="lazy"></iframe>
+      </section>
+
+    {% endif %}
+
+  </div>
+</div>
+
+<div class="help">
+  {% if auth_state == 'anon' %}
+    Spawn → flieg mit WASD zu Login/Registrieren. <span class="kbd">E</span> = Interact (Formulare anklicken).
+  {% else %}
+    <span class="kbd">E</span> = Interact (Panels klicken). <span class="kbd">Q</span> = Menu. Mini‑Map → Teleport.
+  {% endif %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // 3D space should never start heavy background FX.
+  window.KMU_EMBED = true;
+  // Mirror Design Studio flags to body for CSS selectors.
+  (function(){
+    try{
+      var h = document.documentElement;
+      var b = document.body;
+      if (!h || !b) return;
+      if (h.dataset && h.dataset.density) b.dataset.density = h.dataset.density;
+      if (h.dataset && h.dataset.bgVariant) b.dataset.bgVariant = h.dataset.bgVariant;
+      if (h.dataset && h.dataset.cursorGlow) b.dataset.cursorGlow = h.dataset.cursorGlow;
+    }catch(e){}
+  })();
+</script>
+<script src="{{ url_for('static', filename='js/app.js', v='20260303_v8_mode3d_stable') }}"></script>
+<script src="{{ url_for('static', filename='js/mode3d.js', v='20260303_v8_mode3d_stable') }}"></script>
+</body>
+</html>

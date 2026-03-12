@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Auftrag {{ order.order_no }}{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="sales-order-detail">
+{{ ui.page_hero(
+  'Auftrag · ' ~ (order.order_no or '—'),
+  'Auftrag zwischen Angebot und Rechnung, inklusive Teilfakturierung, Restvolumen und Verlauf.',
+  actions=[
+    {'label':'Sales Workflow','href': url_for('main.workspace_live_sales_workflow'),'icon':'bi-diagram-3','variant':'outline'},
+    {'label':'Zurück','href': url_for('main.workspace_live_sales_orders'),'icon':'bi-grid-1x2','variant':'outline'}
+  ] + ([{'label':'Angebot','href': url_for('main.quote_detail', quote_id=quote.id),'icon':'bi-file-earmark-text','variant':'outline'}] if quote else []),
+  eyebrow='Order Detail',
+  badge=status_label
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Auftragsvolumen','value': '%.2f %s'|format(order.gross_total or 0, order.currency or 'EUR'), 'sub':'gesamt brutto', 'icon':'bi-clipboard-data'},
+  {'label':'Fakturiert','value': '%.2f %s'|format(order.invoiced_gross_total or 0, order.currency or 'EUR'), 'sub': (completion_pct or 0)|string ~ '%', 'icon':'bi-receipt','tone':'success'},
+  {'label':'Restvolumen','value': '%.2f %s'|format(remaining_gross_total or 0, order.currency or 'EUR'), 'sub':'noch abrechenbar', 'icon':'bi-hourglass-split','tone':'info'},
+  {'label':'Nächster Schritt','value': next_action, 'sub':'Projekt ' ~ (order.project or '—'), 'icon':'bi-signpost-split'}
+], '4') }}
+
+<div class="card rounded-4 mb-3"><div class="card-body">
+  <div class="fw-semibold mb-2"><i class="bi bi-signpost-split me-1"></i>Workflow</div>
+  <div class="d-flex flex-wrap gap-2">
+    {% for step in workflow_steps %}
+      <div class="border rounded-pill px-3 py-2 {% if step.state == 'done' %}border-success text-success{% elif step.state == 'current' %}border-primary text-primary{% else %}text-muted{% endif %}">
+        <div class="fw-semibold small">{{ step.label }}</div>
+        <div class="small">{{ step.note }}</div>
+      </div>
+    {% endfor %}
+  </div>
+</div></div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card rounded-4 mb-3"><div class="card-body">
+      <div class="d-flex justify-content-between flex-wrap gap-3 mb-3">
+        <div><div class="text-muted small">Kunde</div><div class="fw-semibold">{{ order.customer_name or '—' }}</div><div class="text-muted small">{{ order.customer_address or '' }}</div></div>
+        <div class="text-end"><div class="text-muted small">Referenz / Projekt</div><div class="fw-semibold">{{ order.reference or '—' }}</div><div class="text-muted small">{{ order.project or 'ohne Projekt' }}</div></div>
+      </div>
+      <form method="post" action="{{ url_for('main.sales_order_save', order_id=order.id) }}" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="col-md-3"><label class="form-label small text-muted">Auftragsdatum</label><input class="form-control" type="date" name="order_date" value="{{ order.order_date.isoformat() if order.order_date else '' }}"></div>
+        <div class="col-md-3"><label class="form-label small text-muted">Status</label><select class="form-select" name="status">{% for s,l in [('draft','Entwurf'),('open','Offen'),('partial_invoiced','Teilfakturiert'),('invoiced','Voll fakturiert'),('completed','Abgeschlossen'),('cancelled','Storniert')] %}<option value="{{ s }}" {% if (order.status or 'open')==s %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label small text-muted">Projekt</label><input class="form-control" name="project" value="{{ order.project or '' }}"></div>
+        <div class="col-md-3"><label class="form-label small text-muted">Referenz</label><input class="form-control" name="reference" value="{{ order.reference or '' }}"></div>
+        <div class="col-12"><label class="form-label small text-muted">Notizen</label><textarea class="form-control" rows="3" name="notes">{{ order.notes or '' }}</textarea></div>
+        <div class="col-12 d-flex justify-content-end"><button class="btn btn-neo" type="submit"><i class="bi bi-save me-1"></i>Speichern</button></div>
+      </form>
+    </div></div>
+
+    <div class="card rounded-4"><div class="card-body">
+      <div class="fw-semibold mb-2"><i class="bi bi-list-check me-1"></i>Auftragspositionen</div>
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0">
+          <thead><tr><th>Position</th><th>Kategorie</th><th class="text-end">Bestellt</th><th class="text-end">Fakturiert</th><th class="text-end">Rest</th><th class="text-end">Einzel netto</th><th class="text-end">MwSt</th><th class="text-end">Gesamt</th><th class="text-end">Restwert</th></tr></thead>
+          <tbody>
+            {% for r in item_rows %}
+              <tr>
+                <td class="fw-semibold">{{ r.description }}</td>
+                <td>{{ r.category }}</td>
+                <td class="text-end">{{ '%.2f'|format(r.qty_ordered) }}</td>
+                <td class="text-end">{{ '%.2f'|format(r.qty_invoiced) }}</td>
+                <td class="text-end">{{ '%.2f'|format(r.qty_remaining) }}</td>
+                <td class="text-end">{{ '%.2f'|format(r.unit_price_net) }}</td>
+                <td class="text-end">{{ '%.2f'|format(r.vat_rate) }}%</td>
+                <td class="text-end">{{ r.gross_total_fmt }}</td>
+                <td class="text-end">{{ r.remaining_total_fmt }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card rounded-4 mb-3"><div class="card-body">
+      <div class="fw-semibold mb-2"><i class="bi bi-receipt me-1"></i>Teilrechnung erstellen</div>
+      <form method="post" action="{{ url_for('main.sales_order_create_invoice', order_id=order.id) }}" class="d-grid gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div><label class="form-label small text-muted">Rechnungsnummer (optional)</label><input class="form-control" name="invoice_no"></div>
+        <div><label class="form-label small text-muted">Rechnungsdatum</label><input class="form-control" type="date" name="invoice_date"></div>
+        <div><label class="form-label small text-muted">Prozentuale Abrechnung (optional)</label><input class="form-control" type="number" min="0" max="100" step="0.01" name="billing_percent" placeholder="z.B. 50"></div>
+        <div class="small text-muted">Ohne Einzelmengen wird entweder der Prozentwert oder der komplette Rest abgerechnet. Damit funktioniert der Auftrag für Projekte, Dienstleistungen, Handel und Mischmodelle.</div>
+        <div class="border rounded-4 p-3" style="border-color: rgba(255,255,255,.12)!important;">
+          <div class="fw-semibold mb-2">Einzelmengen</div>
+          {% for r in item_rows %}
+          <div class="mb-2">
+            <label class="form-label small text-muted">{{ r.description }} · Rest {{ '%.2f'|format(r.qty_remaining) }}</label>
+            <input class="form-control" type="number" step="0.01" min="0" max="{{ r.qty_remaining }}" name="qty_to_invoice_{{ r.id }}">
+          </div>
+          {% endfor %}
+        </div>
+        <button class="btn btn-outline-success" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Rechnung erzeugen</button>
+      </form>
+    </div></div>
+
+    <div class="card rounded-4 mb-3"><div class="card-body">
+      <div class="fw-semibold mb-2"><i class="bi bi-link-45deg me-1"></i>Rechnungen</div>
+      {% for r in invoice_rows %}
+        <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color: rgba(255,255,255,.12)!important;" href="{{ url_for('main.invoice_detail', invoice_id=r.id) }}">
+          <div class="d-flex justify-content-between gap-3"><div><div class="fw-semibold">{{ r.invoice_no }}</div><div class="small text-muted">{{ r.invoice_date }} · {{ r.status }}</div></div><div class="text-end"><div>{{ r.gross_total_fmt }}</div><div class="small text-muted">{{ r.percent }}%</div></div></div>
+        </a>
+      {% else %}
+        <div class="text-muted small">Noch keine Rechnungen aus diesem Auftrag.</div>
+      {% endfor %}
+    </div></div>
+
+    <div class="card rounded-4"><div class="card-body">
+      <div class="fw-semibold mb-2"><i class="bi bi-clock-history me-1"></i>Verlauf</div>
+      {% for e in event_rows %}
+        <div class="border-start ps-3 mb-3" style="border-color: rgba(255,255,255,.18)!important;">
+          <div class="fw-semibold">{{ e.title }}</div>
+          <div class="small text-muted">{{ e.created_label }} · {{ e.actor }}</div>
+          {% if e.body %}<div class="small mt-1">{{ e.body }}</div>{% endif %}
+        </div>
+      {% else %}
+        <div class="text-muted small">Noch keine Historie.</div>
+      {% endfor %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

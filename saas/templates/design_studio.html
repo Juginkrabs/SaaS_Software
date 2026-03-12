@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Design Studio{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3" data-vt="hero">
+  <div>
+    <h1 class="h3 mb-1">Design Studio</h1>
+    <div class="text-muted">Passe das <span class="fw-semibold">Basic Design</span> live an – alles wird lokal im Browser gespeichert.</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-sm btn-neo-outline" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
+    <a class="btn btn-sm btn-neo" href="{{ url_for('main.mode_3d') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-boxes me-1"></i>3D Cockpit</a>
+  </div>
+</div>
+
+<div class="design-studio" data-design-studio>
+  <div class="ds-card vc-border">
+    <div class="ds-head">
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge plan-badge">UI</span>
+        <div>
+          <div class="fw-semibold">Live‑Tuning</div>
+          <div class="ds-small" id="dsBadge">—</div>
+        </div>
+      </div>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-sm btn-neo-outline" type="button" data-ds-preset="clean"><i class="bi bi-droplet-half me-1"></i>Clean</button>
+        <button class="btn btn-sm btn-neo-outline" type="button" data-ds-preset="ultra"><i class="bi bi-stars me-1"></i>Ultra</button>
+        <button class="btn btn-sm btn-neo-outline" type="button" data-ds-preset="neon"><i class="bi bi-lightning-charge me-1"></i>Neon</button>
+      </div>
+    </div>
+
+    <div class="ds-body">
+      <div class="ds-section">
+        <div class="fw-semibold">Layout & Lesbarkeit</div>
+        <div class="ds-small mt-1">Skalierung und Dichte wirken global (Bootstrap‑rem basiert).</div>
+        <div class="ds-row mt-3">
+          <div class="ds-control">
+            <label for="dsUiScale">UI‑Scale</label>
+            <div class="ds-inline">
+              <input id="dsUiScale" type="range" min="0.85" max="1.15" step="0.01" value="1">
+              <span class="ds-pill"><span class="small">0.85–1.15</span></span>
+            </div>
+          </div>
+          <div class="ds-control">
+            <label for="dsDensity">Dichte</label>
+            <select id="dsDensity" class="form-select">
+              <option value="compact">Compact</option>
+              <option value="comfortable" selected>Comfortable</option>
+              <option value="spacious">Spacious</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-section">
+        <div class="fw-semibold">Glass / Depth</div>
+        <div class="ds-row mt-3">
+          <div class="ds-control">
+            <label for="dsRadius">Roundedness (Radius)</label>
+            <div class="ds-inline">
+              <input id="dsRadius" type="range" min="12" max="40" step="1" value="22">
+              <span class="ds-pill"><span class="small">12–40</span></span>
+            </div>
+          </div>
+          <div class="ds-control">
+            <label for="dsBlur">Blur (Backdrop)</label>
+            <div class="ds-inline">
+              <input id="dsBlur" type="range" min="0" max="28" step="1" value="16">
+              <span class="ds-pill"><span class="small">0–28</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-row mt-3">
+          <div class="ds-control">
+            <label for="dsShadow">Shadow Intensity</label>
+            <div class="ds-inline">
+              <input id="dsShadow" type="range" min="0.25" max="1.25" step="0.05" value="1">
+              <span class="ds-pill"><span class="small">0.25–1.25</span></span>
+            </div>
+          </div>
+          <div class="ds-control">
+            <label for="dsContrast">Border / Contrast</label>
+            <div class="ds-inline">
+              <input id="dsContrast" type="range" min="0.10" max="1.00" step="0.05" value="0.55">
+              <span class="ds-pill"><span class="small">0.10–1.00</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-section">
+        <div class="fw-semibold">Background & Cursor</div>
+        <div class="ds-row mt-3">
+          <div class="ds-control">
+            <label for="dsBgVariant">Background Variant</label>
+            <select id="dsBgVariant" class="form-select">
+              <option value="grid" selected>Grid</option>
+              <option value="stars">Stars</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div class="ds-control">
+            <label for="dsGrid">Overlay Opacity</label>
+            <div class="ds-inline">
+              <input id="dsGrid" type="range" min="0" max="0.18" step="0.01" value="0.08">
+              <span class="ds-pill"><span class="small">0–0.18</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="ds-row mt-3">
+          <div class="ds-control">
+            <label for="dsCursorGlow">Cursor Glow</label>
+            <select id="dsCursorGlow" class="form-select">
+              <option value="on" selected>On</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="ds-control">
+            <div class="ds-small">Tipp: Theme/Preset/Accent stellst du oben rechts im Navbar‑Menü <span class="fw-semibold">Design</span>.</div>
+            <div class="ds-small mt-1">Alles hier ist rein UI – keine Daten gehen an ein Backend.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-section">
+        <div class="fw-semibold">Export / Import</div>
+        <div class="ds-small mt-1">Zum Kopieren/Teilen (z.B. pro Kunde als eigenes Branding).</div>
+        <textarea id="dsJson" class="form-control ds-json mt-3" spellcheck="false"></textarea>
+        <div class="d-flex gap-2 flex-wrap mt-2">
+          <button id="dsCopy" class="btn btn-sm btn-neo" type="button"><i class="bi bi-clipboard me-1"></i>Kopieren</button>
+          <button id="dsApplyJson" class="btn btn-sm btn-neo-outline" type="button"><i class="bi bi-arrow-repeat me-1"></i>JSON anwenden</button>
+          <button id="dsReset" class="btn btn-sm btn-neo-outline" type="button"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset Defaults</button>
+          <button id="dsClear" class="btn btn-sm btn-outline-danger" type="button"><i class="bi bi-trash me-1"></i>Local Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ds-preview">
+    <div class="ds-card vc-border">
+      <div class="ds-head">
+        <div>
+          <div class="fw-semibold">Preview</div>
+          <div class="ds-small">So wirken Radius/Blur/Scale im Alltag.</div>
+        </div>
+        <span class="badge plan-badge">Live</span>
+      </div>
+      <div class="ds-body">
+        <div class="ds-preview-card kmu-3d">
+          <div class="top">
+            <div class="d-flex align-items-center gap-2">
+              <span class="dot" style="width:10px;height:10px;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent2));"></span>
+              <span class="fw-semibold">KPI Card</span>
+            </div>
+            <span class="badge badge-soft">€</span>
+          </div>
+          <div class="content">
+            <div class="display-6 mb-1">12.480 €</div>
+            <div class="text-muted">Umsatz (Monat)</div>
+            <div class="mt-3 d-flex gap-2 flex-wrap">
+              <button class="btn btn-sm btn-neo" type="button">Primary</button>
+              <button class="btn btn-sm btn-neo-outline" type="button">Secondary</button>
+              <button class="btn btn-sm btn-outline-secondary" type="button">Neutral</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="ds-small">Extra: In <span class="fw-semibold">3D Cockpit</span> werden diese Werte übernommen.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ds-card vc-border">
+      <div class="ds-head">
+        <div>
+          <div class="fw-semibold">Shortcuts</div>
+          <div class="ds-small">Für „Pro“ Feeling.</div>
+        </div>
+        <span class="badge plan-badge">Tips</span>
+      </div>
+      <div class="ds-body">
+        <div class="d-flex flex-wrap gap-2">
+          <span class="kbd">Ctrl</span><span class="kbd">K</span><span class="ds-small">Command Palette</span>
+          <span class="ms-2"></span>
+          <span class="kbd">/</span><span class="ds-small">Suche</span>
+          <span class="ms-2"></span>
+          <span class="kbd">F9</span><span class="ds-small">Investor Demo</span>
+        </div>
+        <div class="ds-small mt-3">3D Cockpit: <span class="kbd">WASD</span> + <span class="kbd">Mouse</span> · <span class="kbd">E</span> Interact · <span class="kbd">R</span> Reset</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/design_studio.js', v='20260221_designstudio') }}"></script>
+{% endblock %}

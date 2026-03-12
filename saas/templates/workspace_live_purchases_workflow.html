@@ -1,0 +1,156 @@
+{% extends 'base.html' %}
+{% block title %}Purchase Workflow{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="container py-4 premium-page-shell" data-premium-page="purchase-workflow">
+{{ ui.page_hero(
+  'Purchase Workflow',
+  'Eingangsrechnung → Prüfung/Freigabe → Verbindlichkeit → Zahlungslauf → Matching – klar priorisiert für Einkauf und Buchhaltung.',
+  actions=[
+    {'label':'Eingangsrechnungen','href': url_for('main.workspace_live_supplier_invoices'),'icon':'bi-receipt','variant':'outline'},
+    {'label':'Verbindlichkeiten','href': url_for('main.workspace_live_payables'),'icon':'bi-hourglass-split','variant':'outline'},
+    {'label':'Zahlungsläufe','href': url_for('main.workspace_live_supplier_payments'),'icon':'bi-bank','variant':'outline'},
+    {'label':'Lieferanten','href': url_for('main.workspace_live_suppliers'),'icon':'bi-truck','variant':'outline'}
+  ],
+  eyebrow='Beschaffung & Payables',
+  badge=(snapshot.kpis.payables_open_count|string ~ ' offene Verbindlichkeiten')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Prüfung/Freigabe','value': snapshot.kpis.review_count, 'sub':'Draft / Review / Approval', 'icon':'bi-clipboard-check'},
+  {'label':'Offene Verbindlichkeiten','value': '%.2f €'|format(snapshot.kpis.payables_open_amount or 0) ~ ' €', 'sub': snapshot.kpis.payables_open_count|string ~ ' Positionen', 'icon':'bi-hourglass-split'},
+  {'label':'Überfällig','value': '%.2f €'|format(snapshot.kpis.overdue_amount or 0) ~ ' €', 'sub':'direkter Zahlungsdruck', 'icon':'bi-exclamation-triangle','tone':'danger'},
+  {'label':'Bankdaten fehlen','value': snapshot.kpis.bank_missing_count, 'sub':'für SEPA und Zahlungsläufe', 'icon':'bi-bank','tone':'info'}
+], '4') }}
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Prüfung/Freigabe</div><div class="fs-4 fw-semibold">{{ snapshot.kpis.review_count }}</div><div class="small text-muted">Drafts / Review / Approval</div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Offene Verbindlichkeiten</div><div class="fs-5 fw-semibold">{{ '%.2f'|format(snapshot.kpis.payables_open_amount or 0) }} €</div><div class="small text-muted">{{ snapshot.kpis.payables_open_count }} Positionen</div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällig</div><div class="fs-5 fw-semibold">{{ '%.2f'|format(snapshot.kpis.overdue_amount or 0) }} €</div><div class="small text-muted">direkter Zahlungsdruck</div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Bankdaten fehlen</div><div class="fs-4 fw-semibold">{{ snapshot.kpis.bank_missing_count }}</div><div class="small text-muted">für Zahlungslauf/SEPA relevant</div></div></div></div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Prüfungs-Queue</div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2 small mb-3">
+            <span class="badge text-bg-secondary">Draft {{ snapshot.status_counts.draft or 0 }}</span>
+            <span class="badge text-bg-info text-dark">In Review {{ snapshot.status_counts.in_review or 0 }}</span>
+            <span class="badge text-bg-success">Approved {{ snapshot.status_counts.approved or 0 }}</span>
+          </div>
+          {% for row in snapshot.review_queue %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.workspace_live_supplier_invoices', invoice_id=row.id) }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.invoice_number }}</div>
+                  <div class="small text-muted">{{ row.supplier_name }} · {{ row.status_label }} · {{ row.invoice_date_label }}</div>
+                  <div class="small mt-1">{{ row.next_step }}</div>
+                  <div class="small text-muted">Fällig {{ row.due_date_label }}</div>
+                </div>
+                <div class="text-end small fw-semibold">{{ row.gross_amount_fmt }}</div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Keine Belege in Draft/Review/Approval.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Verbindlichkeiten · Zahlungsfokus</div>
+        <div class="card-body">
+          {% for row in snapshot.payables_due %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.workspace_live_payables') }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.doc_no }}</div>
+                  <div class="small text-muted">{{ row.partner_name }} · fällig {{ row.due_date_label }}</div>
+                  <div class="small mt-1">{{ row.next_step }}</div>
+                  <div class="small text-muted">{% if row.has_bank %}Bankdaten vorhanden{% else %}IBAN fehlt{% endif %}</div>
+                </div>
+                <div class="text-end">
+                  <div class="fw-semibold">{{ row.open_amount_fmt }}</div>
+                  {% if row.is_overdue %}<span class="badge text-bg-danger">überfällig</span>{% else %}<span class="badge text-bg-light">offen</span>{% endif %}
+                </div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Keine offenen Verbindlichkeiten.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Zahlungsläufe / Matching</div>
+        <div class="card-body">
+          <div class="small text-muted mb-3">Geplant {{ snapshot.kpis.queued_run_count }} · Ausgeführt ohne Match {{ snapshot.kpis.unmatched_executed }} · {{ '%.2f'|format(snapshot.kpis.unmatched_executed_amount or 0) }} €</div>
+          {% for row in snapshot.run_rows %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ url_for('main.workspace_live_supplier_payments', run_id=row.id) }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.run_no }}</div>
+                  <div class="small text-muted">{{ row.title }} · {{ row.payment_date_label }}</div>
+                  <div class="small mt-1">{{ row.item_count }} Positionen · Status {{ row.status }}</div>
+                </div>
+                <div class="text-end small fw-semibold">{{ row.total_amount_fmt }}</div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Noch keine Zahlungsläufe vorhanden.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Lieferanten mit Bankdaten-Lücke</div>
+        <div class="card-body">
+          {% for row in snapshot.bank_gaps %}
+            <a class="d-block text-decoration-none border rounded-4 p-3 mb-2" style="border-color:rgba(0,0,0,.08)!important;" href="{{ row.target_href }}">
+              <div class="d-flex justify-content-between gap-3 align-items-start">
+                <div>
+                  <div class="fw-semibold">{{ row.supplier_name }}</div>
+                  <div class="small text-muted">offen {{ row.open_amount_fmt }} · Fälligkeit {{ row.due_date_label }}</div>
+                  <div class="small mt-1">Bankdaten ergänzen, damit Zahlungslauf/SEPA ohne manuelle Nacharbeit funktioniert.</div>
+                </div>
+              </div>
+            </a>
+          {% else %}
+            <div class="text-muted small">Keine offenen Bankdaten-Lücken erkannt.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body-tertiary fw-semibold">Letzte Workflow-Ereignisse</div>
+        <div class="card-body">
+          {% for e in snapshot.recent_events %}
+            <div class="border-start ps-3 mb-3" style="border-color:rgba(0,0,0,.12)!important;">
+              <div class="d-flex justify-content-between gap-3">
+                <div>
+                  <div class="fw-semibold">{{ e.label }} · {{ e.title }}</div>
+                  <div class="small text-muted">{{ e.actor }}</div>
+                  {% if e.note %}<div class="small mt-1">{{ e.note }}</div>{% endif %}
+                </div>
+                <div class="small text-muted text-end">{{ e.created_at.strftime('%d.%m.%Y %H:%M') if e.created_at else '—' }}</div>
+              </div>
+            </div>
+          {% else %}
+            <div class="text-muted small">Noch keine Workflow-Historie vorhanden.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

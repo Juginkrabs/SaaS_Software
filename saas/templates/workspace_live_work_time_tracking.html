@@ -1,0 +1,585 @@
+{% extends 'base.html' %}
+{% block title %}Zeiterfassung · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte/Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-stopwatch"></i>Zeiterfassung</h2>
+      <div class="text-muted small">Timer + manuell · projekt- und kundenneutral · optional abrechenbar → Rechnung.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/tasks') }}"><i class="bi bi-check2-square me-1"></i>Aufgaben</a>
+      <button class="btn btn-outline-secondary btn-sm" id="wReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-outline-secondary btn-sm" id="wManual"><i class="bi bi-plus-lg me-1"></i>Manuell</button>
+      <button class="btn btn-neo btn-sm" id="wStart"><i class="bi bi-play-fill me-1"></i>Start</button>
+      <button class="btn btn-neo btn-sm d-none" id="wStop"><i class="bi bi-stop-fill me-1"></i>Stop</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Filter</div>
+          <div class="row g-2">
+            <div class="col-12">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input class="form-control" id="wQ" placeholder="Suchen…" autocomplete="off">
+                <button class="btn btn-outline-secondary" type="button" id="wClear"><i class="bi bi-x-lg"></i></button>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1">Von</label>
+              <input class="form-control form-control-sm" type="date" id="wStartDate">
+            </div>
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1">Bis</label>
+              <input class="form-control form-control-sm" type="date" id="wEndDate">
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Projekt</label>
+              <select class="form-select form-select-sm" id="wProject"><option value="0">Alle</option></select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Kunde</label>
+              <select class="form-select form-select-sm" id="wCustomer"><option value="0">Alle</option></select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Status</label>
+              <select class="form-select form-select-sm" id="wStatus">
+                <option value="all">Alle</option>
+                <option value="draft" selected>Draft</option>
+                <option value="billed">Billed</option>
+                <option value="void">Void</option>
+              </select>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+
+          <div class="fw-semibold mb-2">KPIs (Range)</div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge text-bg-secondary" id="kTotal">0h</span>
+            <span class="badge text-bg-success" id="kBill">0h billable</span>
+            <span class="badge text-bg-info" id="kAmount">0 €</span>
+          </div>
+
+          <div class="alert alert-warning mt-3 small d-none" id="proHint">
+            <b>Hinweis:</b> API für Zeiterfassung ist <b>Pro</b> gated. Wenn du Basic bist, upgrade in „Pakete“.
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+          <div class="fw-semibold mb-2">Abrechnung</div>
+          <button class="btn btn-outline-secondary btn-sm w-100" id="wInvoice"><i class="bi bi-receipt-cutoff me-1"></i>Rechnung aus Auswahl</button>
+          <div class="small text-muted mt-2">Wählt mehrere Einträge → erzeugt Draft-Rechnung + markiert Einträge als billed.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="fw-semibold">Einträge</div>
+            <div class="small text-muted" id="wRunning">—</div>
+          </div>
+
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th style="width:34px"><input type="checkbox" id="wSelAll"></th>
+                  <th style="width:90px">Datum</th>
+                  <th>Beschreibung</th>
+                  <th style="width:110px">Projekt</th>
+                  <th style="width:90px">Dauer</th>
+                  <th style="width:110px">Betrag</th>
+                  <th style="width:110px">Status</th>
+                  <th style="width:120px" class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="wTbody">
+                <tr><td colspan="8" class="text-muted small">Lade…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="small text-muted">API: <code>/api/work/time/*</code> · Rechnung: <code>/api/work/time/create_invoice</code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Manual modal -->
+<div class="modal fade" id="wModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title" id="wModalTitle">Manueller Eintrag</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Datum</label>
+            <input class="form-control" type="date" id="mDate">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Start (HH:MM)</label>
+            <input class="form-control" id="mStart" placeholder="09:00">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Ende (HH:MM)</label>
+            <input class="form-control" id="mEnd" placeholder="10:30">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Dauer (Min) – alternativ</label>
+            <input class="form-control" id="mDur" type="number" min="1" step="1" placeholder="90">
+          </div>
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <input class="form-control" id="mDesc" maxlength="255" placeholder="z.B. Beratung / Umsetzung">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Projekt</label>
+            <select class="form-select" id="mProject"><option value="0">—</option></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde</label>
+            <select class="form-select" id="mCustomer"><option value="0">—</option></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Task (optional)</label>
+            <select class="form-select" id="mTask"><option value="0">—</option></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Stundensatz (€)</label>
+            <input class="form-control" id="mRate" type="number" step="0.01" min="0" placeholder="80">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt %</label>
+            <input class="form-control" id="mVat" type="number" step="0.1" min="0" value="19">
+          </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="mBillable" checked>
+              <label class="form-check-label" for="mBillable">Billable</label>
+            </div>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="mErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="mSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Invoice modal -->
+<div class="modal fade" id="invModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Rechnung aus Zeiterfassung</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Kunde</label>
+          <select class="form-select" id="invCustomer"><option value="0">Bitte wählen…</option></select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Rechnungsdatum</label>
+          <input class="form-control" type="date" id="invDate">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Zahlungsziel (Tage)</label>
+          <input class="form-control" type="number" id="invTerms" value="14" min="0" step="1">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Notiz</label>
+          <textarea class="form-control" rows="3" id="invNotes" placeholder="Optional…"></textarea>
+        </div>
+        <div class="alert alert-danger d-none" id="invErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="invCreate"><i class="bi bi-receipt-cutoff me-1"></i>Erstellen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const tbody = document.getElementById('wTbody');
+  const qEl = document.getElementById('wQ');
+  const sdEl = document.getElementById('wStartDate');
+  const edEl = document.getElementById('wEndDate');
+  const prEl = document.getElementById('wProject');
+  const cuEl = document.getElementById('wCustomer');
+  const stEl = document.getElementById('wStatus');
+
+  const kTotal = document.getElementById('kTotal');
+  const kBill = document.getElementById('kBill');
+  const kAmount = document.getElementById('kAmount');
+  const proHint = document.getElementById('proHint');
+  const runningEl = document.getElementById('wRunning');
+  const btnStart = document.getElementById('wStart');
+  const btnStop = document.getElementById('wStop');
+
+  const modalEl = document.getElementById('wModal');
+  const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+  const mDate = document.getElementById('mDate');
+  const mStart = document.getElementById('mStart');
+  const mEnd = document.getElementById('mEnd');
+  const mDur = document.getElementById('mDur');
+  const mDesc = document.getElementById('mDesc');
+  const mProject = document.getElementById('mProject');
+  const mCustomer = document.getElementById('mCustomer');
+  const mTask = document.getElementById('mTask');
+  const mRate = document.getElementById('mRate');
+  const mVat = document.getElementById('mVat');
+  const mBillable = document.getElementById('mBillable');
+  const mErr = document.getElementById('mErr');
+
+  const invModalEl = document.getElementById('invModal');
+  const invModal = invModalEl ? new bootstrap.Modal(invModalEl) : null;
+  const invCustomer = document.getElementById('invCustomer');
+  const invDate = document.getElementById('invDate');
+  const invTerms = document.getElementById('invTerms');
+  const invNotes = document.getElementById('invNotes');
+  const invErr = document.getElementById('invErr');
+
+  let entries = [];
+
+  // Deep link preselect (from project detail / workspace)
+  const urlParams = new URLSearchParams(window.location.search || '');
+  const preProjectId = parseInt(urlParams.get('project_id') || '0');
+  const preCustomerId = parseInt(urlParams.get('customer_id') || '0');
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function fmtMin(m){ m=parseInt(m||0); const h=Math.floor(m/60); const mm=m%60; return `${h}h ${mm}m`; }
+
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  function iso(d){ return d.toISOString().slice(0,10); }
+
+  async function loadProjects(){
+    const r = await fetch('/api/finance/projects/list', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    const prows = (j.projects||[]).filter(x=>x.active);
+    prEl.innerHTML = '<option value="0">Alle</option>' + prows.map(p=>`<option value="${p.id}">${esc((p.code? (p.code+' · '):'') + p.name)}</option>`).join('');
+    mProject.innerHTML = '<option value="0">—</option>' + prows.map(p=>`<option value="${p.id}">${esc((p.code? (p.code+' · '):'') + p.name)}</option>`).join('');
+
+    if(preProjectId > 0){
+      try{ prEl.value = String(preProjectId); }catch(e){}
+      try{ mProject.value = String(preProjectId); }catch(e){}
+    }
+  }
+
+  async function loadCustomers(){
+    const r = await fetch('/api/customers/mini', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    const rows = (j.customers||[]);
+    cuEl.innerHTML = '<option value="0">Alle</option>' + rows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    mCustomer.innerHTML = '<option value="0">—</option>' + rows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    invCustomer.innerHTML = '<option value="0">Bitte wählen…</option>' + rows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+
+    if(preCustomerId > 0){
+      try{ cuEl.value = String(preCustomerId); }catch(e){}
+      try{ mCustomer.value = String(preCustomerId); }catch(e){}
+      try{ invCustomer.value = String(preCustomerId); }catch(e){}
+    }
+  }
+
+  async function loadTasks(){
+    const r = await fetch('/api/work/tasks/list?status=active', {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    const rows = (j.tasks||[]);
+    mTask.innerHTML = '<option value="0">—</option>' + rows.map(t=>`<option value="${t.id}">${esc(t.title)}</option>`).join('');
+  }
+
+  async function load(){
+    const qs = new URLSearchParams();
+    if(sdEl.value) qs.set('start', sdEl.value);
+    if(edEl.value) qs.set('end', edEl.value);
+    if(qEl.value.trim()) qs.set('q', qEl.value.trim());
+    if(parseInt(prEl.value||'0')>0) qs.set('project_id', prEl.value);
+    if(parseInt(cuEl.value||'0')>0) qs.set('customer_id', cuEl.value);
+    qs.set('status', stEl.value);
+
+    tbody.innerHTML = '<tr><td colspan="8" class="text-muted small">Lade…</td></tr>';
+    const r = await fetch('/api/work/time/list?'+qs.toString(), {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!j.ok){
+      tbody.innerHTML = '<tr><td colspan="8" class="text-danger small">Fehler: '+esc(j.error||'')+'</td></tr>';
+      proHint.classList.remove('d-none');
+      return;
+    }
+    proHint.classList.add('d-none');
+    entries = j.entries || [];
+
+    kTotal.textContent = (j.kpis?.total_hours ?? 0) + 'h';
+    kBill.textContent = (j.kpis?.billable_hours ?? 0) + 'h billable';
+    kAmount.textContent = (j.kpis?.amount_net ?? 0) + ' €';
+
+    const running = entries.find(e=>e.is_running);
+    if(running){
+      runningEl.textContent = 'Läuft: ' + esc(running.description||'Timer') + ' · gestartet ' + esc((running.start_at||'').slice(11,16));
+      btnStart.classList.add('d-none');
+      btnStop.classList.remove('d-none');
+      btnStop.dataset.runningId = String(running.id);
+    } else {
+      runningEl.textContent = 'Kein laufender Timer';
+      btnStop.classList.add('d-none');
+      btnStart.classList.remove('d-none');
+      btnStop.dataset.runningId = '';
+    }
+
+    if(!entries.length){
+      tbody.innerHTML = '<tr><td colspan="8" class="text-muted small">Keine Einträge.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = entries.map(e=>{
+      const st = esc(e.status||'draft');
+      const badge = st==='billed' ? 'success' : (st==='void' ? 'secondary' : 'warning');
+      const proj = esc(e.project_label||'—');
+      const amt = (e.amount_net||0).toFixed(2);
+      const canSel = st!=='billed' && st!=='void';
+      return `
+        <tr>
+          <td><input type="checkbox" class="wSel" data-id="${e.id}" ${canSel?'':'disabled'}></td>
+          <td><span class="text-muted small">${esc(e.entry_date||'')}</span></td>
+          <td>
+            <div class="fw-semibold">${esc(e.description||'')}</div>
+            <div class="text-muted small">${e.customer_label?('Kunde: '+esc(e.customer_label)+' · '):''}${e.task_label?('Task: '+esc(e.task_label)) : ''}</div>
+          </td>
+          <td><span class="text-muted small">${proj}</span></td>
+          <td><span class="text-muted small">${fmtMin(e.duration_min||0)}</span></td>
+          <td><code>${amt}</code></td>
+          <td><span class="badge text-bg-${badge}">${st}</span></td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-secondary" data-act="edit" data-id="${e.id}"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-sm btn-outline-danger" data-act="del" data-id="${e.id}" ${st==='billed'?'disabled':''}><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  function openManual(){
+    const now = new Date();
+    mDate.value = iso(now);
+    mStart.value=''; mEnd.value=''; mDur.value='';
+    mDesc.value='';
+    // Default to current filters
+    mProject.value = String(parseInt(prEl.value||'0')>0 ? prEl.value : '0');
+    mCustomer.value = String(parseInt(cuEl.value||'0')>0 ? cuEl.value : '0');
+    mTask.value='0';
+    mRate.value='';
+    mVat.value='19';
+    mBillable.checked=true;
+    mErr.classList.add('d-none');
+    modal?.show();
+    setTimeout(()=>mDesc.focus(), 50);
+  }
+
+  async function saveManual(){
+    mErr.classList.add('d-none');
+    try{
+      const payload = {
+        entry_date: mDate.value,
+        start_hhmm: mStart.value.trim(),
+        end_hhmm: mEnd.value.trim(),
+        duration_min: mDur.value,
+        description: mDesc.value.trim(),
+        project_id: String(parseInt(mProject.value||'0')),
+        customer_id: String(parseInt(mCustomer.value||'0')),
+        task_id: String(parseInt(mTask.value||'0')),
+        hourly_rate: mRate.value,
+        vat_rate: mVat.value,
+        billable: mBillable.checked ? 'on' : 'off',
+        currency: 'EUR'
+      };
+      if(!payload.description) throw new Error('Beschreibung fehlt');
+      await api('/api/work/time/create', payload);
+      modal?.hide();
+      await load();
+    }catch(e){
+      mErr.textContent = e.message || 'Fehler';
+      mErr.classList.remove('d-none');
+    }
+  }
+
+  function selectedIds(){
+    return Array.from(document.querySelectorAll('.wSel:checked')).map(x=>x.getAttribute('data-id')).filter(Boolean);
+  }
+
+  function openInvoice(){
+    invErr.classList.add('d-none');
+    const ids = selectedIds();
+    if(!ids.length){
+      alert('Bitte Einträge auswählen.');
+      return;
+    }
+    const now = new Date();
+    invDate.value = iso(now);
+    invTerms.value = '14';
+    invNotes.value = '';
+    invModal?.show();
+  }
+
+  async function createInvoice(){
+    invErr.classList.add('d-none');
+    try{
+      const ids = selectedIds();
+      const cust = parseInt(invCustomer.value||'0');
+      if(!cust) throw new Error('Kunde wählen');
+      const payload = {
+        ids: ids.join(','),
+        customer_id: String(cust),
+        invoice_date: invDate.value,
+        payment_terms_days: invTerms.value,
+        notes: invNotes.value
+      };
+      const j = await api('/api/work/time/create_invoice', payload);
+      invModal?.hide();
+      await load();
+      if(j.invoice_id){
+        window.location.href = '/invoice/' + j.invoice_id + '/view';
+      }
+    }catch(e){
+      invErr.textContent = e.message || 'Fehler';
+      invErr.classList.remove('d-none');
+    }
+  }
+
+  async function startTimer(){
+    try{
+      await api('/api/work/time/start', {description: (qEl.value||'').trim(), project_id: String(parseInt(prEl.value||'0')), customer_id: String(parseInt(cuEl.value||'0')), billable:'on', hourly_rate:'', vat_rate:'19', currency:'EUR'});
+      await load();
+    }catch(e){
+      alert(e.message||'Fehler');
+    }
+  }
+
+  async function stopTimer(){
+    try{
+      await api('/api/work/time/stop', {id: btnStop.dataset.runningId || ''});
+      await load();
+    }catch(e){
+      alert(e.message||'Fehler');
+    }
+  }
+
+  async function deleteEntry(id){
+    if(!confirm('Eintrag löschen?')) return;
+    try{
+      await api('/api/work/time/delete', {id:String(id)});
+      await load();
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function editEntry(id){
+    const e = entries.find(x=>String(x.id)===String(id));
+    if(!e) return;
+    // Quick edit using manual modal (prefill)
+    openManual();
+    mDate.value = e.entry_date || mDate.value;
+    mDesc.value = e.description || '';
+    mProject.value = String(e.project_id||0);
+    mCustomer.value = String(e.customer_id||0);
+    mTask.value = String(e.task_id||0);
+    mRate.value = String(e.hourly_rate||'');
+    mVat.value = String(e.vat_rate||19);
+    mBillable.checked = !!e.billable;
+    // Override save to update
+    document.getElementById('mSave').onclick = async () => {
+      try{
+        await api('/api/work/time/update', {
+          id: String(e.id),
+          entry_date: mDate.value,
+          description: mDesc.value.trim(),
+          project_id: String(parseInt(mProject.value||'0')),
+          customer_id: String(parseInt(mCustomer.value||'0')),
+          task_id: String(parseInt(mTask.value||'0')),
+          hourly_rate: mRate.value,
+          vat_rate: mVat.value,
+          billable: mBillable.checked ? 'on' : 'off'
+        });
+        modal?.hide();
+        await load();
+        // restore default save handler
+        document.getElementById('mSave').onclick = saveManual;
+      }catch(err2){
+        mErr.textContent = err2.message || 'Fehler';
+        mErr.classList.remove('d-none');
+      }
+    };
+  }
+
+  document.getElementById('wReload')?.addEventListener('click', load);
+  document.getElementById('wManual')?.addEventListener('click', openManual);
+  document.getElementById('mSave')?.addEventListener('click', saveManual);
+  document.getElementById('wInvoice')?.addEventListener('click', openInvoice);
+  document.getElementById('invCreate')?.addEventListener('click', createInvoice);
+  btnStart?.addEventListener('click', startTimer);
+  btnStop?.addEventListener('click', stopTimer);
+
+  document.getElementById('wClear')?.addEventListener('click', ()=>{ qEl.value=''; prEl.value='0'; cuEl.value='0'; stEl.value='draft'; load(); qEl.focus(); });
+
+  document.getElementById('wSelAll')?.addEventListener('change', (e)=>{
+    const on = e.target.checked;
+    document.querySelectorAll('.wSel:not([disabled])').forEach(x=>x.checked = on);
+  });
+
+  tbody.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button');
+    if(!b) return;
+    const act = b.getAttribute('data-act');
+    const id = b.getAttribute('data-id');
+    if(act==='del') return deleteEntry(id);
+    if(act==='edit') return editEntry(id);
+  });
+
+  function setupDefaultRange(){
+    const now = new Date();
+    const start = new Date(now); start.setDate(start.getDate()-14);
+    const end = new Date(now); end.setDate(end.getDate()+1);
+    sdEl.value = iso(start);
+    edEl.value = iso(end);
+  }
+
+  [qEl, sdEl, edEl, prEl, cuEl, stEl].forEach(el=>{
+    if(el===qEl){
+      el.addEventListener('input', ()=>{ clearTimeout(window.__wq); window.__wq=setTimeout(load, 160); });
+    } else {
+      el.addEventListener('change', load);
+    }
+  });
+
+  (async function boot(){
+    setupDefaultRange();
+    try{ await loadProjects(); }catch(e){}
+    try{ await loadCustomers(); }catch(e){}
+    try{ await loadTasks(); }catch(e){}
+    await load();
+  })();
+})();
+</script>
+{% endblock %}

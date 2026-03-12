@@ -1,0 +1,209 @@
+/* =====================================================
+   Endlevel 3D Pack (2026-02-21)
+   - More aggressive 3D depth + lighting on all pages
+   - Cursor parallax (CSS vars set by JS)
+   - Stronger reveal + page/view transitions (ViewTransition API)
+   Safe UI-only layer — no business logic.
+   ===================================================== */
+
+:root{
+  --par-x: 0px;
+  --par-y: 0px;
+  --par-x2: 0px;
+  --par-y2: 0px;
+  --par-x3: 0px;
+  --par-y3: 0px;
+}
+
+/* Enable pack when JS adds .endlevel-3d to body */
+body.app.endlevel-3d{
+  /* slightly deeper default perspective feel */
+  transform-style: preserve-3d;
+}
+
+/* Parallax: shift the grid overlay instead of transforms (keeps existing animation) */
+body.app.endlevel-3d::before{
+  background-position:
+    var(--par-x2) var(--par-y2),
+    var(--par-x2) var(--par-y2);
+}
+
+
+/* 3D stage for in-app view area (doesn't break layout) */
+.kmu-3d-stage{ position: relative; transform-style: preserve-3d; }
+.kmu-3d-stage > *{ transform-style: preserve-3d; }
+
+/* =====================================================
+   Universal 3D panels
+   ===================================================== */
+
+.kmu-3d{
+  position: relative;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  overflow: hidden;
+}
+
+/* Rim-light + edge depth (uses ::before so it won't fight tilt-card::after) */
+.kmu-3d::before{
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg,
+      rgba(255,255,255,.18) 0%,
+      rgba(255,255,255,.07) 18%,
+      transparent 45%,
+      rgba(255,255,255,.09) 70%,
+      rgba(255,255,255,.16) 100%
+    ),
+    repeating-linear-gradient(90deg,
+      rgba(255,255,255,.020) 0px,
+      rgba(255,255,255,.020) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(0deg,
+      rgba(255,255,255,.016) 0px,
+      rgba(255,255,255,.016) 1px,
+      transparent 1px,
+      transparent 11px
+    );
+  opacity: .52;
+  mix-blend-mode: screen;
+  transform: translateZ(22px);
+}
+
+/* Performance mode: keep depth, reduce pattern intensity */
+body.app[data-power="low"] .kmu-3d::before{ opacity: .34; }
+
+/* Inner shadow gives "extrusion" feeling */
+.kmu-3d{ box-shadow: 0 18px 70px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.05) inset; }
+body.app[data-theme="tesla"] .kmu-3d{ box-shadow: 0 18px 70px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.05) inset, 0 0 90px rgba(227,27,35,.08); }
+body.app[data-theme="cyber"] .kmu-3d{ box-shadow: 0 18px 70px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.05) inset, 0 0 100px rgba(0,240,255,.08); }
+
+/* Lift content slightly above the panel surface */
+.kmu-3d > .card-body,
+.kmu-3d > .card-header,
+.kmu-3d > .card-footer{
+  transform: translateZ(18px);
+}
+
+/* Stronger hover depth (only on fine pointers) */
+@media (pointer: fine){
+  body.app.endlevel-3d:not([data-power="low"]) .kmu-3d:hover{
+    box-shadow: 0 26px 110px rgba(0,0,0,.56), 0 0 0 1px rgba(255,255,255,.06) inset, 0 0 120px color-mix(in srgb, var(--accent2) 16%, transparent);
+  }
+}
+
+/* Buttons: micro 3D flip */
+@media (pointer: fine){
+  body.app.endlevel-3d:not([data-power="low"]) .btn:hover{
+    transform: perspective(900px) translateY(-1px) translateZ(10px) rotateX(6deg);
+  }
+  body.app.endlevel-3d:not([data-power="low"]) .btn:active{
+    transform: perspective(900px) translateY(0px) translateZ(0px) rotateX(0deg) scale(.992);
+  }
+}
+
+/* =====================================================
+   Reveals: more cinematic entry
+   ===================================================== */
+
+.reveal{ opacity: 0; transform: perspective(1200px) translate3d(0, 16px, -60px) rotateX(10deg); }
+.reveal.is-visible{ opacity: 1; transform: none; transition: opacity var(--t-page) var(--ease-out), transform var(--t-page) var(--ease-spring); }
+
+/* Failsafe stays intact */
+
+/* =====================================================
+   Navigation / page transitions — 3D "warp"
+   ===================================================== */
+
+/* Fallback (no ViewTransition API) */
+body.app.endlevel-3d.is-leaving{
+  opacity: 0;
+  transform: perspective(1400px) translate3d(0, -10px, -120px) rotateX(12deg);
+  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-med) var(--ease-out);
+}
+
+/* Cross-document View Transitions (Chrome/Edge) */
+@supports (view-transition-name: vt-page){
+  /* Make the transition images feel like a camera move */
+  ::view-transition-old(root),
+  ::view-transition-new(root){
+    transform-origin: 50% 40%;
+    backface-visibility: hidden;
+  }
+}
+
+/* Override keyframes from components.css with a stronger 3D set */
+@keyframes vtFadeOut{
+  from{ opacity:1; filter: blur(0px) saturate(1); transform: perspective(1400px) translate3d(0,0,0) rotateX(0deg); }
+  to{ opacity:0; filter: blur(16px) saturate(1.05); transform: perspective(1400px) translate3d(0,-14px,-160px) rotateX(14deg); }
+}
+
+@keyframes vtFadeIn{
+  from{ opacity:0; filter: blur(18px) saturate(1.10); transform: perspective(1400px) translate3d(0,18px,-220px) rotateX(-10deg); }
+  to{ opacity:1; filter: blur(0px) saturate(1); transform: none; }
+}
+
+@keyframes vtMainOut{
+  from{ opacity:1; transform: perspective(1400px) translate3d(0,0,0) rotateX(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1400px) translate3d(0,-10px,-140px) rotateX(10deg); filter: blur(14px); }
+}
+@keyframes vtMainIn{
+  from{ opacity:0; transform: perspective(1400px) translate3d(0,14px,-200px) rotateX(-8deg); filter: blur(18px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+@keyframes vtSlideFwdOld{
+  from{ opacity:1; transform: perspective(1400px) translate3d(0,0,0) rotateY(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1400px) translate3d(-28px,0,-180px) rotateY(-14deg); filter: blur(16px); }
+}
+@keyframes vtSlideFwdNew{
+  from{ opacity:0; transform: perspective(1400px) translate3d(34px,0,-220px) rotateY(16deg); filter: blur(18px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+@keyframes vtSlideBackOld{
+  from{ opacity:1; transform: perspective(1400px) translate3d(0,0,0) rotateY(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1400px) translate3d(28px,0,-180px) rotateY(14deg); filter: blur(16px); }
+}
+@keyframes vtSlideBackNew{
+  from{ opacity:0; transform: perspective(1400px) translate3d(-34px,0,-220px) rotateY(-16deg); filter: blur(18px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+@keyframes vtHeadOut{
+  from{ opacity:1; transform: perspective(1400px) translate3d(0,0,0) rotateX(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1400px) translate3d(0,-10px,-120px) rotateX(12deg); filter: blur(14px); }
+}
+@keyframes vtHeadIn{
+  from{ opacity:0; transform: perspective(1400px) translate3d(0,12px,-160px) rotateX(-10deg); filter: blur(16px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+@keyframes vtActionsOut{
+  from{ opacity:1; transform: perspective(1200px) translate3d(0,0,0) rotateX(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1200px) translate3d(0,-6px,-80px) rotateX(10deg); filter: blur(12px); }
+}
+@keyframes vtActionsIn{
+  from{ opacity:0; transform: perspective(1200px) translate3d(0,8px,-120px) rotateX(-8deg); filter: blur(14px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+@keyframes vtPanelOut{
+  from{ opacity:1; transform: perspective(1400px) translate3d(0,0,0) rotateX(0deg); filter: blur(0px); }
+  to{ opacity:0; transform: perspective(1400px) translate3d(0,10px,-140px) rotateX(-10deg); filter: blur(14px); }
+}
+@keyframes vtPanelIn{
+  from{ opacity:0; transform: perspective(1400px) translate3d(0,14px,-200px) rotateX(10deg); filter: blur(16px); }
+  to{ opacity:1; transform:none; filter: blur(0px); }
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce){
+  body.app.endlevel-3d .kmu-3d::before{ display:none; }
+}

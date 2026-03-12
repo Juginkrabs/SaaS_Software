@@ -1,0 +1,351 @@
+{% extends 'base.html' %}
+{% block title %}Lieferanten-Kontakte{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Lieferanten-Kontakte</h2>
+      <div class="text-muted small">Mehrere Ansprechpartner pro Lieferant für Einkauf, Buchhaltung, Vertrieb und operative Abstimmung.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_suppliers') }}">Lieferanten öffnen</a>
+      <button class="btn btn-outline-primary btn-sm" id="scReloadBtn" type="button">Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Kontakte</div><div class="fs-4 fw-semibold" id="scKpiTotal">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Lieferanten</div><div class="fs-4 fw-semibold" id="scKpiSuppliers">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Primär</div><div class="fs-4 fw-semibold" id="scKpiPrimary">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Buchhaltung</div><div class="fs-4 fw-semibold" id="scKpiBilling">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Einkauf</div><div class="fs-4 fw-semibold" id="scKpiProc">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Aktiv</div><div class="fs-4 fw-semibold" id="scKpiActive">0</div></div></div></div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-body-tertiary fw-semibold">Filter & Fokus</div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label">Lieferant</label>
+          <select class="form-select" id="scSupplierFilter"><option value="">Alle Lieferanten</option></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Suche</label>
+          <input class="form-control" id="scSearch" placeholder="Name, Rolle, E-Mail, Notiz ...">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Rolle / Bereich</label>
+          <input class="form-control" id="scRoleFilter" placeholder="z. B. Einkauf, Buchhaltung">
+        </div>
+        <div class="col-md-2 d-grid">
+          <button class="btn btn-outline-secondary" type="button" id="scResetBtn">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0 h-100">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+          <div class="fw-semibold">Kontaktliste</div>
+          <div class="small text-muted" id="scResultInfo">—</div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table align-middle" id="scTable">
+              <thead>
+                <tr>
+                  <th>Kontakt</th>
+                  <th>Lieferant</th>
+                  <th>Rolle</th>
+                  <th>Kontaktweg</th>
+                  <th>Status</th>
+                  <th style="width:1%">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="small mt-2" id="scListMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Kontakt bearbeiten / neu anlegen</div>
+          <button class="btn btn-outline-secondary btn-sm" id="scNewBtn" type="button">Neu</button>
+        </div>
+        <div class="card-body">
+          <form id="scForm" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="id" id="scFormId">
+            <div class="col-12">
+              <label class="form-label">Lieferant</label>
+              <select class="form-select" name="supplier_id" id="scFormSupplier" required><option value="">Bitte wählen ...</option></select>
+            </div>
+            <div class="col-md-7">
+              <label class="form-label">Name</label>
+              <input class="form-control" name="name" id="scFormName" required>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label">Rolle</label>
+              <input class="form-control" name="role" id="scFormRole" placeholder="z. B. Buchhaltung">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Abteilung</label>
+              <input class="form-control" name="department" id="scFormDept" placeholder="z. B. Accounts Payable">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">E-Mail</label>
+              <input class="form-control" type="email" name="email" id="scFormEmail">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Telefon</label>
+              <input class="form-control" name="phone" id="scFormPhone">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Mobil</label>
+              <input class="form-control" name="mobile" id="scFormMobile">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notiz</label>
+              <input class="form-control" name="notes" id="scFormNotes" placeholder="Erreichbarkeit, Besonderheiten, Zuständigkeit ...">
+            </div>
+            <div class="col-12">
+              <div class="d-flex flex-wrap gap-3">
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="scPrimary" name="is_primary"><label class="form-check-label" for="scPrimary">Primärer Kontakt</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="scBilling" name="is_billing"><label class="form-check-label" for="scBilling">Buchhaltung</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="scProcurement" name="is_procurement"><label class="form-check-label" for="scProcurement">Einkauf</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="scActive" name="is_active" checked><label class="form-check-label" for="scActive">Aktiv</label></div>
+              </div>
+            </div>
+            <div class="col-12 d-flex gap-2 flex-wrap">
+              <button class="btn btn-primary" type="submit">Speichern</button>
+              <button class="btn btn-outline-danger" type="button" id="scDeleteBtn" disabled>Löschen</button>
+            </div>
+          </form>
+          <div class="small mt-2" id="scFormMsg"></div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary fw-semibold">Lieferanten-Fokus</div>
+        <div class="card-body" id="scSupplierPane"><div class="text-muted">Wähle einen Lieferanten oder Kontakt aus.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = { contacts: [], suppliers: [], selectedSupplierId: Number('{{ selected_supplier_id|default("") }}' || 0) || 0, selectedContactId: 0 };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = '{{ csrf_token }}';
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const setMsg = (sel, txt, ok=true) => {
+    const el = $(sel); if (!el) return;
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  };
+
+  function populateSupplierSelects(){
+    const opts = ['<option value="">Alle Lieferanten</option>'].concat(state.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.contact_count ? ` (${s.contact_count})` : ''}</option>`));
+    $('#scSupplierFilter').innerHTML = opts.join('');
+    const formOpts = ['<option value="">Bitte wählen ...</option>'].concat(state.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`));
+    $('#scFormSupplier').innerHTML = formOpts.join('');
+    if (state.selectedSupplierId) {
+      $('#scSupplierFilter').value = String(state.selectedSupplierId);
+      $('#scFormSupplier').value = String(state.selectedSupplierId);
+    }
+  }
+
+  function clearForm(){
+    $('#scForm').reset();
+    $('#scFormId').value = '';
+    $('#scActive').checked = true;
+    $('#scDeleteBtn').disabled = true;
+    if (state.selectedSupplierId) $('#scFormSupplier').value = String(state.selectedSupplierId);
+    setMsg('#scFormMsg', '');
+  }
+
+  function fillForm(r){
+    $('#scFormId').value = r.id || '';
+    $('#scFormSupplier').value = r.supplier_id || '';
+    $('#scFormName').value = r.name || '';
+    $('#scFormRole').value = r.role || '';
+    $('#scFormDept').value = r.department || '';
+    $('#scFormEmail').value = r.email || '';
+    $('#scFormPhone').value = r.phone || '';
+    $('#scFormMobile').value = r.mobile || '';
+    $('#scFormNotes').value = r.notes || '';
+    $('#scPrimary').checked = !!r.is_primary;
+    $('#scBilling').checked = !!r.is_billing;
+    $('#scProcurement').checked = !!r.is_procurement;
+    $('#scActive').checked = !!r.is_active;
+    $('#scDeleteBtn').disabled = !(r.id);
+  }
+
+  function renderKpis(k){
+    $('#scKpiTotal').textContent = String(k?.contacts_total || 0);
+    $('#scKpiSuppliers').textContent = String(k?.suppliers_with_contacts || 0);
+    $('#scKpiPrimary').textContent = String(k?.primary_contacts || 0);
+    $('#scKpiBilling').textContent = String(k?.billing_contacts || 0);
+    $('#scKpiProc').textContent = String(k?.procurement_contacts || 0);
+    $('#scKpiActive').textContent = String(k?.active_contacts || 0);
+  }
+
+  function renderSupplierPane(){
+    const sup = state.suppliers.find(x => Number(x.id) === Number(state.selectedSupplierId));
+    if (!sup) {
+      $('#scSupplierPane').innerHTML = '<div class="text-muted">Wähle einen Lieferanten oder Kontakt aus.</div>';
+      return;
+    }
+    const rows = state.contacts.filter(x => Number(x.supplier_id) === Number(sup.id));
+    $('#scSupplierPane').innerHTML = `
+      <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+        <div>
+          <div class="fw-semibold">${esc(sup.name)}</div>
+          <div class="small text-muted">${esc(sup.email || '—')} · ${esc(sup.phone || '—')}</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_suppliers') }}?supplier_id=${sup.id}">Stammdaten</a>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_live_supplier_documents') }}?supplier_id=${sup.id}">Dokumente</a>
+        </div>
+      </div>
+      <div class="small text-muted mb-2">Kontakte für Einkauf, Buchhaltung und operative Abstimmung werden zentral pro Lieferant gepflegt.</div>
+      <div class="list-group list-group-flush border rounded">
+        ${rows.length ? rows.map(r => `
+          <button type="button" class="list-group-item list-group-item-action" data-scid="${r.id}">
+            <div class="d-flex justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">${esc(r.name)} ${r.is_primary ? '<span class="badge text-bg-primary ms-1">Primär</span>' : ''}</div>
+                <div class="small text-muted">${esc(r.role || '—')} · ${esc(r.department || '—')}</div>
+              </div>
+              <div class="small text-muted text-end">${r.is_billing ? 'Buchhaltung ' : ''}${r.is_procurement ? 'Einkauf' : ''}</div>
+            </div>
+          </button>`).join('') : '<div class="p-3 text-muted small">Noch keine Kontakte für diesen Lieferanten.</div>'}
+      </div>`;
+    document.querySelectorAll('[data-scid]').forEach(btn => btn.addEventListener('click', () => {
+      const row = state.contacts.find(x => Number(x.id) === Number(btn.dataset.scid));
+      if (row) { state.selectedContactId = row.id; fillForm(row); }
+    }));
+  }
+
+  function renderTable(){
+    const tbody = $('#scTable tbody');
+    tbody.innerHTML = '';
+    const rows = state.contacts;
+    $('#scResultInfo').textContent = `${rows.length} Kontakte`;
+    if (!rows.length) {
+      $('#scListMsg').textContent = 'Keine Kontakte gefunden.';
+      return;
+    }
+    $('#scListMsg').textContent = '';
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>
+          <div class="fw-semibold">${esc(r.name)} ${r.is_primary ? '<span class="badge text-bg-primary ms-1">Primär</span>' : ''}</div>
+          <div class="small text-muted">${esc(r.notes || '')}</div>
+        </td>
+        <td>
+          <div>${esc(r.supplier_name)}</div>
+          <div class="small text-muted">${esc(r.supplier_email || r.supplier_phone || '—')}</div>
+        </td>
+        <td>${esc(r.role || '—')}<div class="small text-muted">${esc(r.department || '')}</div></td>
+        <td>
+          <div>${r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : '—'}</div>
+          <div class="small text-muted">${esc(r.phone || r.mobile || '—')}</div>
+        </td>
+        <td>
+          ${r.is_billing ? '<span class="badge text-bg-secondary me-1">Buchhaltung</span>' : ''}
+          ${r.is_procurement ? '<span class="badge text-bg-info me-1">Einkauf</span>' : ''}
+          ${r.is_active ? '<span class="badge text-bg-success">Aktiv</span>' : '<span class="badge text-bg-light text-dark">Inaktiv</span>'}
+        </td>
+        <td><button class="btn btn-outline-secondary btn-sm" type="button" data-edit="${r.id}">Bearbeiten</button></td>
+      </tr>`).join('');
+    document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+      const row = state.contacts.find(x => Number(x.id) === Number(btn.dataset.edit));
+      if (!row) return;
+      state.selectedSupplierId = Number(row.supplier_id) || 0;
+      fillForm(row);
+      renderSupplierPane();
+    }));
+  }
+
+  async function loadData(){
+    const qs = new URLSearchParams();
+    if ($('#scSupplierFilter').value) qs.set('supplier_id', $('#scSupplierFilter').value);
+    if ($('#scSearch').value.trim()) qs.set('q', $('#scSearch').value.trim());
+    if ($('#scRoleFilter').value.trim()) qs.set('role', $('#scRoleFilter').value.trim());
+    const j = await apiGet(`/api/purchases/supplier_contacts?${qs.toString()}`);
+    state.contacts = j.contacts || [];
+    state.suppliers = j.suppliers || [];
+    if ($('#scSupplierFilter').value) state.selectedSupplierId = Number($('#scSupplierFilter').value) || 0;
+    populateSupplierSelects();
+    renderKpis(j.kpis || {});
+    renderTable();
+    renderSupplierPane();
+  }
+
+  $('#scSupplierFilter').addEventListener('change', async () => { state.selectedSupplierId = Number($('#scSupplierFilter').value) || 0; await loadData(); clearForm(); });
+  $('#scSearch').addEventListener('input', () => { clearTimeout(window.__scTimer); window.__scTimer = setTimeout(loadData, 180); });
+  $('#scRoleFilter').addEventListener('input', () => { clearTimeout(window.__scRoleTimer); window.__scRoleTimer = setTimeout(loadData, 180); });
+  $('#scResetBtn').addEventListener('click', async () => { $('#scSearch').value=''; $('#scRoleFilter').value=''; state.selectedSupplierId = 0; $('#scSupplierFilter').value=''; await loadData(); clearForm(); });
+  $('#scNewBtn').addEventListener('click', clearForm);
+  $('#scReloadBtn').addEventListener('click', loadData);
+
+  $('#scForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    if (!$('#scActive').checked) fd.set('is_active', '0');
+    try {
+      const j = await apiPost('/api/purchases/supplier_contacts/save', fd);
+      setMsg('#scFormMsg', 'Kontakt gespeichert.');
+      state.selectedContactId = Number(j.id || 0);
+      state.selectedSupplierId = Number($('#scFormSupplier').value || 0);
+      await loadData();
+      const row = state.contacts.find(x => Number(x.id) === state.selectedContactId);
+      if (row) fillForm(row);
+    } catch (err) {
+      setMsg('#scFormMsg', err.message || String(err), false);
+    }
+  });
+
+  $('#scDeleteBtn').addEventListener('click', async () => {
+    const id = Number($('#scFormId').value || 0);
+    if (!id) return;
+    if (!confirm('Diesen Kontakt löschen?')) return;
+    const fd = new FormData();
+    fd.set('csrf_token', csrf);
+    fd.set('id', String(id));
+    try {
+      await apiPost('/api/purchases/supplier_contacts/delete', fd);
+      clearForm();
+      setMsg('#scFormMsg', 'Kontakt gelöscht.');
+      await loadData();
+    } catch (err) {
+      setMsg('#scFormMsg', err.message || String(err), false);
+    }
+  });
+
+  loadData().then(() => { if (state.selectedSupplierId) { $('#scSupplierFilter').value = String(state.selectedSupplierId); renderSupplierPane(); } clearForm(); }).catch(err => setMsg('#scListMsg', err.message || String(err), false));
+})();
+</script>
+{% endblock %}

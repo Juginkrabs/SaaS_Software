@@ -1,0 +1,296 @@
+{% extends 'base.html' %}
+{% block title %}Termine / Buchungen · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Projekte / Arbeit</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-calendar2-week"></i>Termine / Buchungen</h2>
+      <div class="text-muted small">Branchenübergreifende Terminplanung mit Kunden-, Projekt-, Auftrags- und Ressourcenbezug.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/calendar') }}"><i class="bi bi-calendar3 me-1"></i>Kalender</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='work/resources') }}"><i class="bi bi-box-seam me-1"></i>Ressourcen</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_export_work_appointments_csv') }}"><i class="bi bi-download me-1"></i>CSV</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Heute</div><div class="display-6 fw-semibold">{{ stats.today }}</div><div class="small text-muted">aktive Termine am heutigen Tag</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Nächste 7 Tage</div><div class="display-6 fw-semibold">{{ stats.week }}</div><div class="small text-muted">geplante Slots & Einsätze</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ressourcen-Zuordnungen</div><div class="display-6 fw-semibold">{{ stats.resources }}</div><div class="small text-muted">verknüpfte Räume, Geräte, Fahrzeuge oder Personal</div></div></div></div>
+    <div class="col-md-6 col-xl-3"><div class="card rounded-4 shadow-sm h-100 border {% if stats.conflicts %}border-warning{% endif %}"><div class="card-body"><div class="text-muted small">Konflikte / Warnungen</div><div class="display-6 fw-semibold">{{ stats.conflicts }}</div><div class="small text-muted">Kapazität, Wartung oder Überschneidungen</div></div></div></div>
+  </div>
+
+  <div class="card rounded-4 shadow-sm mb-3">
+    <div class="card-body">
+      <form class="row g-2 align-items-end" method="get">
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Von</label>
+          <input class="form-control" type="date" name="start" value="{{ filters.start }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Bis</label>
+          <input class="form-control" type="date" name="end" value="{{ filters.end }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Status</label>
+          <select class="form-select" name="status">
+            {% for opt in ['all','draft','scheduled','confirmed','in_progress','completed','cancelled','no_show'] %}
+              <option value="{{ opt }}" {% if filters.status == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Termin-Typ</label>
+          <select class="form-select" name="type_id">
+            <option value="0">Alle</option>
+            {% for t in booking_types %}
+              <option value="{{ t.id }}" {% if filters.type_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Ressource</label>
+          <select class="form-select" name="resource_id">
+            <option value="0">Alle</option>
+            {% for res in resources %}
+              <option value="{{ res.id }}" {% if filters.resource_id == res.id %}selected{% endif %}>{{ res.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Suche</label>
+          <input class="form-control" name="q" value="{{ filters.q }}" placeholder="Titel, Kontakt, Tags">
+        </div>
+        <div class="col-12 d-flex gap-2 flex-wrap">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-funnel me-1"></i>Filtern</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_work_appointments') }}"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card rounded-4 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <div class="fw-semibold">Buchungsboard</div>
+              <div class="small text-muted">{{ rows|length }} Einträge im gewählten Zeitraum</div>
+            </div>
+            <span class="badge text-bg-secondary">Slots {{ settings_row.slot_interval_min }} Min</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead>
+                <tr>
+                  <th>Termin</th>
+                  <th>Zeit</th>
+                  <th>Bezug</th>
+                  <th>Ressourcen</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in rows %}
+                {% set bt = type_by.get(row.booking_type_id) %}
+                {% set linked_resources = resource_map.get(row.id, []) %}
+                <tr>
+                  <td>
+                    <div class="fw-semibold d-flex align-items-center gap-2 flex-wrap">
+                      <span>{{ row.title }}</span>
+                      <span class="badge text-bg-{{ 'warning' if row.conflict_state == 'warning' else ('danger' if row.conflict_state == 'blocked' else 'secondary') }}">{{ row.conflict_state or 'clear' }}</span>
+                      <span class="badge text-bg-{{ bt.color_token if bt else 'light' }} {% if not bt %}text-dark{% endif %}">{{ bt.name if bt else 'Typ frei' }}</span>
+                    </div>
+                    <div class="small text-muted">
+                      {{ row.status }} · {{ row.priority }}
+                      {% if row.attendee_name %}· {{ row.attendee_name }}{% endif %}
+                      {% if row.location_label %}· {{ row.location_label }}{% endif %}
+                    </div>
+                    {% if row.meeting_url %}<div class="small"><a href="{{ row.meeting_url }}" target="_blank" rel="noopener">Meeting-Link</a></div>{% endif %}
+                  </td>
+                  <td class="small">
+                    {% if row.start_at %}{{ row.start_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}<br>
+                    <span class="text-muted">{% if row.end_at %}bis {{ row.end_at.strftime('%H:%M') }} · {% endif %}{{ row.duration_min or 0 }} Min</span>
+                  </td>
+                  <td class="small">
+                    {% if row.customer_id %}<div>Kunde #{{ row.customer_id }}</div>{% endif %}
+                    {% if row.project_id %}<div>Projekt #{{ row.project_id }}</div>{% endif %}
+                    {% if row.task_id %}<div>Task #{{ row.task_id }}</div>{% endif %}
+                    {% if row.sales_order_id %}<div>Auftrag #{{ row.sales_order_id }}</div>{% endif %}
+                  </td>
+                  <td class="small">
+                    {% if linked_resources %}
+                      <div class="d-flex flex-wrap gap-1">
+                        {% for res in linked_resources %}
+                          <span class="badge text-bg-light text-dark border">{{ res.name }}</span>
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('main.workspace_live_work_appointments', edit=row.id, start=filters.start, end=filters.end, status=filters.status, q=filters.q, type_id=filters.type_id, resource_id=filters.resource_id) }}"><i class="bi bi-pencil-square"></i></a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-4">Keine Termine im gewählten Zeitraum.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-5">
+      <div class="card rounded-4 shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <div class="fw-semibold">{{ 'Termin bearbeiten' if edit_row else 'Neuen Termin anlegen' }}</div>
+              <div class="small text-muted">Kunden, Projekte, Tasks, Aufträge und Ressourcen kombinierbar</div>
+            </div>
+            {% if edit_row %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.workspace_live_work_appointments') }}">Neu</a>{% endif %}
+          </div>
+          <form method="post" action="{{ url_for('main.workspace_live_work_appointments_save') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="appointment_id" value="{{ edit_row.id if edit_row else 0 }}">
+            <div class="col-md-6">
+              <label class="form-label">Termin-Typ</label>
+              <select class="form-select" name="booking_type_id">
+                <option value="">—</option>
+                {% for t in booking_types %}
+                  <option value="{{ t.id }}" {% if edit_row and edit_row.booking_type_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Status</label>
+              <select class="form-select" name="status">
+                {% for opt in ['draft','scheduled','confirmed','in_progress','completed','cancelled','no_show'] %}
+                  <option value="{{ opt }}" {% if edit_row and edit_row.status == opt %}selected{% elif not edit_row and opt == 'scheduled' %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Titel</label>
+              <input class="form-control" name="title" value="{{ edit_row.title if edit_row else '' }}" placeholder="z.B. Erstgespräch, Einbau vor Ort, Review-Call">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Start</label>
+              <input class="form-control" type="datetime-local" name="start_at" value="{{ edit_row.start_at.strftime('%Y-%m-%dT%H:%M') if edit_row and edit_row.start_at else '' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Ende</label>
+              <input class="form-control" type="datetime-local" name="end_at" value="{{ edit_row.end_at.strftime('%Y-%m-%dT%H:%M') if edit_row and edit_row.end_at else '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Erinnerung (Min)</label>
+              <input class="form-control" type="number" name="reminder_min" value="{{ edit_row.reminder_min if edit_row else 60 }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Prep-Puffer</label>
+              <input class="form-control" type="number" name="prep_buffer_min" value="{{ edit_row.prep_buffer_min if edit_row else settings_row.default_buffer_before_min }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Follow-up-Puffer</label>
+              <input class="form-control" type="number" name="followup_buffer_min" value="{{ edit_row.followup_buffer_min if edit_row else settings_row.default_buffer_after_min }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Kunde</label>
+              <select class="form-select" name="customer_id">
+                <option value="">—</option>
+                {% for c in customers %}
+                  <option value="{{ c.id }}" {% if edit_row and edit_row.customer_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Projekt</label>
+              <select class="form-select" name="project_id">
+                <option value="">—</option>
+                {% for p in projects %}
+                  <option value="{{ p.id }}" {% if edit_row and edit_row.project_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Task</label>
+              <select class="form-select" name="task_id">
+                <option value="">—</option>
+                {% for t in tasks %}
+                  <option value="{{ t.id }}" {% if edit_row and edit_row.task_id == t.id %}selected{% endif %}>#{{ t.id }} · {{ t.title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Auftrag</label>
+              <select class="form-select" name="sales_order_id">
+                <option value="">—</option>
+                {% for so in orders %}
+                  <option value="{{ so.id }}" {% if edit_row and edit_row.sales_order_id == so.id %}selected{% endif %}>{{ so.order_no or ('SO-' ~ so.id) }} · {{ so.customer_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Ort-Typ</label>
+              <select class="form-select" name="location_kind">
+                {% for opt in ['onsite','remote','phone','custom'] %}
+                  <option value="{{ opt }}" {% if edit_row and edit_row.location_kind == opt %}selected{% elif not edit_row and settings_row.default_location_kind == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">Ort / Bezeichnung</label>
+              <input class="form-control" name="location_label" value="{{ edit_row.location_label if edit_row else settings_row.default_location_label }}" placeholder="Adresse, Raum, Meeting-ID, Telefonnummer">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Meeting-URL</label>
+              <input class="form-control" name="meeting_url" value="{{ edit_row.meeting_url if edit_row else '' }}" placeholder="https://...">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Teilnehmer / Kontakt</label>
+              <input class="form-control" name="attendee_name" value="{{ edit_row.attendee_name if edit_row else '' }}" placeholder="Name oder Ansprechpartner">
+            </div>
+            <div class="col-md-3"><label class="form-label">E-Mail</label><input class="form-control" name="attendee_email" value="{{ edit_row.attendee_email if edit_row else '' }}"></div>
+            <div class="col-md-3"><label class="form-label">Telefon</label><input class="form-control" name="attendee_phone" value="{{ edit_row.attendee_phone if edit_row else '' }}"></div>
+            <div class="col-12">
+              <label class="form-label">Ressourcen</label>
+              <select class="form-select" name="resource_ids" multiple size="6">
+                {% for res in resources %}
+                  <option value="{{ res.id }}" {% if (res.id|string) in edit_resource_ids %}selected{% endif %}>{{ res.name }} · {{ res.resource_type }} · {{ res.location or '—' }} {% if res.status != 'active' %}[{{ res.status }}]{% endif %}</option>
+                {% endfor %}
+              </select>
+              <div class="small text-muted mt-1">Mehrfachauswahl möglich. Kapazitäts- und Wartungsstatus werden beim Speichern geprüft.</div>
+            </div>
+            <div class="col-md-6"><label class="form-label">Priorität</label><select class="form-select" name="priority">{% for opt in ['low','normal','medium','high','critical'] %}<option value="{{ opt }}" {% if edit_row and edit_row.priority == opt %}selected{% elif not edit_row and opt == 'normal' %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label">Tags</label><input class="form-control" name="tags" value="{{ edit_row.tags if edit_row else '' }}" placeholder="z.B. wartung, onboarding, delivery"></div>
+            <div class="col-12"><label class="form-label">Interne Notizen</label><textarea class="form-control" name="notes" rows="3">{{ edit_row.notes if edit_row else '' }}</textarea></div>
+            <div class="col-12"><label class="form-label">Ergebnis / Nachbereitung</label><textarea class="form-control" name="result_note" rows="2">{{ edit_row.result_note if edit_row else '' }}</textarea></div>
+            <div class="col-12 d-flex flex-wrap gap-3">
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="sync_task" id="syncTask" {% if edit_row and edit_row.task_id %}checked{% elif settings_row.auto_create_task %}checked{% endif %}><label class="form-check-label" for="syncTask">Task automatisch mitführen</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="sync_time_entry" id="syncTime" {% if settings_row.auto_create_time_entry %}checked{% endif %}><label class="form-check-label" for="syncTime">bei Abschluss Zeiteintrag erzeugen</label></div>
+            </div>
+            {% if edit_row and edit_row.meta_json and edit_row.meta_json.conflict_notes %}
+            <div class="col-12">
+              <div class="alert alert-warning mb-0">
+                <div class="fw-semibold">Konflikthinweise</div>
+                <ul class="mb-0 small">
+                  {% for note in edit_row.meta_json.conflict_notes %}<li>{{ note }}</li>{% endfor %}
+                </ul>
+              </div>
+            </div>
+            {% endif %}
+            <div class="col-12 d-flex gap-2 flex-wrap">
+              <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Speichern</button>
+              <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='work/booking-settings') }}"><i class="bi bi-sliders me-1"></i>Regeln</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

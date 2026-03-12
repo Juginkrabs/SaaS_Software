@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}KMU Dashboard{% endblock %}</title>
+  <meta name="description" content="KMU SaaS Dashboard: Kunden, Ausgaben, Geldfluss, Exporte & KI – alles in einem." />
+  <meta name="color-scheme" content="dark light">
+  <meta name="view-transition" content="same-origin">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=Sora:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#0b0f18">
+  <link rel="manifest" href="{{ url_for('main.webmanifest') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/icon-192.png') }}">
+  <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('static', filename='img/icon-192.png') }}">
+  <script>
+    // Ensure first paint is never "blank" even if app.js fails or caches weirdly.
+    document.documentElement.classList.add('has-js');
+    window.addEventListener('DOMContentLoaded', () => {
+      try { document.body.classList.add('is-ready'); } catch (e) {}
+    }, { once: true });
+  </script>
+
+  {# Design Studio: apply user UI tokens early (before first paint) #}
+  <script>
+    (function(){
+      try{
+        var raw = localStorage.getItem('kmu_design_settings_v1');
+        if (!raw) return;
+        var s = JSON.parse(raw);
+        if (!s || typeof s !== 'object') return;
+
+        var root = document.documentElement;
+        function num(v, min, max, def){
+          var n = parseFloat(v);
+          if (!isFinite(n)) return def;
+          return Math.max(min, Math.min(max, n));
+        }
+        function setVar(name, val){ try{ root.style.setProperty(name, val); } catch(e){} }
+
+        // Scale + optical noise
+        var uiScale = num(s.uiScale, 0.85, 1.15, 1.0);
+        setVar('--ui-scale', uiScale.toFixed(3));
+
+        // Radius family
+        var xl = num(s.radiusXL, 12, 40, 22);
+        var lg = Math.max(10, Math.min(32, Math.round(xl*0.73)));
+        var md = Math.max(8, Math.min(26, Math.round(xl*0.55)));
+        setVar('--radius-xl', xl.toFixed(0) + 'px');
+        setVar('--radius-lg', lg.toFixed(0) + 'px');
+        setVar('--radius-md', md.toFixed(0) + 'px');
+
+        // Blur + grid
+        setVar('--blur', num(s.blur, 0, 28, 16).toFixed(1) + 'px');
+        setVar('--grid-opacity', num(s.gridOpacity, 0, 0.18, 0.08).toFixed(3));
+
+        // Shadows
+        var sh = num(s.shadow, 0.25, 1.25, 1.0);
+        setVar('--shadow-card', '0 16px 46px rgba(0,0,0,' + (0.22*sh).toFixed(3) + ')');
+        setVar('--shadow-soft', '0 18px 60px rgba(0,0,0,' + (0.38*sh).toFixed(3) + ')');
+
+        // Contrast (neutral borders)
+        var c = num(s.contrast, 0.10, 1.00, 0.55);
+        setVar('--border', 'rgba(255,255,255,' + (0.06 + 0.14*c).toFixed(3) + ')');
+        setVar('--border2', 'rgba(255,255,255,' + (0.10 + 0.18*c).toFixed(3) + ')');
+
+        // Data flags on <html> (CSS reads both html[...] + body[...])
+        try{ root.dataset.density = (String(s.density||'comfortable').toLowerCase()); } catch(e) {}
+        try{ root.dataset.bgVariant = (String(s.bgVariant||'grid').toLowerCase()); } catch(e) {}
+        try{ root.dataset.cursorGlow = (String(s.cursorGlow||'on').toLowerCase()); } catch(e) {}
+      }catch(e){}
+    })();
+  </script>
+  <script>
+    (function(){
+      try{
+        var brand = {{ (company_branding or {})|tojson }};
+        window.KMU_COMPANY_BRAND = brand || {};
+        if (brand && typeof brand === "object"){
+          if (brand.theme && !localStorage.getItem("kmu_theme")) localStorage.setItem("kmu_theme", brand.theme);
+          if (brand.preset && !localStorage.getItem("kmu_preset")) localStorage.setItem("kmu_preset", brand.preset);
+          if (brand.accent && !localStorage.getItem("kmu_accent")) localStorage.setItem("kmu_accent", brand.accent);
+          if (brand.accent2 && !localStorage.getItem("kmu_accent2")) localStorage.setItem("kmu_accent2", brand.accent2);
+          if (brand.font && !localStorage.getItem("kmu_font_ui")) localStorage.setItem("kmu_font_ui", brand.font);
+          if (brand.logo_url && !localStorage.getItem("kmu_brand_logo_url")) localStorage.setItem("kmu_brand_logo_url", brand.logo_url);
+        }
+      }catch(e){}
+    })();
+  </script>
+
+  {# cache-bust for fresh UI assets #}
+  <link href="{{ url_for('static', filename='css/styles.css', v='20260222_v5_mode3d_fix') }}" rel="stylesheet">
+  <style>
+    body[data-ui-density="compact"] .card-body{padding:.9rem !important}
+    body[data-ui-density="compact"] .btn{--bs-btn-padding-y:.35rem;--bs-btn-padding-x:.7rem}
+    body[data-table-density="compact"] .table>:not(caption)>*>*{padding:.42rem .55rem}
+    body[data-reduce-motion="1"] *, body[data-reduce-motion="1"] *::before, body[data-reduce-motion="1"] *::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+    @media (max-width: 991px){ body[data-mobile-actions="1"] .workspace-toolbar-row{position:sticky;bottom:.35rem;z-index:5;padding:.45rem;border-radius:999px;background:rgba(5,10,18,.88);backdrop-filter:blur(10px)} }
+  </style>
+</head>
+{% set ep = request.endpoint or "" %}
+{% set is_embed = (request.args.get('embed') or '') in ('1','true','yes') %}
+<body class="app{% if is_embed %} is-embed{% endif %}{% if workspace_ui_pref and workspace_ui_pref.density == 'compact' %} ui-compact{% endif %}" data-vc="1" data-page="{{ ep }}" data-page-weight="{{ "heavy" if ep in ["main.money","main.expenses","main.customers","main.umsatz","main.dashboard","main.einnahmen","main.search","main.income"] else "normal" }}" data-theme="tesla" data-mode="dark" data-bs-theme="dark" data-app-shell="1" data-embed="{{ 1 if is_embed else 0 }}" data-ui-density="{{ workspace_ui_pref.density if workspace_ui_pref else 'comfortable' }}" data-table-density="{{ workspace_ui_pref.table_density if workspace_ui_pref else 'comfortable' }}" data-reduce-motion="{{ 1 if workspace_ui_pref and workspace_ui_pref.reduce_motion else 0 }}" data-mobile-actions="{{ 1 if workspace_ui_pref and workspace_ui_pref.mobile_action_bar else 0 }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}" id="csrfTokenGlobal" aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;height:1px;width:1px;opacity:0;">
+<a class="skip-link" href="#pageRoot">Zum Inhalt springen</a>
+<canvas id="vcBg" aria-hidden="true"></canvas>
+<canvas id="vcShader" aria-hidden="true"></canvas>
+<canvas id="vcFluid" aria-hidden="true"></canvas>
+<canvas id="vc3dScene" aria-hidden="true"></canvas>
+<div id="vcVolumetric" class="vc-volumetric" aria-hidden="true"></div>
+
+<nav class="navbar navbar-expand-lg sticky-top navbar-blur">
+  <div class="container-fluid">
+    <a class="navbar-brand fw-semibold d-flex align-items-center gap-2 vt-brand" href="{{ url_for('main.home') }}">
+      {% if company_branding and (company_branding.logo_url or '') %}
+        <img class="brand-logo" src="{{ company_branding.logo_url }}" alt="Logo" loading="lazy" referrerpolicy="no-referrer" />
+      {% else %}
+        <span class="brand-mark"></span>
+      {% endif %}
+      <span>{% if active_company and (active_company.name or '') %}{{ active_company.name }}{% else %}KMU SaaS{% endif %}</span>
+    </a>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNav" aria-controls="topNav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="topNav">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
+        {% if current_user.is_authenticated %}
+          <li class="nav-item"><a class="nav-link{% if ep in ['main.dashboard','main.dashboard_open_items'] %} active{% endif %}" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.umsatz' %} active{% endif %}" href="{{ url_for('main.umsatz') }}"><i class="bi bi-graph-up-arrow me-1"></i>Umsatz</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.einnahmen' %} active{% endif %}" href="{{ url_for('main.einnahmen') }}"><i class="bi bi-cash-stack me-1"></i>Einnahmen</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.money' %} active{% endif %}" href="{{ url_for('main.money') }}"><i class="bi bi-cash-coin me-1"></i>Geld</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.tax_center' %} active{% endif %}" href="{{ url_for('main.tax_center') }}"><i class="bi bi-percent me-1"></i>Steuern</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.period_closing' %} active{% endif %}" href="{{ url_for('main.period_closing') }}"><i class="bi bi-check2-circle me-1"></i>Abschluss</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.account_mapping' %} active{% endif %}" href="{{ url_for('main.account_mapping') }}"><i class="bi bi-diagram-3 me-1"></i>Konten</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.customers' %} active{% endif %}" href="{{ url_for('main.customers') }}"><i class="bi bi-people me-1"></i>Kunden</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.expenses' %} active{% endif %}" href="{{ url_for('main.expenses') }}"><i class="bi bi-receipt me-1"></i>Ausgaben</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.modules' %} active{% endif %}" href="{{ url_for('main.modules') }}"><i class="bi bi-puzzle me-1"></i>Module</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep in ['main.workspace_os','main.workspace_page'] %} active{% endif %}" href="{{ url_for('main.workspace_os') }}"><i class="bi bi-grid-1x2 me-1"></i>Workspace</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.pricing' %} active{% endif %}" href="{{ url_for('main.pricing') }}"><i class="bi bi-box-seam me-1"></i>Pakete</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.ops_center' %} active{% endif %}" href="{{ url_for('main.ops_center') }}"><i class="bi bi-shield-check me-1"></i>Ops</a></li>
+        {% else %}
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('main.home') }}#produkt">Produkt</a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('main.home') }}#features">Features</a></li>
+          <li class="nav-item"><a class="nav-link{% if ep == 'main.pricing' %} active{% endif %}" href="{{ url_for('main.pricing') }}">Preise</a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('main.home') }}#sicherheit">Sicherheit</a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('main.home') }}#faq">FAQ</a></li>
+        {% endif %}
+      </ul>
+
+      <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
+        {% if current_user.is_authenticated %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" data-workspace-toggle>
+            <i class="bi bi-buildings me-1"></i>
+            <span class="d-none d-lg-inline">{% if active_company and (active_company.name or '') %}{{ active_company.name }}{% else %}Workspace{% endif %}</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end glass-menu" id="workspaceMenu">
+            <li class="dropdown-header">Workspaces</li>
+            <li><span class="dropdown-item-text small text-muted" id="workspaceLoading">Lade…</span></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <button class="dropdown-item d-flex align-items-center gap-2" type="button" data-bs-toggle="modal" data-bs-target="#companyCreateModal">
+                <i class="bi bi-plus-lg"></i>
+                Neue Firma / Mandant
+              </button>
+            </li>
+            <li>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.billing') }}">
+                <i class="bi bi-credit-card"></i>
+                Billing
+              </a>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.account_security') }}">
+                <i class="bi bi-shield-check"></i>
+                Account & Sicherheit
+              </a>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.settings') }}">
+                <i class="bi bi-gear"></i>
+                Einstellungen
+              </a>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.company_setup') }}">
+                <i class="bi bi-magic"></i>
+                Setup‑Wizard
+                {% if company_setup and not company_setup.completed and not company_setup.skipped %}
+                  <span class="badge text-bg-warning ms-auto">{{ company_setup.percent }}%</span>
+                {% elif company_setup and company_setup.completed %}
+                  <span class="badge text-bg-success ms-auto">OK</span>
+                {% endif %}
+              </a>
+            </li>
+          </ul>
+        </li>
+        {% endif %}
+
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-palette2 me-1"></i>Design
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end glass-menu">
+            <li class="dropdown-header">Theme</li>
+            <li>
+              <button class="dropdown-item d-flex align-items-center gap-2 theme-option" type="button" data-theme="tesla">
+                <span class="theme-dot theme-dot-tesla"></span>
+                Tesla Dashboard
+              </button>
+            </li>
+            <li>
+              <button class="dropdown-item d-flex align-items-center gap-2 theme-option" type="button" data-theme="cyber">
+                <span class="theme-dot theme-dot-cyber"></span>
+                Cyber‑Neon
+              </button>
+            </li>
+
+            <li><hr class="dropdown-divider"></li>
+            <li class="dropdown-header">Preset</li>
+            <li class="px-3 pb-2">
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-sm btn-neo-outline preset-option" type="button" data-preset="glass">Glass</button>
+                <button class="btn btn-sm btn-neo-outline preset-option" type="button" data-preset="solid">Solid</button>
+                <button class="btn btn-sm btn-neo-outline preset-option" type="button" data-preset="neon">Neon</button>
+              </div>
+              <div class="small muted mt-2">Preset wird im Browser gespeichert.</div>
+            </li>
+
+            <li><hr class="dropdown-divider"></li>
+            <li class="dropdown-header">Studio</li>
+            <li>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.design_studio') }}">
+                <i class="bi bi-sliders"></i>
+                Design Studio
+              </a>
+            </li>
+            {% if current_user.is_authenticated %}
+            <li>
+              <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('main.mode_3d') }}" data-no-shell="1" data-no-transition="1">
+                <i class="bi bi-boxes"></i>
+                3D Cockpit (Beta)
+              </a>
+            </li>
+            {% endif %}
+
+            <li><hr class="dropdown-divider"></li>
+            <li class="dropdown-header">Akzent</li>
+            <li class="px-3 pb-2">
+              <div class="accent-row">
+                <button class="accent-swatch accent-option" type="button" data-accent="#e31b23" data-accent2="#8aa2ff" aria-label="Tesla Red"></button>
+                <button class="accent-swatch accent-option" type="button" data-accent="#00f0ff" data-accent2="#ff4ac4" aria-label="Cyber"></button>
+                <button class="accent-swatch accent-option" type="button" data-accent="#7c3aed" data-accent2="#22c55e" aria-label="Purple / Green"></button>
+                <button class="accent-swatch accent-option" type="button" data-accent="#f59e0b" data-accent2="#06b6d4" aria-label="Amber / Cyan"></button>
+                <button class="accent-swatch accent-option" type="button" data-accent="#ff2d55" data-accent2="#5ac8fa" aria-label="Rose / Sky"></button>
+              </div>
+              <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
+                <div class="small muted">Custom</div>
+                <input class="form-control form-control-sm accent-picker" type="color" value="#e31b23" title="Akzentfarbe wählen">
+              </div>
+            </li>
+
+            <li><hr class="dropdown-divider"></li>
+            <li class="dropdown-header">Leistung</li>
+            <li class="px-3 pb-2">
+              <div class="btn-group btn-group-sm w-100" role="group" aria-label="Performance">
+                <button class="btn btn-neo-outline power-option" type="button" data-power="auto">Auto</button>
+                <button class="btn btn-neo-outline power-option" type="button" data-power="high">Ultra</button>
+                <button class="btn btn-neo-outline power-option" type="button" data-power="max">Max&nbsp;Boss</button>
+                <button class="btn btn-neo-outline power-option" type="button" data-power="low">Performance</button>
+              </div>
+              <div class="small muted mt-2">Ultra = mehr Effekte (GPU). Max Boss = Endgame. Performance = weniger Effekte.</div>
+            <div class="small muted mt-3">Background Engine (GPU)</div>
+              <div class="btn-group btn-group-sm w-100 mt-1" role="group" aria-label="Shader Background">
+                <button class="btn btn-neo-outline shader-option" type="button" data-shader="auto">Auto</button>
+                <button class="btn btn-neo-outline shader-option" type="button" data-shader="on">Shader</button>
+                <button class="btn btn-neo-outline shader-option" type="button" data-shader="off">Off</button>
+              </div>
+              <div class="small muted mt-2">Auto: Shader nur in Max Boss. Shader: immer aktiv.</div>
+</li>
+          </ul>
+        </li>
+
+        <li class="nav-item">
+          <button class="btn btn-sm btn-neo-outline mode-toggle" type="button" aria-label="Dark/Light umschalten" title="Dark/Light">
+            <i class="bi bi-moon-stars"></i>
+          </button>
+        </li>
+
+        {% if current_user.is_authenticated %}
+        <li class="nav-item">
+          <form class="d-none d-lg-block" role="search" action="{{ url_for('main.search') }}" method="get">
+            <div class="input-group input-group-sm searchbar">
+              <span class="input-group-text"><i class="bi bi-search"></i></span>
+              <input id="globalSearch" class="form-control" type="search" placeholder="Suchen… (/)" aria-label="Search" name="q">
+              <button class="btn btn-neo" type="submit">Go</button>
+            </div>
+          </form>
+        </li>
+
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="avatar">{{ (current_user.email or "U")[:1]|upper }}</span>
+            <span class="d-none d-lg-inline">{{ current_user.company_name or "Workspace" }}</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end glass-menu">
+            <li class="dropdown-header">
+              <div class="small text-muted">Plan</div>
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge plan-badge text-uppercase">{{ current_user.plan }}</span>
+                <span class="small">{{ current_user.email }}</span>
+              </div>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="{{ url_for('main.search') }}"><i class="bi bi-search me-2"></i>Suche</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('main.settings') }}"><i class="bi bi-gear me-2"></i>Einstellungen</a></li>
+            {% if current_user.plan == "premium" %}
+              <li><a class="dropdown-item" href="{{ url_for('ai.board') }}"><i class="bi bi-robot me-2"></i>KI‑Board</a></li>
+            {% endif %}
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
+          </ul>
+        </li>
+        {% else %}
+        <li class="nav-item"><a class="btn btn-sm btn-neo" href="{{ url_for('auth.login') }}">Login</a></li>
+        <li class="nav-item"><a class="btn btn-sm btn-primary" href="{{ url_for('auth.register') }}">Registrieren</a></li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+{#
+  Jinja2 erlaubt nicht, denselben Block-Namen mehrfach in einem Template zu definieren.
+  Deshalb wird der Wrapper abhängig vom Login-Status gerendert,
+  der "content"-Block aber nur EINMAL.
+#}
+
+{% if current_user.is_authenticated %}
+<div class="container-fluid">
+  <div class="row">
+    <aside class="col-12 col-md-3 col-lg-2 p-0 sidebar">
+      <div class="p-3">
+        <div class="sidebar-head">
+          <div class="fw-semibold">Menu</div>
+          <div class="small text-muted">{{ current_user.company_name or "Workspace" }}</div>
+        </div>
+
+        <div class="navstack mt-3">
+          <div class="nav-highlighter" id="navHighlighter" aria-hidden="true"></div>
+          <a class="navitem{% if ep == 'main.dashboard' %} active{% endif %}" href="{{ url_for('main.dashboard') }}"><i class="bi bi-speedometer2"></i><span>Übersicht</span></a>
+          <a class="navitem{% if ep == 'main.umsatz' %} active{% endif %}" href="{{ url_for('main.umsatz') }}"><i class="bi bi-graph-up-arrow"></i><span>Umsatz</span></a>
+          <a class="navitem{% if ep == 'main.money' %} active{% endif %}" href="{{ url_for('main.money') }}"><i class="bi bi-cash-coin"></i><span>Geld</span></a>
+          <a class="navitem{% if ep == 'main.tax_center' %} active{% endif %}" href="{{ url_for('main.tax_center') }}"><i class="bi bi-percent"></i><span>Steuern</span></a>
+          <a class="navitem{% if ep == 'main.customers' %} active{% endif %}" href="{{ url_for('main.customers') }}"><i class="bi bi-people"></i><span>Kunden</span></a>
+          <a class="navitem{% if ep == 'main.expenses' %} active{% endif %}" href="{{ url_for('main.expenses') }}"><i class="bi bi-receipt"></i><span>Ausgaben</span></a>
+          <a class="navitem{% if ep == 'main.search' %} active{% endif %}" href="{{ url_for('main.search') }}"><i class="bi bi-search"></i><span>Suche</span></a>
+          <a class="navitem{% if ep in ['main.workspace_os','main.workspace_page'] %} active{% endif %}" href="{{ url_for('main.workspace_os') }}"><i class="bi bi-grid-1x2"></i><span>Workspace OS</span></a>
+          {% if current_user.plan == "premium" %}
+            <a class="navitem{% if ep == 'ai.board' %} active{% endif %}" href="{{ url_for('ai.board') }}"><i class="bi bi-robot"></i><span>KI‑Board</span></a>
+          {% endif %}
+          <a class="navitem{% if ep == 'main.design_studio' %} active{% endif %}" href="{{ url_for('main.design_studio') }}"><i class="bi bi-sliders"></i><span>Design Studio</span></a>
+          <a class="navitem{% if ep == 'main.mode_3d' %} active{% endif %}" href="{{ url_for('main.mode_3d') }}" data-no-shell="1" data-no-transition="1"><i class="bi bi-boxes"></i><span>3D Cockpit</span></a>
+          <a class="navitem{% if ep == 'main.settings' %} active{% endif %}" href="{{ url_for('main.settings') }}"><i class="bi bi-gear"></i><span>Einstellungen</span></a>
+          <a class="navitem{% if ep == 'main.ops_center' %} active{% endif %}" href="{{ url_for('main.ops_center') }}"><i class="bi bi-shield-check"></i><span>Ops Center</span></a>
+        </div>
+
+        <div class="sidebar-foot mt-3">
+          <div class="small text-muted">
+            <div><span class="fw-semibold">User:</span> {{ current_user.email }}</div>
+            <div><span class="fw-semibold">Betrieb:</span> {{ current_user.business_type or "—" }}</div>
+          </div>
+          <div class="mt-3 d-grid gap-2">
+            <button class="btn btn-sm btn-neo-outline theme-option" type="button" data-theme="tesla">Tesla</button>
+            <button class="btn btn-sm btn-neo-outline theme-option" type="button" data-theme="cyber">Cyber</button>
+            <button class="btn btn-sm btn-neo-outline mode-toggle sidebar" type="button"><i class="bi bi-sun me-1"></i><span>Light/Dark</span></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="col-12 col-md-9 col-lg-10 py-4">
+      {% if ep in ['main.workspace_os','main.workspace_page'] %}
+      <div class="container-fluid px-lg-3 px-xl-4">
+      {% else %}
+      <div class="container-lg">
+      {% endif %}
+{% else %}
+<div class="container py-4">
+{% endif %}
+
+  <div class="page-root" id="pageRoot">
+    {% include "_flash.html" %}
+    {% if current_user.is_authenticated %}
+      <div class="main-card-3d vc-border" id="mainCard" data-vt="main">
+        <div class="main-card-inner">
+          <div class="main-card-fx" aria-hidden="true"></div>
+    {% endif %}
+
+    <div class="split-root" id="kmuSplitRoot" data-split-root>
+      <div class="split-pane split-primary" id="kmuSplitPrimary">
+        <div id="kmuShellView" data-kmu-view data-vt="view">
+    {% block content %}{% endblock %}
+  </div>
+      </div>
+      <div class="split-resizer" id="kmuSplitResizer" role="separator" aria-orientation="vertical" tabindex="0"></div>
+      <aside class="split-pane split-secondary vc-border" id="kmuSplitSecondary" aria-label="Inspector" data-vt="inspector">
+        <div class="inspector-head">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <div>
+              <div class="fw-semibold">Inspector</div>
+              <div class="small text-muted">Shortcuts · Activity · Notes</div>
+            </div>
+            <button class="btn btn-sm btn-neo-outline" type="button" data-split-close title="Split schließen"><i class="bi bi-layout-sidebar-inset"></i></button>
+          </div>
+          <div class="inspector-tabs" role="tablist" aria-label="Inspector Tabs">
+            <button class="inspector-tab active" type="button" role="tab" aria-selected="true" data-inspector-tab="shortcuts">Shortcuts</button>
+            <button class="inspector-tab" type="button" role="tab" aria-selected="false" data-inspector-tab="activity">Activity</button>
+            <button class="inspector-tab" type="button" role="tab" aria-selected="false" data-inspector-tab="notes">Notes</button>
+          </div>
+        </div>
+        <div class="inspector-body">
+          <section data-inspector-pane="shortcuts">
+            <div class="d-flex flex-column gap-2">
+              <div class="small text-muted">Pro-Tipps</div>
+              <div class="d-flex flex-wrap gap-2">
+                <span class="kbd">Ctrl</span><span class="kbd">K</span><span class="small muted">Command Palette</span>
+                <span class="ms-2"></span>
+                <span class="kbd">/</span><span class="small muted">Suche</span>
+                <span class="ms-2"></span>
+                <span class="kbd">F9</span><span class="small muted">Investor Demo</span>
+                <span class="ms-2"></span>
+                <span class="kbd">?</span><span class="small muted">HUD</span>
+              </div>
+              <div class="mt-3">
+                <button class="btn btn-sm btn-neo w-100" type="button" data-demo-toggle><i class="bi bi-play-fill me-1"></i>Investor‑Demo starten/stoppen</button>
+              </div>
+              <div class="mt-2">
+                <button class="btn btn-sm btn-neo-outline w-100" type="button" data-hud-toggle><i class="bi bi-command me-1"></i>Shortcuts HUD öffnen</button>
+              </div>
+            </div>
+          </section>
+          <section data-inspector-pane="activity" hidden>
+            <div class="small text-muted">Letzte Interaktionen (lokal)</div>
+            <div class="mt-2" id="kmuActivityLog"></div>
+          </section>
+          <section data-inspector-pane="notes" hidden>
+            <div class="small text-muted">Notizen (lokal im Browser gespeichert)</div>
+            <textarea class="form-control mt-2" id="kmuNotes" rows="8" placeholder="Meeting‑Notizen / TODOs…"></textarea>
+            <div class="small text-muted mt-2">Tipp: Split‑Pane Größe kannst du ziehen.</div>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    {% if current_user.is_authenticated %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+{% if current_user.is_authenticated %}
+      </div>
+    </main>
+  </div>
+</div>
+{% else %}
+</div>
+{% endif %}
+
+{% if current_user.is_authenticated %}
+<!-- Command Palette (Ctrl+K) -->
+<div id="cmdk" class="cmdk" aria-hidden="true">
+  <div class="cmdk-backdrop" data-cmdk-close></div>
+  <div class="cmdk-panel vc-border" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmdk-head">
+      <i class="bi bi-command"></i>
+      <input id="cmdkInput" type="text" placeholder="Befehl oder Suche…" autocomplete="off" spellcheck="false" />
+      <span class="cmdk-hint">Esc</span>
+    </div>
+    <div id="cmdkList" class="cmdk-list" role="listbox"></div>
+    <div class="cmdk-foot small text-muted">Enter öffnen · ↑↓ wählen · Ctrl+K</div>
+  </div>
+</div>
+
+<script>
+  // Commands are used by the Command Palette (Ctrl+K)
+  window.KMU_COMMANDS = [
+    { title: "Dashboard", hint: "Übersicht & KPIs", href: "{{ url_for('main.dashboard') }}", keywords: "dashboard übersicht kpi" },
+    { title: "Workspace OS", hint: "Premium Modulstruktur", href: "{{ url_for('main.workspace_os') }}", keywords: "workspace os module struktur lieferanten projekte" },
+    { title: "Umsatz", hint: "Kennzahlen & Rechnungen", href: "{{ url_for('main.umsatz') }}", keywords: "umsatz einnahmen rechnungen kpi" },
+    { title: "Suche", hint: "Global Search", href: "{{ url_for('main.search') }}", keywords: "suche search" },
+    { title: "Ausgabe erfassen", hint: "Rechnung / Beleg", href: "{{ url_for('main.expenses') }}", keywords: "ausgabe expense rechnung" },
+    { title: "Kunde anlegen", hint: "CRM", href: "{{ url_for('main.customers') }}", keywords: "kunde customer" },
+    { title: "Bank & Geld", hint: "Konten / Transaktionen", href: "{{ url_for('main.money') }}", keywords: "bank geld transaktion" },
+    { title: "Steuercenter", hint: "USt / UStVA", href: "{{ url_for('main.tax_center') }}", keywords: "steuer ust ustva vat" },
+    { title: "Billing", hint: "Plan / Portal", href: "{{ url_for('main.billing') }}", keywords: "billing stripe plan abo" },
+    { title: "Account & Sicherheit", hint: "Export / Passwort", href: "{{ url_for('main.account_security') }}", keywords: "account security export gdpr passwort" },
+    { title: "Pakete", hint: "Plan verwalten", href: "{{ url_for('main.pricing') }}", keywords: "paket plan pricing" },
+    { title: "Export Kunden (CSV)", hint: "Download", href: "{{ url_for('api.export_customers') }}", keywords: "export kunden csv" },
+    { title: "Export Ausgaben (CSV)", hint: "Download", href: "{{ url_for('api.export_expenses') }}", keywords: "export ausgaben csv" },
+    { title: "Export Transaktionen (CSV)", hint: "Download", href: "{{ url_for('api.export_transactions') }}", keywords: "export transaktionen csv" },
+    { title: "Produkt‑Tour", hint: "Kurze Einführung", action: "KMU_START_TOUR", keywords: "tour onboarding hilfe intro" },
+    { title: "Investor Demo", hint: "Autopilot (F9)", action: "KMU_DEMO_TOGGLE", keywords: "demo investor pitch autopilot" },
+    { title: "Shortcuts HUD", hint: "Cheat Sheet (?)", action: "KMU_TOGGLE_HUD", keywords: "shortcuts hud hilfe" },
+    { title: "Split‑Pane Layout", hint: "Terminal‑Ansicht", action: "KMU_TOGGLE_SPLIT", keywords: "split pane layout terminal" },
+    { title: "Einstellungen", hint: "Workspace", href: "{{ url_for('main.settings') }}", keywords: "settings einstellungen" },
+    { title: "Design Studio", hint: "UI Customization", href: "{{ url_for('main.design_studio') }}", keywords: "design studio ui theme" },
+    { title: "3D Cockpit", hint: "Immersive", href: "{{ url_for('main.mode_3d') }}", keywords: "3d cockpit mode" }
+    {% if current_user.plan == "premium" %}
+      ,{ title: "KI‑Board", hint: "Premium", href: "{{ url_for('ai.board') }}", keywords: "ki ai board" }
+    {% endif %}
+  ].concat({{ (workspace_dynamic_commands or [])|tojson }});
+</script>
+{% endif %}
+
+<div class="pagefx" id="pagefx" aria-hidden="true"></div>
+<div class="nav-progress" id="navProgress" aria-hidden="true"><span></span></div>
+<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
+
+
+<div class="kmu-toast-stack" id="kmuToasts" aria-live="polite" aria-relevant="additions"></div>
+
+<!-- Shortcuts HUD (? or Alt) -->
+<div class="kmu-hud" id="kmuHud" aria-hidden="true">
+  <div class="hud-backdrop" data-hud-close></div>
+  <div class="hud-panel vc-border" role="dialog" aria-modal="true" aria-label="Shortcuts">
+    <div class="hud-head">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-keyboard"></i>
+        <div class="hud-title">Shortcuts</div>
+      </div>
+      <button class="btn btn-sm btn-neo-outline" type="button" data-hud-close aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="hud-body">
+      <div class="hud-grid" id="kmuHudGrid"></div>
+      <div class="small text-muted mt-3">Hinweis: In <span class="fw-semibold">Performance</span> werden Effekte gedrosselt.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Investor Demo Mode (F9) -->
+<div class="kmu-demo" id="kmuDemo" aria-hidden="true">
+  <div class="demo-backdrop" data-demo-stop></div>
+  <div class="demo-panel vc-border" role="dialog" aria-modal="true" aria-label="Investor Demo">
+    <div class="demo-head">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-rocket-takeoff"></i>
+        <div class="demo-title">Investor Demo</div>
+      </div>
+      <button class="btn btn-sm btn-neo-outline" type="button" data-demo-stop><i class="bi bi-stop-fill"></i></button>
+    </div>
+    <div class="demo-body">
+      <div class="text-muted small" id="kmuDemoStep">—</div>
+      <div class="mt-2" id="kmuDemoText"></div>
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-sm btn-neo-outline" type="button" data-demo-prev><i class="bi bi-arrow-left"></i> Zurück</button>
+        <button class="btn btn-sm btn-neo" type="button" data-demo-next>Weiter <i class="bi bi-arrow-right"></i></button>
+        <div class="ms-auto"></div>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-demo-stop>Beenden (Esc)</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="demo-spot" id="kmuDemoSpot" aria-hidden="true"></div>
+
+<!-- Confirm Modal (async) -->
+<div class="modal fade" id="kmuConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius: var(--radius-xl); background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 94%, transparent), color-mix(in srgb, var(--panel2) 94%, transparent)); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);">
+      <div class="modal-header" style="border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);">
+        <h5 class="modal-title" id="kmuConfirmTitle">Bestätigen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="kmuConfirmBody">—</div>
+      <div class="modal-footer" style="border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);">
+        <button type="button" class="btn btn-neo-outline" data-bs-dismiss="modal" id="kmuConfirmCancel">Abbrechen</button>
+        <button type="button" class="btn btn-neo" id="kmuConfirmOk">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // Embed mode (iframes, 3D cockpit) should stay lightweight.
+  window.KMU_EMBED = {{ 'true' if is_embed else 'false' }};
+  // Mirror early <html> design flags to <body> once available.
+  (function(){
+    try{
+      var h = document.documentElement;
+      var b = document.body;
+      if (!h || !b) return;
+      if (h.dataset && h.dataset.density) b.dataset.density = h.dataset.density;
+      if (h.dataset && h.dataset.bgVariant) b.dataset.bgVariant = h.dataset.bgVariant;
+      if (h.dataset && h.dataset.cursorGlow) b.dataset.cursorGlow = h.dataset.cursorGlow;
+    }catch(e){}
+  })();
+</script>
+<script>
+  // In 3D portals we preserve embed params across in-frame navigation
+  // and notify the parent (3D space) about auth/onboarding state changes.
+  (function(){
+    try{
+      if (!window.KMU_EMBED) return;
+      if (window.top === window.self) return;
+
+      var isKmu3D = {{ 'true' if (request.args.get('kmu3d') or '') in ('1','true','yes') else 'false' }};
+      if (!isKmu3D) return;
+
+      var authed = {{ 'true' if current_user.is_authenticated else 'false' }};
+      var onboarded = {{ 'true' if (current_user.is_authenticated and (current_user.is_onboarded|default(false))) else 'false' }};
+
+      // Inform parent once per load.
+      try{
+        window.parent.postMessage({
+          type: 'KMU_3D_STATE',
+          authenticated: !!authed,
+          onboarded: !!onboarded,
+          path: String(location.pathname || '')
+        }, location.origin);
+      }catch(e){}
+
+      // Rewrite internal links/forms to keep embed=1&kmu3d=1 while navigating inside iframes.
+      function shouldSkipPath(p){
+        p = String(p||'');
+        return (
+          p.endsWith('.pdf') || p.endsWith('.xml') || p.endsWith('.csv') ||
+          p.includes('/download') || p.includes('/attachment')
+        );
+      }
+
+      function rewriteUrl(raw){
+        try{
+          var u = new URL(raw, location.href);
+          if (u.origin !== location.origin) return null;
+          if (shouldSkipPath(u.pathname)) return null;
+          u.searchParams.set('embed', '1');
+          u.searchParams.set('kmu3d', '1');
+          return u.toString();
+        }catch(e){
+          return null;
+        }
+      }
+
+      // Links
+      document.querySelectorAll('a[href]').forEach(function(a){
+        try{
+          var href = a.getAttribute('href') || '';
+          if (!href) return;
+          if (href.startsWith('#') || href.startsWith('javascript:')) return;
+          if (href.startsWith('mailto:') || href.startsWith('tel:')) return;
+          var nu = rewriteUrl(href);
+          if (nu) a.setAttribute('href', nu);
+        }catch(e){}
+      });
+
+      // Forms (action)
+      document.querySelectorAll('form[action]').forEach(function(f){
+        try{
+          var act = f.getAttribute('action') || '';
+          if (!act) return;
+          var nu = rewriteUrl(act);
+          if (nu) f.setAttribute('action', nu);
+        }catch(e){}
+      });
+
+    }catch(e){}
+  })();
+</script>
+
+<!-- ===== Modal: Create Company / Mandant (Punkt 12) ===== -->
+<div class="modal fade" id="companyCreateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Neue Firma / Mandant</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="companyCreateForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="col-md-7">
+            <label class="form-label small text-muted mb-1">Firmenname *</label>
+            <input class="form-control" name="name" required placeholder="z.B. Muster GmbH">
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small text-muted mb-1">Branche / Betriebsart</label>
+            <input class="form-control" name="business_type" placeholder="z.B. Agentur, Handwerk, E‑Commerce">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">USt‑IdNr. (optional)</label>
+            <input class="form-control" name="vat_id" placeholder="DE…">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Steuernummer (optional)</label>
+            <input class="form-control" name="tax_number" placeholder="…">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Adresse (optional)</label>
+            <input class="form-control" name="address" placeholder="Straße, PLZ Ort">
+          </div>
+
+          <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+            <button class="btn btn-neo" type="submit"><i class="bi bi-check2-circle me-1"></i>Anlegen & aktivieren</button>
+          </div>
+        </form>
+        <div class="text-muted small mt-2">Tipp: Jeder Mandant hat eigenen Nummernkreis, Steuer‑Defaults, Branding & Module.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js', v='20260222_v5_mode3d_fix') }}"></script>
+<script src="{{ url_for('static', filename='js/vc_ready.js', v='20260221_ultimate_bossfx') }}"></script>
+<script src="{{ url_for('static', filename='js/ultra_pp.js', v='20260221_ultimate_bossfx') }}"></script>
+<script src="{{ url_for('static', filename='js/max_boss.js', v='20260221_max_boss') }}"></script>
+<script src="{{ url_for('static', filename='js/boss_fx.js', v='20260221_boss_fx') }}"></script>
+<div id="kmuPageScripts" data-kmu-page-scripts>
+{% block scripts %}{% endblock %}
+</div>
+</body>
+</html>

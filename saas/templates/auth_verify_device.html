@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Gerät verifizieren{% endblock %}
+{% block content %}
+<div class="container py-5" style="max-width:720px;">
+  <div class="card shadow-sm border-0 auth-card-surface neon-frame depth-lg">
+    <div class="card-body p-4 p-lg-5">
+      <div class="d-flex align-items-start justify-content-between gap-3">
+        <div>
+          <div class="small muted">Sicherheit</div>
+          <h2 class="h4 fw-bold mb-1">Gerät verifizieren</h2>
+          <div class="text-muted">Wir haben dir einen <b>6‑stelligen Code</b> per E‑Mail geschickt.</div>
+        </div>
+        <div class="text-end">
+          <span class="badge text-bg-secondary">Enterprise Auth</span>
+        </div>
+      </div>
+
+      <form class="mt-4" method="post" action="{{ url_for('auth.verify_device_post', token=token) }}{{ embed_query or '' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="row g-3 align-items-end">
+          <div class="col-12 col-md-7">
+            <label class="form-label">Sicherheitscode</label>
+            <input class="form-control form-control-lg" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="6" required>
+            <div class="small text-muted mt-1">Gültig für 60 Minuten.</div>
+          </div>
+          <div class="col-12 col-md-5">
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" value="1" id="rememberDevice" name="remember" checked>
+              <label class="form-check-label" for="rememberDevice">Dieses Gerät merken</label>
+            </div>
+            <button class="btn btn-primary w-100 mt-3" type="submit"><i class="bi bi-shield-check"></i> Verifizieren & Einloggen</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="mt-4 d-flex flex-wrap gap-2 align-items-center">
+        <a class="btn btn-outline-secondary" href="{{ url_for('auth.login') }}{{ embed_query or '' }}"><i class="bi bi-arrow-left"></i> Zurück zum Login</a>
+        <span class="text-muted small">Tipp: Wenn keine E‑Mail ankommt, prüfe Spam/Junk oder klicke erneut auf "Login".</span>
+      </div>
+
+      <div class="mt-3 small text-muted">
+        Wenn du diesen Login nicht gestartet hast: ändere dein Passwort im Anschluss unter <b>Account & Sicherheit</b>.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

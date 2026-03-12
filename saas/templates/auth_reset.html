@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Neues Passwort setzen{% endblock %}
+{% block content %}
+<div class="container py-5" style="max-width:520px;">
+  <div class="card shadow-sm border-0">
+    <div class="card-body p-4">
+      <h2 class="h4 mb-2">Neues Passwort setzen</h2>
+      <p class="text-muted small mb-4">Wähle ein neues Passwort. Danach wirst du automatisch eingeloggt.</p>
+
+      <form method="post" action="{{ url_for('auth.reset_password_post', token=token) }}{{ embed_query }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="mb-3">
+          <label class="form-label">Neues Passwort</label>
+          <input type="password" class="form-control" name="password" required autocomplete="new-password">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Neues Passwort (wiederholen)</label>
+          <input type="password" class="form-control" name="password2" required autocomplete="new-password">
+        </div>
+        <div class="d-grid gap-2">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-shield-check"></i> Passwort speichern</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('auth.login') }}{{ embed_query }}">Abbrechen</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

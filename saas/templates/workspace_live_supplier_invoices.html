@@ -1,0 +1,811 @@
+{% extends 'base.html' %}
+{% block title %}Eingangsrechnungen{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Eingangsrechnungen</h2>
+      <div class="text-muted small">
+        Batch 6: Lieferantenrechnungen (AP) mit Prüfung/Freigabe, Duplikat-Warnungen, Custom-Fields (branchenneutral) und nahtloser Übergabe an Verbindlichkeiten/Payables nach Freigabe.
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary btn-sm" id="siReload">Neu laden</button>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_purchases_workflow') }}">Purchase Workflow</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_payables') }}">Verbindlichkeiten</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.workspace_live_receipts_inbox') }}">Beleg-Inbox</a>
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('main.expenses') }}">Ausgaben</a>
+    </div>
+  </div>
+
+  {% if (user.plan or 'basic') == 'basic' %}
+  <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+    <i class="bi bi-shield-lock mt-1"></i>
+    <div>
+      <div class="fw-semibold">Hinweis: Aktionen erfordern mindestens <b>Pro</b>.</div>
+      <div class="small">Du kannst die Liste/Detailansicht ansehen. Erstellen, Speichern und Freigabe-Aktionen sind ab <b>Pro</b> aktiv (Import aus Beleg‑Inbox ab <b>Premium</b>).</div>
+      <div class="mt-2"><a class="btn btn-sm btn-primary" href="{{ url_for('main.pricing') }}">Upgrade ansehen</a></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Gesamt</div><div class="fs-4 fw-semibold" id="siKpiTotal">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Entwurf</div><div class="fs-4 fw-semibold" id="siKpiDraft">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">In Prüfung</div><div class="fs-4 fw-semibold" id="siKpiReview">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Freigegeben</div><div class="fs-4 fw-semibold" id="siKpiApproved">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Offen (Zahlung)</div><div class="fs-4 fw-semibold" id="siKpiOpen">0</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Überfällig</div><div class="fs-4 fw-semibold" id="siKpiOverdue">0</div></div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-5">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div class="fw-semibold">Liste</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-primary" id="siNewBtn"><i class="bi bi-plus"></i> Neu</button>
+            <button class="btn btn-sm btn-outline-secondary" id="siImportBtn" title="Import aus Beleg-Inbox (Premium)"><i class="bi bi-inboxes"></i> Import</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-7">
+              <label class="form-label">Suche</label>
+              <input class="form-control" id="siSearch" placeholder="Lieferant, Rechnungsnr, Tag…">
+            </div>
+            <div class="col-5">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="siStatus">
+                <option value="all">Alle</option>
+                <option value="draft">Entwurf</option>
+                <option value="in_review">In Prüfung</option>
+                <option value="approved">Freigegeben</option>
+                <option value="open">Offen</option>
+                <option value="partial">Teilbezahlt</option>
+                <option value="paid">Bezahlt</option>
+                <option value="canceled">Storniert</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">Fälligkeit</label>
+              <select class="form-select" id="siDue">
+                <option value="all">Alle</option>
+                <option value="due14">Fällig ≤ 14 Tage</option>
+                <option value="overdue">Überfällig</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">Sortierung</label>
+              <select class="form-select" id="siSort">
+                <option value="due_asc">Fälligkeit ↑</option>
+                <option value="date_desc">Rechnungsdatum ↓</option>
+                <option value="amount_desc">Betrag ↓</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="list-group" id="siList"></div>
+          <div class="small mt-2" id="siListMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-7">
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div class="fw-semibold">Detail</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-secondary btn-sm" id="siSaveBtn" disabled><i class="bi bi-save"></i> Speichern</button>
+            <button class="btn btn-outline-secondary btn-sm" id="siReviewBtn" disabled><i class="bi bi-check2-square"></i> Zur Prüfung</button>
+            <button class="btn btn-primary btn-sm" id="siApproveBtn" disabled><i class="bi bi-shield-check"></i> Freigeben</button>
+            <button class="btn btn-outline-danger btn-sm" id="siRejectBtn" disabled><i class="bi bi-x-circle"></i> Ablehnen</button>
+          </div>
+        </div>
+        <div class="card-body" id="siDetail">
+          <div class="text-muted">Wähle links eine Eingangsrechnung aus oder erstelle eine neue.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: New / Edit -->
+<div class="modal fade" id="siModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-0" id="siModalTitle">Eingangsrechnung</h5>
+          <div class="small text-muted">Branchenneutral: nutze Custom Fields für projektspezifische Felder.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-lg-7">
+            <label class="form-label">Lieferant</label>
+            <input class="form-control" id="siF_supplier_name" placeholder="z.B. Telekom Deutschland GmbH">
+            <div class="form-text">Optional: existierenden Lieferanten auswählen (Auto-Defaults) – siehe Detailansicht.</div>
+          </div>
+          <div class="col-lg-5">
+            <label class="form-label">Rechnungsnummer</label>
+            <input class="form-control" id="siF_invoice_number" placeholder="z.B. RE-2026-001">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">Rechnungsdatum</label>
+            <input type="date" class="form-control" id="siF_invoice_date">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">Fällig am</label>
+            <input type="date" class="form-control" id="siF_due_date">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">Zahlungsziel (Tage)</label>
+            <input class="form-control" id="siF_terms" placeholder="14">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">Brutto</label>
+            <input class="form-control" id="siF_gross" placeholder="0,00">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">USt‑Satz (%)</label>
+            <input class="form-control" id="siF_vat_rate" placeholder="19">
+          </div>
+          <div class="col-sm-6 col-lg-4">
+            <label class="form-label">Währung</label>
+            <select class="form-select" id="siF_currency">
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+              <option value="CHF">CHF</option>
+              <option value="GBP">GBP</option>
+            </select>
+          </div>
+          <div class="col-lg-6">
+            <label class="form-label">Kategorie</label>
+            <input class="form-control" id="siF_category" placeholder="z.B. Telefon/Internet">
+          </div>
+          <div class="col-lg-6">
+            <label class="form-label">Kontierung (Konto)</label>
+            <input class="form-control" id="siF_account" placeholder="z.B. 4920">
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label">Tax-Key</label>
+            <input class="form-control" id="siF_tax_key" placeholder="z.B. V19">
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label">Projekt</label>
+            <input class="form-control" id="siF_project" placeholder="optional">
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label">Kostenstelle</label>
+            <input class="form-control" id="siF_cost_center" placeholder="optional">
+          </div>
+          <div class="col-lg-6">
+            <label class="form-label">Tags</label>
+            <input class="form-control" id="siF_tags" placeholder="z.B. laufend, marketing">
+          </div>
+          <div class="col-lg-6">
+            <label class="form-label">Zahlungsart</label>
+            <input class="form-control" id="siF_payment_method" placeholder="z.B. Überweisung">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Beschreibung</label>
+            <input class="form-control" id="siF_description" placeholder="z.B. Februar Rechnung">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Notizen</label>
+            <textarea class="form-control" id="siF_notes" rows="3" placeholder="Prüfhinweise, interne Notizen…"></textarea>
+          </div>
+
+          <div class="col-12">
+            <div class="border-top pt-3">
+              <div class="fw-semibold mb-2">Custom Fields (branchenneutral)</div>
+              <div class="row g-2" id="siCustomFields"></div>
+              <div class="small text-muted mt-2">Custom Fields konfigurierst du unter: Workspace → Einstellungen → Custom Fields.</div>
+            </div>
+          </div>
+        </div>
+        <div class="small mt-2" id="siModalMsg"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button type="button" class="btn btn-primary" id="siModalSave">Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Import from Inbox -->
+<div class="modal fade" id="siImportModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-0">Import aus Beleg‑Inbox</h5>
+          <div class="small text-muted">Erstellt eine <b>Entwurf</b>-Eingangsrechnung (keine Verbindlichkeit, bis du freigibst).</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-8">
+            <label class="form-label">Suche</label>
+            <input class="form-control" id="siImpSearch" placeholder="Partner, Titel…">
+          </div>
+          <div class="col-4">
+            <button class="btn btn-outline-secondary w-100" id="siImpReload">Neu laden</button>
+          </div>
+        </div>
+        <div class="list-group" id="siImpList"></div>
+        <div class="small mt-2" id="siImpMsg"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.CSRF_TOKEN = "{{ csrf_token }}";
+</script>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const csrf = window.CSRF_TOKEN;
+  const initialSelected = Number('{{ selected_invoice_id|default("") }}' || 0) || null;
+
+  const state = {
+    rows: [],
+    selectedId: initialSelected,
+    defs: [],
+    current: null,
+    custom: {},
+    importRows: [],
+  };
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) {
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  };
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok || j.ok === false) {
+      const err = j.error || `HTTP ${r.status}`;
+      const e = new Error(err);
+      e.status = r.status;
+      e.payload = j;
+      throw e;
+    }
+    return j;
+  };
+
+  const fmtMoney = (v, cur='EUR') => {
+    try { return new Intl.NumberFormat('de-DE', { style:'currency', currency: cur || 'EUR' }).format(Number(v||0)); }
+    catch { return `${Number(v||0).toFixed(2)} ${cur||'EUR'}`; }
+  };
+  const dt = (iso) => iso ? String(iso).slice(0,10) : '';
+
+  function badgeAp(st){
+    st = String(st||'').toLowerCase();
+    if(st==='draft') return '<span class="badge text-bg-secondary">entwurf</span>';
+    if(st==='in_review') return '<span class="badge text-bg-warning">prüfung</span>';
+    if(st==='approved') return '<span class="badge text-bg-success">freigabe</span>';
+    if(st==='rejected') return '<span class="badge text-bg-danger">abgelehnt</span>';
+    if(st==='cancelled') return '<span class="badge text-bg-dark">storniert</span>';
+    return `<span class="badge text-bg-secondary">${esc(st||'—')}</span>`;
+  }
+  function badgePay(st){
+    st = String(st||'').toLowerCase();
+    if(st==='open') return '<span class="badge text-bg-primary">offen</span>';
+    if(st==='partial') return '<span class="badge text-bg-info">teil</span>';
+    if(st==='paid') return '<span class="badge text-bg-success">bezahlt</span>';
+    if(st==='canceled') return '<span class="badge text-bg-dark">storniert</span>';
+    if(st==='draft') return '<span class="badge text-bg-secondary">draft</span>';
+    return `<span class="badge text-bg-secondary">${esc(st||'—')}</span>`;
+  }
+
+  function updateKpis(k){
+    $('#siKpiTotal').textContent = String(Number(k?.total||0));
+    $('#siKpiDraft').textContent = String(Number(k?.draft||0));
+    $('#siKpiReview').textContent = String(Number(k?.in_review||0));
+    $('#siKpiApproved').textContent = String(Number(k?.approved||0));
+    $('#siKpiOpen').textContent = String(Number(k?.open||0));
+    $('#siKpiOverdue').textContent = String(Number(k?.overdue||0));
+  }
+
+  function selected(){
+    return state.rows.find(x => Number(x.id) === Number(state.selectedId)) || null;
+  }
+
+  function renderList(){
+    const box = $('#siList');
+    if(!box) return;
+    if(!state.rows.length){
+      box.innerHTML = '';
+      $('#siListMsg').textContent = 'Keine Eingangsrechnungen – klicke „Neu“ oder importiere aus der Beleg‑Inbox.';
+      return;
+    }
+    $('#siListMsg').textContent = '';
+    box.innerHTML = state.rows.map(r => {
+      const active = Number(r.id) === Number(state.selectedId);
+      const dup = Number(r.duplicate_count||0) > 0 ? `<span class="badge text-bg-danger ms-1" title="Mögliche Duplikate">dup</span>` : '';
+      const ov = r.is_overdue ? `<span class="badge text-bg-danger ms-1" title="Überfällig"><i class="bi bi-exclamation-triangle"></i></span>` : '';
+      return `
+        <button type="button" class="list-group-item list-group-item-action ${active?'active':''}" data-id="${r.id}">
+          <div class="d-flex justify-content-between gap-2">
+            <div class="text-truncate">
+              <div class="fw-semibold text-truncate">${esc(r.supplier_name || '—')}</div>
+              <div class="small text-truncate">${esc(r.invoice_number || '—')} · ${esc(dt(r.invoice_date)||'')}</div>
+              <div class="small">${badgeAp(r.ap_state)} ${badgePay(r.status)}${dup}${ov}</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-semibold">${esc(fmtMoney(r.gross_amount||0, r.currency||'EUR'))}</div>
+              <div class="small text-muted">fällig: ${esc(dt(r.due_date)||'—')}</div>
+              <div class="small text-muted">bez.: ${esc(fmtMoney(r.amount_paid||0, r.currency||'EUR'))}</div>
+            </div>
+          </div>
+        </button>
+      `;
+    }).join('');
+    box.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => {
+      state.selectedId = Number(b.dataset.id);
+      renderList();
+      await loadDetail();
+    }));
+  }
+
+  function cfInput(def, value){
+    const k = def.field_key;
+    const id = `cf_${k}`;
+    const label = def.label || k;
+    const t = (def.field_type || 'text').toLowerCase();
+    const dv = (value ?? def.default_value ?? '');
+    const req = def.is_required && def.is_active;
+    const help = def.help_text || '';
+
+    if(t === 'checkbox'){
+      const checked = (dv === true) || String(dv).toLowerCase() in {'1':1,'true':1,'yes':1,'on':1,'ja':1};
+      return `
+        <div class="col-md-6">
+          <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" id="${id}" ${checked?'checked':''}>
+            <label class="form-check-label" for="${id}">${esc(label)}${req?' *':''}</label>
+          </div>
+          ${help?`<div class="form-text">${esc(help)}</div>`:''}
+        </div>
+      `;
+    }
+
+    if(t === 'textarea'){
+      return `
+        <div class="col-12">
+          <label class="form-label" for="${id}">${esc(label)}${req?' *':''}</label>
+          <textarea class="form-control" id="${id}" rows="3" placeholder="${esc(def.placeholder||'')}">${esc(dv)}</textarea>
+          ${help?`<div class="form-text">${esc(help)}</div>`:''}
+        </div>
+      `;
+    }
+
+    if(t === 'select'){
+      const opts = Array.isArray(def.options_json) ? def.options_json : [];
+      return `
+        <div class="col-md-6">
+          <label class="form-label" for="${id}">${esc(label)}${req?' *':''}</label>
+          <select class="form-select" id="${id}">
+            <option value="">—</option>
+            ${opts.map(o => `<option value="${esc(o)}" ${(String(dv)===String(o))?'selected':''}>${esc(o)}</option>`).join('')}
+          </select>
+          ${help?`<div class="form-text">${esc(help)}</div>`:''}
+        </div>
+      `;
+    }
+
+    const itype = t === 'date' ? 'date' : (t === 'number' ? 'number' : 'text');
+    return `
+      <div class="col-md-6">
+        <label class="form-label" for="${id}">${esc(label)}${req?' *':''}</label>
+        <input class="form-control" id="${id}" type="${itype}" value="${esc(t==='date' ? (String(dv||'').slice(0,10)) : dv)}" placeholder="${esc(def.placeholder||'')}">
+        ${help?`<div class="form-text">${esc(help)}</div>`:''}
+      </div>
+    `;
+  }
+
+  function collectCustomFields(){
+    const out = {};
+    for(const d of state.defs || []){
+      const k = d.field_key;
+      const el = document.getElementById(`cf_${k}`);
+      if(!el) continue;
+      const t = (d.field_type || 'text').toLowerCase();
+      if(t === 'checkbox') out[k] = !!el.checked;
+      else out[k] = (el.value ?? '').toString();
+    }
+    return out;
+  }
+
+  function detailHtml(d){
+    if(!d) return '<div class="text-muted">—</div>';
+    const inv = d.invoice || {};
+    const doc = d.document;
+    const dups = Array.isArray(d.duplicates) ? d.duplicates : [];
+    const evs = Array.isArray(d.events) ? d.events : [];
+    const apState = (d.ap?.state || inv.ap_state || '').toLowerCase();
+
+    const docBlock = doc ? `
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <div class="fw-semibold">Dokument</div>
+          <div class="small text-muted">${esc(doc.title || doc.doc_type || 'Beleg')} · ${esc(doc.partner_name || '')}</div>
+        </div>
+        <div class="d-flex gap-2">
+          ${doc.view_url?`<a class="btn btn-sm btn-outline-secondary" target="_blank" href="${esc(doc.view_url)}"><i class="bi bi-eye"></i> View</a>`:''}
+          ${doc.download_url?`<a class="btn btn-sm btn-outline-secondary" target="_blank" href="${esc(doc.download_url)}"><i class="bi bi-download"></i> Download</a>`:''}
+        </div>
+      </div>
+    ` : '<div class="text-muted small">Kein Dokument verknüpft. (Optional: über Beleg‑Inbox importieren oder Document-ID speichern.)</div>';
+
+    const dupBlock = dups.length ? `
+      <div class="alert alert-danger mt-3">
+        <div class="fw-semibold"><i class="bi bi-exclamation-triangle"></i> Mögliche Duplikate</div>
+        <div class="small">Gleiche Lieferant+Rechnungsnummer gefunden:</div>
+        <ul class="small mb-0">
+          ${dups.slice(0,6).map(x => `<li>#${x.id} · ${esc(x.supplier_name)} · ${esc(x.invoice_number)} · ${esc(dt(x.invoice_date))} · ${esc(fmtMoney(x.gross_amount||0, inv.currency||'EUR'))} ${x.hint?`<span class="text-muted">(${esc(x.hint)})</span>`:''}</li>`).join('')}
+        </ul>
+      </div>
+    ` : '';
+
+    const evBlock = evs.length ? `
+      <div class="mt-3">
+        <div class="fw-semibold mb-2">Workflow / Historie</div>
+        <div class="list-group">
+          ${evs.slice(0,12).map(x => `
+            <div class="list-group-item">
+              <div class="d-flex justify-content-between flex-wrap gap-2">
+                <div class="fw-semibold">${esc(x.action || 'note')}</div>
+                <div class="small text-muted">${esc(dt(x.created_at) || '')}</div>
+              </div>
+              <div class="small text-muted">${esc(x.actor || '')}</div>
+              ${x.note?`<div class="small">${esc(x.note)}</div>`:''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    return `
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <div class="fw-semibold fs-5">${esc(inv.supplier_name || '—')}</div>
+              <div class="small text-muted">${esc(inv.invoice_number || '—')} · ${esc(dt(inv.invoice_date)||'')}</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-semibold fs-5">${esc(fmtMoney(inv.gross_amount||0, inv.currency||'EUR'))}</div>
+              <div class="small">${badgeAp(apState)} ${badgePay(inv.status)}</div>
+            </div>
+          </div>
+
+          <div class="row g-2 mt-2">
+            <div class="col-sm-6"><div class="small text-muted">Fällig</div><div class="fw-semibold">${esc(dt(inv.due_date)||'—')}</div></div>
+            <div class="col-sm-6"><div class="small text-muted">Bezahlt</div><div class="fw-semibold">${esc(fmtMoney(inv.amount_paid||0, inv.currency||'EUR'))}</div></div>
+            <div class="col-sm-6"><div class="small text-muted">Kategorie</div><div>${esc(inv.category||'—')}</div></div>
+            <div class="col-sm-6"><div class="small text-muted">Projekt/KST</div><div>${esc(inv.project||'—')} · ${esc(inv.cost_center||'—')}</div></div>
+            <div class="col-sm-6"><div class="small text-muted">Konto/Tax</div><div>${esc(inv.account_konto||'—')} · ${esc(inv.tax_key||'—')}</div></div>
+            <div class="col-sm-6"><div class="small text-muted">Zahlungsart</div><div>${esc(inv.payment_method||'—')}</div></div>
+          </div>
+
+          <div class="mt-3">
+            <div class="fw-semibold mb-1">Beschreibung</div>
+            <div class="small">${esc(inv.description||'')}</div>
+            ${inv.notes?`<div class="mt-2"><div class="fw-semibold mb-1">Notizen</div><div class="small">${esc(inv.notes)}</div></div>`:''}
+          </div>
+
+          ${dupBlock}
+          ${evBlock}
+        </div>
+
+        <div class="col-lg-5">
+          <div class="border rounded p-3">
+            ${docBlock}
+          </div>
+          <div class="border rounded p-3 mt-3">
+            <div class="fw-semibold mb-2">Actions</div>
+            <div class="d-grid gap-2">
+              <button class="btn btn-outline-secondary" id="siEditBtn"><i class="bi bi-pencil"></i> Bearbeiten</button>
+              <button class="btn btn-outline-secondary" id="siRestoreDraftBtn"><i class="bi bi-arrow-counterclockwise"></i> Zurück auf Entwurf</button>
+              <button class="btn btn-outline-danger" id="siCancelBtn"><i class="bi bi-trash"></i> Stornieren</button>
+            </div>
+            <div class="small text-muted mt-2">Freigabe erzeugt automatisch eine Verbindlichkeit (Payables) – Entwurf/Prüfung nicht.</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadDefs(){
+    try{
+      const j = await apiGet('/api/settings/custom-fields?entity_type=expense');
+      state.defs = Array.isArray(j.definitions) ? j.definitions : [];
+    }catch{ state.defs = []; }
+  }
+
+  async function loadList(){
+    const q = encodeURIComponent($('#siSearch').value || '');
+    const st = encodeURIComponent($('#siStatus').value || 'all');
+    const due = encodeURIComponent($('#siDue').value || 'all');
+    const sort = encodeURIComponent($('#siSort').value || 'due_asc');
+    const j = await apiGet(`/api/purchases/supplier-invoices/list?q=${q}&status=${st}&due=${due}&sort=${sort}`);
+    state.rows = Array.isArray(j.rows) ? j.rows : [];
+    updateKpis(j.kpis || {});
+    // if nothing selected, select first
+    if(!state.selectedId && state.rows.length){ state.selectedId = Number(state.rows[0].id); }
+    renderList();
+  }
+
+  async function loadDetail(){
+    const row = selected();
+    const dbox = $('#siDetail');
+    if(!row){
+      state.current = null;
+      dbox.innerHTML = '<div class="text-muted">Keine Auswahl.</div>';
+      setButtons(false);
+      return;
+    }
+    dbox.innerHTML = '<div class="text-muted">Lade…</div>';
+    const j = await apiGet(`/api/purchases/supplier-invoices/detail?id=${encodeURIComponent(row.id)}`);
+    state.current = j;
+    dbox.innerHTML = detailHtml(j);
+    wireDetailButtons();
+    setButtons(true);
+  }
+
+  function setButtons(enabled){
+    ['siSaveBtn','siReviewBtn','siApproveBtn','siRejectBtn'].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.disabled = !enabled;
+    });
+  }
+
+  function wireDetailButtons(){
+    const editBtn = document.getElementById('siEditBtn');
+    if(editBtn){ editBtn.onclick = () => openModalForEdit(); }
+    const cancelBtn = document.getElementById('siCancelBtn');
+    if(cancelBtn){ cancelBtn.onclick = () => doAction('cancel'); }
+    const restoreBtn = document.getElementById('siRestoreDraftBtn');
+    if(restoreBtn){ restoreBtn.onclick = () => doAction('restore_draft'); }
+  }
+
+  async function doAction(action){
+    const row = selected();
+    if(!row) return;
+    const note = prompt('Notiz (optional):') || '';
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('id', String(row.id));
+    fd.append('action', action);
+    fd.append('note', note);
+    try{
+      await apiPost('/api/purchases/supplier-invoices/action', fd);
+      await reloadAll();
+    }catch(e){
+      alert(e.message || 'Aktion fehlgeschlagen');
+    }
+  }
+
+  function openModalForNew(){
+    state.modalId = 0;
+    $('#siModalTitle').textContent = 'Neue Eingangsrechnung';
+    $('#siF_supplier_name').value = '';
+    $('#siF_invoice_number').value = '';
+    $('#siF_invoice_date').value = '';
+    $('#siF_due_date').value = '';
+    $('#siF_terms').value = '14';
+    $('#siF_gross').value = '';
+    $('#siF_vat_rate').value = '19';
+    $('#siF_currency').value = 'EUR';
+    $('#siF_category').value = '';
+    $('#siF_account').value = '';
+    $('#siF_tax_key').value = '';
+    $('#siF_project').value = '';
+    $('#siF_cost_center').value = '';
+    $('#siF_tags').value = '';
+    $('#siF_payment_method').value = 'Überweisung';
+    $('#siF_description').value = '';
+    $('#siF_notes').value = '';
+    renderModalCustomFields({});
+    setModalMsg('','');
+    new bootstrap.Modal($('#siModal')).show();
+  }
+
+  function openModalForEdit(){
+    const d = state.current;
+    if(!d) return;
+    const inv = d.invoice || {};
+    state.modalId = Number(inv.id);
+    $('#siModalTitle').textContent = `Bearbeiten · #${inv.id}`;
+    $('#siF_supplier_name').value = inv.supplier_name || '';
+    $('#siF_invoice_number').value = inv.invoice_number || '';
+    $('#siF_invoice_date').value = dt(inv.invoice_date) || '';
+    $('#siF_due_date').value = dt(inv.due_date) || '';
+    $('#siF_terms').value = String(inv.payment_terms_days ?? '');
+    $('#siF_gross').value = String(inv.gross_amount ?? '');
+    $('#siF_vat_rate').value = String(inv.vat_rate ?? '');
+    $('#siF_currency').value = inv.currency || 'EUR';
+    $('#siF_category').value = inv.category || '';
+    $('#siF_account').value = inv.account_konto || '';
+    $('#siF_tax_key').value = inv.tax_key || '';
+    $('#siF_project').value = inv.project || '';
+    $('#siF_cost_center').value = inv.cost_center || '';
+    $('#siF_tags').value = inv.tags || '';
+    $('#siF_payment_method').value = inv.payment_method || '';
+    $('#siF_description').value = inv.description || '';
+    $('#siF_notes').value = inv.notes || '';
+    renderModalCustomFields(d.custom_fields || {});
+    setModalMsg('','');
+    new bootstrap.Modal($('#siModal')).show();
+  }
+
+  function renderModalCustomFields(values){
+    const box = $('#siCustomFields');
+    if(!box) return;
+    if(!state.defs.length){
+      box.innerHTML = '<div class="text-muted small">Keine Custom Fields definiert.</div>';
+      return;
+    }
+    box.innerHTML = state.defs.filter(d => d.is_active).sort((a,b)=>(Number(a.sort_order||0)-Number(b.sort_order||0))).map(d => cfInput(d, values?.[d.field_key])).join('');
+  }
+
+  function setModalMsg(txt, ok=true){
+    const el = $('#siModalMsg');
+    if(!el) return;
+    el.textContent = txt || '';
+    el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger');
+  }
+
+  async function modalSave(){
+    const fd = new FormData();
+    fd.append('csrf_token', csrf);
+    if(state.modalId) fd.append('id', String(state.modalId));
+    fd.append('supplier_name', $('#siF_supplier_name').value || '');
+    fd.append('invoice_number', $('#siF_invoice_number').value || '');
+    fd.append('invoice_date', $('#siF_invoice_date').value || '');
+    fd.append('due_date', $('#siF_due_date').value || '');
+    fd.append('payment_terms_days', $('#siF_terms').value || '');
+    fd.append('gross_amount', $('#siF_gross').value || '');
+    fd.append('vat_rate', $('#siF_vat_rate').value || '');
+    fd.append('currency', $('#siF_currency').value || 'EUR');
+    fd.append('category', $('#siF_category').value || '');
+    fd.append('account_konto', $('#siF_account').value || '');
+    fd.append('tax_key', $('#siF_tax_key').value || '');
+    fd.append('project', $('#siF_project').value || '');
+    fd.append('cost_center', $('#siF_cost_center').value || '');
+    fd.append('tags', $('#siF_tags').value || '');
+    fd.append('payment_method', $('#siF_payment_method').value || '');
+    fd.append('description', $('#siF_description').value || '');
+    fd.append('notes', $('#siF_notes').value || '');
+    fd.append('custom_fields_json', JSON.stringify(collectCustomFields() || {}));
+
+    try{
+      const j = await apiPost('/api/purchases/supplier-invoices/upsert', fd);
+      setModalMsg('Gespeichert.', true);
+      // select saved
+      state.selectedId = Number(j.id);
+      // close modal
+      bootstrap.Modal.getInstance($('#siModal')).hide();
+      await reloadAll(true);
+    }catch(e){
+      setModalMsg(e.message || 'Speichern fehlgeschlagen', false);
+    }
+  }
+
+  async function reloadAll(keepSelection=false){
+    const prev = keepSelection ? state.selectedId : null;
+    await loadList();
+    if(prev) state.selectedId = prev;
+    renderList();
+    await loadDetail();
+  }
+
+  // Top buttons
+  $('#siReload').addEventListener('click', () => reloadAll(true));
+  $('#siNewBtn').addEventListener('click', openModalForNew);
+  $('#siModalSave').addEventListener('click', modalSave);
+
+  // List filters
+  ['siSearch','siStatus','siDue','siSort'].forEach(id => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.addEventListener('input', () => loadList());
+    el.addEventListener('change', () => loadList());
+  });
+
+  // Header action buttons
+  $('#siSaveBtn').addEventListener('click', openModalForEdit);
+  $('#siReviewBtn').addEventListener('click', () => doAction('submit_review'));
+  $('#siApproveBtn').addEventListener('click', () => doAction('approve'));
+  $('#siRejectBtn').addEventListener('click', () => doAction('reject'));
+
+  // Import modal
+  const importModal = new bootstrap.Modal($('#siImportModal'));
+  $('#siImportBtn').addEventListener('click', async () => {
+    try{
+      await loadImportCandidates();
+      importModal.show();
+    }catch(e){
+      alert(e.message || 'Import nicht verfügbar');
+    }
+  });
+  $('#siImpReload').addEventListener('click', () => loadImportCandidates());
+  $('#siImpSearch').addEventListener('input', () => renderImportList());
+
+  async function loadImportCandidates(){
+    const j = await apiGet('/api/purchases/supplier-invoices/inbox-candidates');
+    state.importRows = Array.isArray(j.rows) ? j.rows : [];
+    renderImportList();
+  }
+  function renderImportList(){
+    const q = ($('#siImpSearch').value||'').toLowerCase().trim();
+    const box = $('#siImpList');
+    const msg = $('#siImpMsg');
+    const rows = state.importRows.filter(r => !q || (`${r.partner_name||''} ${r.title||''}`.toLowerCase().includes(q)));
+    if(!rows.length){
+      box.innerHTML = '';
+      msg.textContent = 'Keine offenen Belege in der Inbox.';
+      return;
+    }
+    msg.textContent = '';
+    box.innerHTML = rows.map(r => `
+      <div class="list-group-item">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div class="text-truncate">
+            <div class="fw-semibold text-truncate">${esc(r.partner_name||'—')}</div>
+            <div class="small text-truncate">${esc(r.title||'—')}</div>
+            <div class="small text-muted">${esc(dt(r.doc_date)||'')} · ${esc(fmtMoney(r.total_gross||0, r.currency||'EUR'))}</div>
+          </div>
+          <div class="d-flex gap-2">
+            ${r.view_url?`<a class="btn btn-sm btn-outline-secondary" target="_blank" href="${esc(r.view_url)}"><i class="bi bi-eye"></i></a>`:''}
+            <button class="btn btn-sm btn-primary" data-import="${r.item_id}">Import</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    box.querySelectorAll('[data-import]').forEach(b => b.addEventListener('click', async () => {
+      const itemId = Number(b.dataset.import);
+      const fd = new FormData();
+      fd.append('csrf_token', csrf);
+      fd.append('item_id', String(itemId));
+      try{
+        const j = await apiPost('/api/purchases/supplier-invoices/create-from-inbox', fd);
+        importModal.hide();
+        state.selectedId = Number(j.expense_id);
+        await reloadAll(true);
+      }catch(e){
+        alert(e.message || 'Import fehlgeschlagen');
+      }
+    }));
+  }
+
+  (async () => {
+    try{
+      await loadDefs();
+      await loadList();
+      renderList();
+      await loadDetail();
+    }catch(e){
+      console.error(e);
+      $('#siListMsg').textContent = e.message || 'Fehler beim Laden.';
+    }
+  })();
+})();
+</script>
+{% endblock %}

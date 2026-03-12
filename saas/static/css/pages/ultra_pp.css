@@ -1,0 +1,313 @@
+/* =====================================================
+   Ultra++ Pack (3D + Split Panes + HUD + Demo + Liquid)
+   Pure UI layer — no business logic.
+   ===================================================== */
+
+/* Extra canvases: keep behind content */
+#vcShader,
+#vcFluid,
+#vc3dScene{
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+  transform: translate3d(0,0,0);
+}
+
+#vcFluid{ opacity: .50; mix-blend-mode: screen; }
+#vc3dScene{ opacity: .56; mix-blend-mode: screen; }
+
+#vcShader{ opacity: .46; mix-blend-mode: screen; }
+
+/* Endlevel look (only when user explicitly chooses Ultra) */
+body.app[data-power="high"] #vcFluid{ opacity: .62; }
+body.app[data-power="max"] #vcFluid{ opacity: .70; }
+body.app[data-power="high"] #vc3dScene{ opacity: .70; }
+body.app[data-power="max"] #vc3dScene{ opacity: .78; }
+
+body.app[data-power="high"] #vcShader{ opacity: .60; }
+body.app[data-power="max"] #vcShader{ opacity: .76; }
+
+/* Ensure content remains above fx layers */
+body.app > *:not(#vcBg):not(#vcShader):not(#vcFluid):not(#vc3dScene){ position: relative; z-index: 2; }
+
+/* Respect Performance mode */
+body.app[data-power="low"] #vcFluid,
+body.app[data-power="low"] #vc3dScene{ display:none; }
+body.app[data-power="low"] #vcShader{ opacity: .22; mix-blend-mode: multiply; }
+
+/* =====================================================
+   Split panes (terminal-style)
+   ===================================================== */
+
+.split-root{
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.split-pane{ min-width: 0; }
+
+/* Enabled only when body[data-layout="split"] */
+body.app[data-layout="split"] .split-root{
+  grid-template-columns: 1fr 10px var(--split-secondary, 380px);
+}
+
+.split-resizer{
+  display: none;
+}
+
+body.app[data-layout="split"] .split-resizer{
+  display: block;
+  width: 10px;
+  cursor: col-resize;
+  position: relative;
+  z-index: 6;
+}
+
+body.app[data-layout="split"] .split-resizer::before{
+  content:"";
+  position:absolute;
+  left: 50%;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+  opacity: .9;
+}
+
+body.app[data-layout="split"] .split-secondary{
+  display:block;
+}
+
+.split-secondary{
+  display:none;
+  position: sticky;
+  top: calc(var(--nav-h, 56px) + 16px);
+  height: calc(100vh - var(--nav-h, 56px) - 32px);
+  overflow: auto;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 86%, transparent),
+    color-mix(in srgb, var(--panel2) 86%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: 0 16px 80px rgba(0,0,0,.48);
+  backdrop-filter: blur(14px);
+}
+
+.split-secondary .inspector-head{
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 88%, transparent),
+    color-mix(in srgb, var(--panel) 66%, transparent)
+  );
+  backdrop-filter: blur(14px);
+}
+
+.inspector-tabs{
+  display:flex;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.inspector-tab{
+  flex: 1;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-size: .84rem;
+  transition: transform .18s var(--ease-out), background .18s var(--ease-out);
+}
+
+.inspector-tab:hover{ transform: translateY(-1px); }
+.inspector-tab.active{
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accent) 16%, var(--panel2)),
+    color-mix(in srgb, var(--accent2) 14%, var(--panel2))
+  );
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+}
+
+.inspector-body{ padding: 12px 14px 16px; }
+
+.kbd{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--panel2) 78%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: .78rem;
+  letter-spacing: .02em;
+}
+
+/* =====================================================
+   HUD (Shortcuts) overlay
+   ===================================================== */
+
+.kmu-hud,
+.kmu-demo{
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s var(--ease-out);
+}
+
+.kmu-hud.is-open,
+.kmu-demo.is-open{
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.kmu-hud .hud-backdrop,
+.kmu-demo .demo-backdrop{
+  position:absolute;
+  inset:0;
+  background: rgba(0,0,0,.62);
+  backdrop-filter: blur(10px);
+}
+
+.hud-panel,
+.demo-panel{
+  position: relative;
+  width: min(820px, calc(100vw - 26px));
+  border-radius: var(--radius-xl);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 92%, transparent),
+    color-mix(in srgb, var(--panel2) 92%, transparent)
+  );
+  box-shadow: 0 26px 120px rgba(0,0,0,.62);
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+}
+
+.hud-head,
+.demo-head{
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 12px;
+}
+
+.hud-title,
+.demo-title{ font-weight: 700; letter-spacing: -0.02em; }
+.hud-body,
+.demo-body{ padding: 14px 18px 16px; }
+
+.hud-grid{
+  display:grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 12px;
+}
+@media (max-width: 720px){ .hud-grid{ grid-template-columns: 1fr; } }
+
+.hud-item{
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel2) 78%, transparent);
+  padding: 12px 12px;
+}
+.hud-item .label{ color: var(--muted); font-size: .86rem; }
+.hud-item .desc{ margin-top: 6px; font-size: .94rem; }
+
+/* =====================================================
+   Demo spotlight + target
+   ===================================================== */
+.demo-spot{
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3999;
+}
+
+.demo-target{
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent),
+              0 0 60px color-mix(in srgb, var(--accent2) 16%, transparent);
+  border-radius: 14px;
+}
+
+/* =====================================================
+   Toasts
+   ===================================================== */
+
+.kmu-toast-stack{
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 4200;
+  display:flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.kmu-toast{
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 92%, transparent),
+    color-mix(in srgb, var(--panel2) 92%, transparent)
+  );
+  box-shadow: 0 18px 80px rgba(0,0,0,.55);
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+}
+
+.kmu-toast .t-head{
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  padding: 12px 12px 8px;
+}
+.kmu-toast .t-icon{
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display:grid;
+  place-items:center;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel2));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+}
+.kmu-toast.is-danger .t-icon{ background: color-mix(in srgb, #ef4444 12%, var(--panel2)); border-color: color-mix(in srgb, #ef4444 26%, var(--border)); }
+.kmu-toast.is-warning .t-icon{ background: color-mix(in srgb, #f59e0b 12%, var(--panel2)); border-color: color-mix(in srgb, #f59e0b 26%, var(--border)); }
+.kmu-toast.is-success .t-icon{ background: color-mix(in srgb, #22c55e 12%, var(--panel2)); border-color: color-mix(in srgb, #22c55e 26%, var(--border)); }
+
+.kmu-toast .t-title{ font-weight: 650; }
+.kmu-toast .t-close{ margin-left:auto; }
+.kmu-toast .t-body{ padding: 0 12px 12px 56px; color: var(--text); }
+
+.kmu-toast .t-progress{
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  transform-origin: left;
+}
+
+/* =====================================================
+   Ultra++ toggles / helpers
+   ===================================================== */
+
+.ultra-toggle-row{ display:flex; align-items:center; justify-content:space-between; gap: 10px; }
+.ultra-toggle-row .small{ color: var(--muted); }
+

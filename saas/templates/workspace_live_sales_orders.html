@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Aufträge{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Aufträge</h1>
+    <div class="text-muted">Kompletter Auftrags-Workflow zwischen Angebot und Rechnung, inklusive Teilfakturierung.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='sales/quotes') }}"><i class="bi bi-file-earmark-text me-1"></i>Angebote</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_page', page_code='sales/credit-notes') }}"><i class="bi bi-arrow-counterclockwise me-1"></i>Gutschriften</a>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Aufträge gesamt</div><div class="display-6">{{ counts.total }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Offen / Teilfakturiert</div><div class="display-6">{{ counts.open + counts.partial_invoiced }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Auftragsvolumen</div><div class="h3 mb-0">{{ gross_total_fmt }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Noch nicht fakturiert</div><div class="h3 mb-0">{{ open_total_fmt }}</div></div></div></div>
+</div>
+<form class="card rounded-4 mb-3" method="get">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-md-6"><label class="form-label small text-muted">Suche</label><input class="form-control" name="q" value="{{ filters.q }}" placeholder="Auftragsnr., Kunde, Referenz"></div>
+    <div class="col-md-3"><label class="form-label small text-muted">Status</label><select class="form-select" name="status">{% for s,l in [('all','Alle'),('draft','Entwurf'),('open','Offen'),('partial_invoiced','Teilfakturiert'),('invoiced','Voll fakturiert'),('completed','Abgeschlossen'),('cancelled','Storniert')] %}<option value="{{ s }}" {% if filters.status==s %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-3 d-grid"><button class="btn btn-neo" type="submit"><i class="bi bi-search me-1"></i>Filtern</button></div>
+  </div>
+</form>
+<div class="card rounded-4">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0">
+        <thead><tr><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Volumen</th><th>Fakturiert</th><th>Rest</th><th>Fortschritt</th><th></th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td><div class="fw-semibold">{{ r.order_no }}</div><div class="text-muted small">{{ r.order_date }}</div></td>
+            <td>{{ r.customer_name }}</td>
+            <td><span class="badge text-bg-secondary">{{ r.status }}</span></td>
+            <td>{{ r.gross_total_fmt }}</td>
+            <td>{{ r.invoiced_total_fmt }}</td>
+            <td>{{ r.remaining_total_fmt }}</td>
+            <td style="min-width:160px;"><div class="progress" role="progressbar" aria-valuenow="{{ r.progress_pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ r.progress_pct }}%">{{ r.progress_pct }}%</div></div></td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-info" href="{{ url_for('main.sales_order_detail', order_id=r.id) }}"><i class="bi bi-box-arrow-up-right me-1"></i>Öffnen</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-5">Noch keine Aufträge vorhanden. Lege sie direkt aus Angeboten an.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+{% block title %}Automationen · Wiederkehrende Jobs{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Automationen</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2"><i class="bi bi-repeat"></i>Wiederkehrende Jobs</h2>
+      <div class="text-muted small">Recurring Expenses + Recurring Income (Abos) · Run now / Run due · optional Worker job.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.workspace_page', page_code='automation/workflow-logs') }}"><i class="bi bi-journal-text me-1"></i>Logs</a>
+      <button class="btn btn-outline-secondary btn-sm" id="rcReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+      <button class="btn btn-neo btn-sm" id="rcRunDue"><i class="bi bi-lightning-charge me-1"></i>Run due (Income)</button>
+      <button class="btn btn-neo btn-sm" id="rcQueue"><i class="bi bi-cpu me-1"></i>Queue Worker</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2"><i class="bi bi-receipt me-1"></i>Recurring Expenses</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th style="width:120px">Next</th>
+                  <th style="width:110px">Betrag</th>
+                  <th style="width:90px">Active</th>
+                  <th style="width:140px" class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="expBody"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="small text-muted">API: <code>/api/expense/recurring</code> · run_now pro Regel.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2"><i class="bi bi-cash-stack me-1"></i>Recurring Income</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th style="width:120px">Next</th>
+                  <th style="width:110px">Betrag</th>
+                  <th style="width:90px">Active</th>
+                  <th style="width:140px" class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="incBody"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="small text-muted">API: <code>/api/finance/recurring_income/*</code> · run_due erzeugt alle fälligen Vorkommnisse.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">Output</div>
+          <div id="rcOut" class="text-muted small">Bereit.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+  const expBody = document.getElementById('expBody');
+  const incBody = document.getElementById('incBody');
+  const out = document.getElementById('rcOut');
+
+  function esc(s){ return (''+(s??'')).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+  async function api(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error||'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function load(){
+    out.textContent = 'Lade…';
+    // expenses
+    try{
+      const r = await fetch('/api/expense/recurring', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      const rows = (j.rules||[]);
+      expBody.innerHTML = rows.length ? rows.map(x=>{
+        const active = x.active ? '<span class="badge text-bg-success">on</span>' : '<span class="badge text-bg-secondary">off</span>';
+        return `<tr>
+          <td><div class="fw-semibold">${esc(x.name||'')}</div><div class="text-muted small">${esc(x.supplier_name||'')}</div></td>
+          <td><span class="text-muted small">${esc(x.next_run_date||'')}</span></td>
+          <td><code>${(x.amount_gross||0).toFixed(2)}</code></td>
+          <td>${active}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-secondary" data-exp-run="${x.id}"><i class="bi bi-play-fill"></i></button>
+            <button class="btn btn-sm btn-outline-secondary" data-exp-toggle="${x.id}"><i class="bi bi-toggle2-on"></i></button>
+            <button class="btn btn-sm btn-outline-danger" data-exp-del="${x.id}"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="5" class="text-muted small">Keine Regeln.</td></tr>';
+    }catch(e){ expBody.innerHTML = '<tr><td colspan="5" class="text-danger small">'+esc(e.message||'Fehler')+'</td></tr>'; }
+
+    // income
+    try{
+      const r = await fetch('/api/finance/recurring_income/list', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      const rows = (j.rules||[]);
+      incBody.innerHTML = rows.length ? rows.map(x=>{
+        const active = x.active ? '<span class="badge text-bg-success">on</span>' : '<span class="badge text-bg-secondary">off</span>';
+        return `<tr>
+          <td><div class="fw-semibold">${esc(x.name||'')}</div><div class="text-muted small">${esc(x.mode||'')}</div></td>
+          <td><span class="text-muted small">${esc(x.next_run_date||'')}</span></td>
+          <td><code>${(x.amount_gross||0).toFixed(2)}</code></td>
+          <td>${active}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-secondary" data-inc-run="${x.id}"><i class="bi bi-play-fill"></i></button>
+            <button class="btn btn-sm btn-outline-secondary" data-inc-toggle="${x.id}"><i class="bi bi-toggle2-on"></i></button>
+            <button class="btn btn-sm btn-outline-danger" data-inc-del="${x.id}"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="5" class="text-muted small">Keine Regeln.</td></tr>';
+    }catch(e){ incBody.innerHTML = '<tr><td colspan="5" class="text-danger small">'+esc(e.message||'Fehler')+'</td></tr>'; }
+
+    out.textContent = 'Bereit.';
+  }
+
+  async function runExpense(id){
+    out.textContent = 'Run expense…';
+    try{
+      const j = await api('/api/expense/recurring/run_now', {id:String(id)});
+      out.innerHTML = '<div class="alert alert-success">Expense erstellt: #'+esc(String(j.expense_id||''))+'</div>';
+      await load();
+    }catch(e){ out.innerHTML = '<div class="alert alert-danger">'+esc(e.message||'Fehler')+'</div>'; }
+  }
+
+  async function toggleExpense(id){
+    try{ await api('/api/expense/recurring/toggle', {id:String(id)}); await load(); }catch(e){ alert(e.message||'Fehler'); }
+  }
+  async function deleteExpense(id){
+    if(!confirm('Regel löschen?')) return;
+    try{ await api('/api/expense/recurring/delete', {id:String(id)}); await load(); }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function runIncome(id){
+    out.textContent = 'Run income…';
+    try{
+      const j = await api('/api/finance/recurring_income/run_now', {id:String(id)});
+      out.innerHTML = '<div class="alert alert-success">Ok. next_run_date: '+esc(j.next_run_date||'')+'</div>';
+      await load();
+    }catch(e){ out.innerHTML = '<div class="alert alert-danger">'+esc(e.message||'Fehler')+'</div>'; }
+  }
+  async function toggleIncome(id){
+    try{ await api('/api/finance/recurring_income/toggle', {id:String(id)}); await load(); }catch(e){ alert(e.message||'Fehler'); }
+  }
+  async function deleteIncome(id){
+    if(!confirm('Regel löschen?')) return;
+    try{ await api('/api/finance/recurring_income/delete', {id:String(id)}); await load(); }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  async function runDueIncome(){
+    out.textContent = 'Run due…';
+    try{
+      const j = await api('/api/finance/recurring_income/run_due', {});
+      out.innerHTML = '<div class="alert alert-success">Created invoices: '+esc(String(j.created_invoices||0))+' · incomes: '+esc(String(j.created_incomes||0))+'</div>';
+      await load();
+    }catch(e){ out.innerHTML = '<div class="alert alert-danger">'+esc(e.message||'Fehler')+'</div>'; }
+  }
+
+  async function queueWorker(){
+    try{
+      const j = await api('/api/automation/jobs/queue', {kind:'recurring_due'});
+      alert('Queued job: '+(j.job_id||''));
+    }catch(e){ alert(e.message||'Fehler'); }
+  }
+
+  expBody.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button');
+    if(!b) return;
+    if(b.dataset.expRun) return runExpense(b.dataset.expRun);
+    if(b.dataset.expToggle) return toggleExpense(b.dataset.expToggle);
+    if(b.dataset.expDel) return deleteExpense(b.dataset.expDel);
+  });
+  incBody.addEventListener('click', (ev)=>{
+    const b = ev.target.closest('button');
+    if(!b) return;
+    if(b.dataset.incRun) return runIncome(b.dataset.incRun);
+    if(b.dataset.incToggle) return toggleIncome(b.dataset.incToggle);
+    if(b.dataset.incDel) return deleteIncome(b.dataset.incDel);
+  });
+
+  document.getElementById('rcReload')?.addEventListener('click', load);
+  document.getElementById('rcRunDue')?.addEventListener('click', runDueIncome);
+  document.getElementById('rcQueue')?.addEventListener('click', queueWorker);
+
+  load();
+})();
+</script>
+{% endblock %}

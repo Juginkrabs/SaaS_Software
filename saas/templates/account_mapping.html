@@ -1,0 +1,436 @@
+{% extends 'base.html' %}
+{% block title %}Konten‑Mapping (SKR){% endblock %}
+{% block content %}
+
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <h2 class="mb-1">Konten‑Mapping (SKR03 / SKR04)</h2>
+      <div class="text-muted small">
+        Lege Default‑Konten, Gegenkonten und Steuerschlüssel fest – damit Buchungen konsistent sind und DATEV‑Exporte sauber beim Steuerberater ankommen.
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.money') }}"><i class="bi bi-cash-coin"></i> Geld</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.tax_center') }}"><i class="bi bi-percent"></i> Steuern</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.period_closing') }}"><i class="bi bi-check2-circle"></i> Abschluss</a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-4">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">Aktiver Kontenrahmen</div>
+              <div class="small text-muted">Wird als Default bei Buchungen/Exports verwendet.</div>
+            </div>
+            <span class="badge text-bg-secondary" id="activeSkrBadge">—</span>
+          </div>
+
+          <div class="mt-3">
+            <label class="form-label">SKR wählen</label>
+            <select class="form-select" id="skrSelect">
+              <option value="SKR03">SKR03</option>
+              <option value="SKR04">SKR04</option>
+            </select>
+            <div class="d-grid mt-2">
+              <button class="btn btn-primary" id="skrSave"><i class="bi bi-check2-circle"></i> Als aktiv setzen</button>
+            </div>
+            <div class="small mt-2" id="skrMsg"></div>
+          </div>
+
+          <hr class="my-3">
+
+          <div class="fw-semibold">Vorschläge</div>
+          <div class="small text-muted">Erkannt aus deinen vorhandenen Daten (Kategorien/Typen). Klick → Regel anlegen.</div>
+
+          <div class="mt-2">
+            <div class="small text-muted mb-1">Ausgaben‑Kategorien</div>
+            <div class="d-flex flex-wrap gap-2" id="suggExpense"></div>
+          </div>
+
+          <div class="mt-3">
+            <div class="small text-muted mb-1">Einnahmen‑Typen</div>
+            <div class="d-flex flex-wrap gap-2" id="suggIncome"></div>
+          </div>
+
+          <div class="mt-3">
+            <div class="small text-muted mb-1">Fallback Defaults</div>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-neo-outline" type="button" data-new-default="default_expense">Default Ausgaben</button>
+              <button class="btn btn-sm btn-neo-outline" type="button" data-new-default="default_income">Default Einnahmen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 rounded-4 mt-3">
+        <div class="card-body">
+          <div class="fw-semibold">Hinweise</div>
+          <ul class="small text-muted mt-2 mb-0">
+            <li>Regeln greifen nur, wenn in der Ausgabe/Einnahme kein Konto gesetzt ist.</li>
+            <li>Du kannst weiterhin pro Beleg überschreiben (z.B. Sonderfälle).</li>
+            <li>Steuerschlüssel ist optional – hilft aber bei DATEV‑Importen enorm.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-8">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <div class="fw-semibold">Mapping‑Regeln</div>
+            <div class="small text-muted">Klick auf eine Zeile → bearbeiten. Änderungen werden sofort aktiv.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-primary btn-sm" id="btnNew"><i class="bi bi-plus-lg"></i> Neue Regel</button>
+            <button class="btn btn-outline-secondary btn-sm" id="btnReload"><i class="bi bi-arrow-repeat"></i> Aktualisieren</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Typ</th>
+                  <th>Wert</th>
+                  <th>SKR</th>
+                  <th>Konto</th>
+                  <th>Gegenkonto</th>
+                  <th>St‑Schl.</th>
+                  <th class="text-end">Aktion</th>
+                </tr>
+              </thead>
+              <tbody id="mapRows"></tbody>
+            </table>
+          </div>
+          <div class="small text-muted" id="mapMsg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: upsert mapping -->
+<div class="modal fade" id="mapModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="mapModalTitle">Regel</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+      </div>
+      <div class="modal-body">
+        <form id="mapForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="mapId">
+
+          <div class="col-md-4">
+            <label class="form-label">Typ</label>
+            <select class="form-select" name="scope_type" id="scopeType">
+              <option value="expense_category">Ausgaben‑Kategorie</option>
+              <option value="income_type">Einnahmen‑Typ</option>
+              <option value="default_expense">Default Ausgaben</option>
+              <option value="default_income">Default Einnahmen</option>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Wert</label>
+            <input class="form-control" name="scope_value" id="scopeValue" placeholder="z.B. Telefon/Internet oder * (bei Default)">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">SKR</label>
+            <select class="form-select" name="skr" id="mapSkr">
+              <option value="SKR03">SKR03</option>
+              <option value="SKR04">SKR04</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Konto</label>
+            <input class="form-control" name="konto" id="konto" placeholder="z.B. 4980">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Gegenkonto</label>
+            <input class="form-control" name="gegenkonto" id="gegenkonto" placeholder="z.B. 1200 (Bank) / 1600 (Verb.)">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Steuerschlüssel</label>
+            <input class="form-control" name="tax_key" id="taxKey" placeholder="optional">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Notiz</label>
+            <input class="form-control" name="note" id="note" placeholder="optional">
+          </div>
+
+          <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+            <div class="small" id="formMsg"></div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-danger" id="btnDelete" style="display:none"><i class="bi bi-trash"></i> Löschen</button>
+              <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i> Speichern</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.CSRF_TOKEN = "{{ csrf_token }}";
+  window.USER_PLAN = "{{ (user.plan or 'basic') }}";
+</script>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const csrf = window.CSRF_TOKEN;
+
+  const apiGet = async (url) => {
+    const r = await fetch(url, { credentials:'same-origin' });
+    let j = {}; try{ j = await r.json(); }catch{}
+    if(!r.ok || j.ok === false){ throw new Error(j.error || `HTTP ${r.status}`); }
+    return j;
+  };
+
+  const apiPost = async (url, fd) => {
+    const r = await fetch(url, { method:'POST', body:fd, credentials:'same-origin' });
+    let j = {}; try{ j = await r.json(); }catch{}
+    if(!r.ok || j.ok === false){ throw new Error(j.error || `HTTP ${r.status}`); }
+    return j;
+  };
+
+  const mapTypeLabel = (t) => ({
+    'expense_category':'Ausgaben‑Kategorie',
+    'income_type':'Einnahmen‑Typ',
+    'default_expense':'Default Ausgaben',
+    'default_income':'Default Einnahmen'
+  }[t] || t);
+
+  function setMsg(el, txt, ok=true){
+    const e = (typeof el === 'string') ? $(el) : el;
+    if(!e) return;
+    e.textContent = txt || '';
+    e.className = 'small ' + (ok ? 'text-success' : 'text-danger');
+  }
+
+  let activeSkr = 'SKR03';
+  let mappings = [];
+
+  async function loadActiveSkr(){
+    try{
+      const j = await apiGet('/api/finance/skr/get');
+      activeSkr = (j.skr || 'SKR03').toUpperCase();
+    }catch{
+      activeSkr = 'SKR03';
+    }
+    $('#skrSelect').value = activeSkr;
+    $('#activeSkrBadge').textContent = activeSkr;
+  }
+
+  async function loadSuggestions(){
+    try{
+      const j = await apiGet('/api/finance/account_mapping/suggestions');
+      const exp = (j.expense_categories || []);
+      const inc = (j.income_types || []);
+
+      const mkBtn = (txt, onClick) => {
+        const b = document.createElement('button');
+        b.className = 'btn btn-sm btn-neo-outline';
+        b.type = 'button';
+        b.textContent = txt;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      const expWrap = $('#suggExpense');
+      expWrap.innerHTML = '';
+      if(exp.length === 0){
+        const s = document.createElement('span');
+        s.className = 'small text-muted';
+        s.textContent = 'Keine Kategorien erkannt.';
+        expWrap.appendChild(s);
+      }
+      exp.forEach(c => expWrap.appendChild(mkBtn(c, ()=>openNew({scope_type:'expense_category', scope_value:c, skr: activeSkr}))));
+
+      const incWrap = $('#suggIncome');
+      incWrap.innerHTML = '';
+      if(inc.length === 0){
+        const s = document.createElement('span');
+        s.className = 'small text-muted';
+        s.textContent = 'Keine Typen erkannt.';
+        incWrap.appendChild(s);
+      }
+      inc.forEach(t => incWrap.appendChild(mkBtn(t, ()=>openNew({scope_type:'income_type', scope_value:t, skr: activeSkr}))));
+
+      document.querySelectorAll('[data-new-default]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = btn.getAttribute('data-new-default');
+          openNew({scope_type: st, scope_value:'*', skr: activeSkr});
+        });
+      });
+    }catch(e){
+      // ignore
+    }
+  }
+
+  function renderRows(){
+    const tb = $('#mapRows');
+    tb.innerHTML = '';
+
+    if(mappings.length === 0){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="7" class="text-muted small">Noch keine Regeln. Lege oben eine Regel an oder nutze Vorschläge.</td>`;
+      tb.appendChild(tr);
+      return;
+    }
+
+    for(const r of mappings){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="badge text-bg-secondary">${mapTypeLabel(r.scope_type)}</span></td>
+        <td>${(r.scope_value || '').replace(/</g,'&lt;')}</td>
+        <td><span class="badge text-bg-dark">${r.skr}</span></td>
+        <td class="font-monospace">${r.konto || ''}</td>
+        <td class="font-monospace">${r.gegenkonto || ''}</td>
+        <td class="font-monospace">${r.tax_key || ''}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-primary" type="button" data-edit="${r.id}"><i class="bi bi-pencil"></i></button>
+        </td>
+      `;
+      tb.appendChild(tr);
+    }
+
+    tb.querySelectorAll('[data-edit]').forEach(b => {
+      b.addEventListener('click', () => {
+        const id = Number(b.getAttribute('data-edit')||0);
+        const row = mappings.find(x => Number(x.id) === id);
+        if(row) openEdit(row);
+      });
+    });
+  }
+
+  async function loadMappings(){
+    setMsg('#mapMsg', 'Lade Regeln…', true);
+    try{
+      const j = await apiGet(`/api/finance/account_mapping/list?skr=${encodeURIComponent(activeSkr)}`);
+      mappings = (j.mappings || []);
+      renderRows();
+      setMsg('#mapMsg', `${mappings.length} Regel(n) geladen.`, true);
+    }catch(e){
+      mappings = [];
+      renderRows();
+      setMsg('#mapMsg', e.message || 'Fehler', false);
+    }
+  }
+
+  const modalEl = $('#mapModal');
+  const modal = new bootstrap.Modal(modalEl);
+
+  function openNew(prefill={}){
+    $('#mapModalTitle').textContent = 'Neue Regel';
+    $('#mapId').value = '';
+    $('#scopeType').value = prefill.scope_type || 'expense_category';
+    $('#scopeValue').value = prefill.scope_value || '';
+    $('#mapSkr').value = (prefill.skr || activeSkr);
+
+    // sensible defaults
+    const st = $('#scopeType').value;
+    if(st === 'income_type' || st === 'default_income'){
+      $('#konto').value = prefill.konto || (activeSkr === 'SKR04' ? '4400' : '8400');
+      $('#gegenkonto').value = prefill.gegenkonto || (activeSkr === 'SKR04' ? '1800' : '1200');
+    } else {
+      $('#konto').value = prefill.konto || (activeSkr === 'SKR04' ? '6300' : '4980');
+      $('#gegenkonto').value = prefill.gegenkonto || (activeSkr === 'SKR04' ? '1800' : '1200');
+    }
+
+    $('#taxKey').value = prefill.tax_key || '';
+    $('#note').value = prefill.note || '';
+    $('#btnDelete').style.display = 'none';
+    setMsg('#formMsg', '', true);
+    modal.show();
+  }
+
+  function openEdit(row){
+    $('#mapModalTitle').textContent = 'Regel bearbeiten';
+    $('#mapId').value = row.id;
+    $('#scopeType').value = row.scope_type || 'expense_category';
+    $('#scopeValue').value = row.scope_value || '';
+    $('#mapSkr').value = row.skr || activeSkr;
+    $('#konto').value = row.konto || '';
+    $('#gegenkonto').value = row.gegenkonto || '';
+    $('#taxKey').value = row.tax_key || '';
+    $('#note').value = row.note || '';
+    $('#btnDelete').style.display = 'inline-block';
+    setMsg('#formMsg', '', true);
+    modal.show();
+  }
+
+  $('#btnNew').addEventListener('click', () => openNew({scope_type:'expense_category', scope_value:'', skr: activeSkr}));
+  $('#btnReload').addEventListener('click', () => loadMappings());
+
+  $('#scopeType').addEventListener('change', () => {
+    const st = $('#scopeType').value;
+    if(st === 'default_expense' || st === 'default_income'){
+      if(!$('#scopeValue').value.trim()) $('#scopeValue').value = '*';
+    }
+  });
+
+  $('#mapForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try{
+      const j = await apiPost('/api/finance/account_mapping/upsert', fd);
+      setMsg('#formMsg', 'Gespeichert.', true);
+      await loadMappings();
+      setTimeout(()=>{ try{ modal.hide(); }catch{} }, 350);
+    }catch(err){
+      setMsg('#formMsg', err.message || 'Fehler', false);
+    }
+  });
+
+  $('#btnDelete').addEventListener('click', async () => {
+    const id = Number($('#mapId').value||0);
+    if(!id) return;
+    if(!confirm('Regel wirklich löschen?')) return;
+    const fd = new FormData();
+    fd.set('csrf_token', csrf);
+    fd.set('id', String(id));
+    try{
+      await apiPost('/api/finance/account_mapping/delete', fd);
+      await loadMappings();
+      modal.hide();
+    }catch(e){
+      setMsg('#formMsg', e.message || 'Fehler', false);
+    }
+  });
+
+  $('#skrSave').addEventListener('click', async () => {
+    const skr = ($('#skrSelect').value || 'SKR03').toUpperCase();
+    const fd = new FormData();
+    fd.set('csrf_token', csrf);
+    fd.set('skr', skr);
+    try{
+      await apiPost('/api/finance/skr/set', fd);
+      activeSkr = skr;
+      $('#activeSkrBadge').textContent = activeSkr;
+      setMsg('#skrMsg', 'Aktiver Kontenrahmen gespeichert.', true);
+      await loadMappings();
+    }catch(e){
+      setMsg('#skrMsg', e.message || 'Fehler', false);
+    }
+  });
+
+  // init
+  (async () => {
+    await loadActiveSkr();
+    await loadSuggestions();
+    await loadMappings();
+  })();
+})();
+</script>
+
+{% endblock %}

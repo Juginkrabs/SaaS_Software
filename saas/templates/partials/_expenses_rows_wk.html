@@ -1,0 +1,36 @@
+{% for r in rows %}
+                  {% set gross = (r.gross_amount or 0) %}
+                  {% set paid = (r.amount_paid or 0) %}
+                  {% set open_amt = gross - paid %}
+                  {% set st = (r.status or ("paid" if r.paid else "open")) %}
+                  <tr class="wk-row"
+                      data-id="{{ r.id }}"
+                      data-status="{{ st }}"
+                      data-duedate="{{ r.due_date.isoformat() if r.due_date else '' }}"
+                      data-hasdoc="{{ 1 if r.document_id else 0 }}"
+                      data-haskonto="{{ 1 if (r.account_konto or '') else 0 }}"
+                      data-open="{{ open_amt if open_amt>0 else 0 }}"
+                      data-text="{{ (r.supplier_name ~ ' ' ~ (r.invoice_number or '') ~ ' ' ~ (r.description or '')) | lower }}">
+                    <td><input class="form-check-input wk-one" type="checkbox" value="{{ r.id }}"></td>
+                    <td class="text-muted small">{{ (r.invoice_date.isoformat() if r.invoice_date else (r.created_at.date().isoformat() if r.created_at else "")) }}</td>
+                    <td>
+                      <div class="fw-semibold">{{ r.supplier_name }}</div>
+                      <div class="small text-muted">{{ r.invoice_number }}</div>
+                    </td>
+                    <td>
+                      {% if st == 'paid' %}
+                        <span class="badge text-bg-success">Bezahlt</span>
+                      {% elif st == 'partial' %}
+                        <span class="badge text-bg-warning">Teil</span>
+                      {% elif st == 'draft' %}
+                        <span class="badge text-bg-secondary">Entwurf</span>
+                      {% elif st == 'canceled' %}
+                        <span class="badge text-bg-dark">Storno</span>
+                      {% else %}
+                        <span class="badge text-bg-primary">Offen</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end">{{ "%.2f"|format(open_amt if open_amt>0 else 0) }} €</td>
+                    <td class="text-end"><button class="btn btn-sm btn-outline-primary" type="button" onclick="workspaceOpen({{ r.id }})">▶</button></td>
+                  </tr>
+                  {% endfor %}

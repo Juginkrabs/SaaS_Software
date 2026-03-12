@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Individuelle Reports{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Reporting · Builder</div>
+    <h1 class="h3 mb-1">Individuelle Reports</h1>
+    <div class="text-muted">Flexibler Report Builder für Umsatz, Kosten, Projekte, offene Posten und Verträge – mit Gruppierung, Kennzahl und CSV-Export.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_live_reports_profit', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end','')) }}"><i class="bi bi-bar-chart me-1"></i>Gewinn / Marge</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.workspace_export_reports_custom_csv', preset=period.preset, start=request.args.get('start',''), end=request.args.get('end',''), dataset=filters.dataset, group_by=filters.group_by, metric=filters.metric, q=filters.q) }}"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+  </div>
+</div>
+
+<form class="card rounded-4 mb-4" method="get">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-md-2"><label class="form-label small text-muted">Zeitraum</label><select class="form-select" name="preset">{% for value,label in [('month','Monat'),('quarter','Quartal'),('ytd','YTD'),('12m','Letzte 12 Monate'),('year','Kalenderjahr'),('custom','Benutzerdefiniert')] %}<option value="{{ value }}" {% if period.preset==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Start</label><input class="form-control" type="date" name="start" value="{{ request.args.get('start','') }}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Ende</label><input class="form-control" type="date" name="end" value="{{ request.args.get('end','') }}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Datensatz</label><select class="form-select" name="dataset">{% for value,label in [('revenue','Umsatz'),('costs','Kosten'),('projects','Projekte'),('open_items','Offene Posten'),('contracts','Verträge')] %}<option value="{{ value }}" {% if filters.dataset==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small text-muted">Gruppierung</label><input class="form-control" name="group_by" value="{{ filters.group_by }}" placeholder="month, customer, project ..."></div>
+    <div class="col-md-1"><label class="form-label small text-muted">Metrik</label><input class="form-control" name="metric" value="{{ filters.metric }}" placeholder="net"></div>
+    <div class="col-md-1"><label class="form-label small text-muted">Suche</label><input class="form-control" name="q" value="{{ filters.q }}"></div>
+  </div>
+  <div class="card-footer bg-transparent d-flex justify-content-between flex-wrap gap-2">
+    <div class="text-muted small">Beispiele Gruppierung: Umsatz = month/customer/project/channel · Kosten = month/category/supplier/project · Offene Posten = partner/type/status · Verträge = status/type/entity.</div>
+    <button class="btn btn-neo" type="submit"><i class="bi bi-sliders me-1"></i>Report bauen</button>
+  </div>
+</form>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Gruppen</div><div class="display-6">{{ data.summary.groups }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Records</div><div class="display-6">{{ data.summary.records }}</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Netto gesamt</div><div class="display-6">{{ '%.2f'|format(data.summary.net) }} €</div></div></div></div>
+  <div class="col-md-3"><div class="card rounded-4 h-100"><div class="card-body"><div class="text-muted small">Offen / Stunden</div><div class="display-6">{{ '%.2f'|format(data.summary.open_amount) }} €</div><div class="small text-muted">{{ '%.2f'|format(data.summary.hours) }} h</div></div></div></div>
+</div>
+
+<div class="card rounded-4">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h5 mb-0">Preview</h2>
+      <span class="text-muted small">Datensatz: {{ data.dataset }} · Gruppierung: {{ data.group_by }} · Kennzahl: {{ data.metric }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0">
+        <thead><tr>{% for head in data.headers %}<th {% if loop.index > 1 %}class="text-end"{% endif %}>{{ head }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in data.rows %}
+          <tr>
+            <td>{{ row.label }}</td>
+            <td class="text-end">{{ row.count }}</td>
+            <td class="text-end">{{ '%.2f'|format(row.net) }} €</td>
+            <td class="text-end">{{ '%.2f'|format(row.gross) }} €</td>
+            <td class="text-end">{{ '%.2f'|format(row.open_amount) }} €</td>
+            <td class="text-end">{{ '%.2f'|format(row.hours) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-5">Keine Daten gefunden. Passe Datensatz, Gruppierung oder Zeitraum an.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

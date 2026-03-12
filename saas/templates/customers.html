@@ -1,0 +1,1217 @@
+{% extends "base.html" %}
+{% block title %}Kunden{% endblock %}
+{% block content %}
+{% import "partials/_premium_ui.html" as ui %}
+<div class="premium-page-shell" data-premium-page="customers">
+{{ ui.page_hero(
+  'Kunden',
+  'Zentrale Kundenseite mit schneller Erfassung, Filtern, Exporten und direktem Einstieg in den Kunden-Workspace.',
+  actions=[
+    {'label':'CSV Export','href': url_for('api.export_customers'),'icon':'bi-download','variant':'outline'}
+  ],
+  eyebrow='CRM & Stammdaten',
+  badge=(total_count|string ~ ' sichtbar')
+) }}
+
+{{ ui.kpi_grid([
+  {'label':'Gesamtbestand','value': customers_summary.total, 'sub':'alle Kunden in deinem Bestand', 'icon':'bi-people'},
+  {'label':'Aktiv','value': customers_summary.active, 'sub': customers_summary.at_risk|string ~ ' gefährdet', 'icon':'bi-person-check','tone':'success'},
+  {'label':'B2B Kunden','value': customers_summary.b2b, 'sub': customers_summary.with_email|string ~ ' mit E-Mail', 'icon':'bi-building'},
+  {'label':'Neu in 30 Tagen','value': customers_summary.recent_30d, 'sub': overall_count|string ~ ' im aktuellen Scope', 'icon':'bi-stars','tone':'info'}
+], '4') }}
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card rounded-4 shadow-sm" id="list">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Neuer Kunde</div>
+            <div class="text-muted small">Schnell anlegen — Details später im Kunden‑Workspace ergänzen.</div>
+          </div>
+        </div>
+        <hr class="my-3">
+
+        <form id="customerForm" class="row g-2" method="post" action="{{ url_for('main.customers_create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="col-12">
+        <div class="form-section-title">Stammdaten</div>
+        <div class="form-section-sub">Kontaktdaten + Segmentierung (für Export & CRM).</div>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label small text-muted mb-1" for="cust_name">Name <span class="text-danger">*</span></label>
+        <input id="cust_name" class="form-control" name="name" placeholder="Firma oder Kontakt" required>
+        <div class="form-text">Wird in Listen, Exporten und Rechnungen angezeigt.</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-muted mb-1" for="cust_email">E-Mail</label>
+        <input id="cust_email" class="form-control" name="email" placeholder="name@firma.de">
+        <div class="form-text">Für Quick-Mail & Dokumente.</div>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1" for="cust_phone">Telefon</label>
+        <input id="cust_phone" class="form-control" name="phone" placeholder="+49 ...">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-muted mb-1" for="cust_tags">Tags</label>
+        <input id="cust_tags" class="form-control" name="tags" placeholder="z.B. VIP, Abo, B2B">
+        <div class="form-text">Komma-getrennt. Hilft beim Filtern.</div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label small text-muted mb-1" for="cust_address">Adresse</label>
+        <input id="cust_address" class="form-control" name="address" placeholder="Straße, PLZ Ort">
+      </div>
+      <div class="col-12">
+        <label class="form-label small text-muted mb-1" for="cust_notes">Notizen</label>
+        <textarea id="cust_notes" class="form-control" name="notes" placeholder="Interne Notizen" rows="2"></textarea>
+      </div>
+
+      <div class="col-12">
+        <button class="btn btn-sm btn-neo-outline" type="button" data-bs-toggle="collapse" data-bs-target="#custAdvanced" aria-expanded="false" aria-controls="custAdvanced">
+          <i class="bi bi-sliders2 me-1"></i> Mehr Stammdaten (optional)
+        </button>
+      </div>
+
+      <div class="collapse" id="custAdvanced">
+        <div class="row g-2 mt-1">
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Kundennr.</label>
+            <input class="form-control" name="customer_no" placeholder="z.B. DEB-10023">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select" name="customer_type">
+              <option value="b2b" selected>B2B</option>
+              <option value="b2c">B2C</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="status">
+              <option value="active" selected>Aktiv</option>
+              <option value="at_risk">Gefährdet</option>
+              <option value="inactive">Inaktiv</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Branche</label>
+            <input class="form-control" name="industry" placeholder="z.B. Bau, Gastro, IT">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Quelle</label>
+            <input class="form-control" name="source" placeholder="z.B. Empfehlung, Ads">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Rechtsform</label>
+            <input class="form-control" name="legal_form" placeholder="z.B. GmbH, e.K., GbR">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Website</label>
+            <input class="form-control" name="website" placeholder="https://...">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">USt-IdNr.</label>
+            <input class="form-control" name="vat_id" placeholder="DE...">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Land</label>
+            <input class="form-control" name="country" value="DE">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Sprache</label>
+            <input class="form-control" name="language" value="de">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" value="EUR">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Kontakt-Präferenz</label>
+            <input class="form-control" name="contact_pref" placeholder="z.B. Email">
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle me-1"></i>Kunde speichern</button>
+        <div class="text-muted small">Tipp: Nach dem Speichern öffnet sich automatisch der Kunden‑Workspace mit allen 13 Punkten.</div>
+      </div>
+    </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card rounded-4 shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <div>
+            <div class="fw-semibold">Kundenliste</div>
+            <div class="text-muted small">Geladen: <span id="customerLoadedCount">{{ rows|length }}</span> / <span id="customerTotalCount">{{ total_count }}</span> Einträge</div>
+          </div>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm w-auto" id="custStatusFilter" title="Status">
+              <option value="" {% if not status_f %}selected{% endif %}>Alle Status</option>
+              <option value="active" {% if status_f=='active' %}selected{% endif %}>Aktiv</option>
+              <option value="at_risk" {% if status_f=='at_risk' %}selected{% endif %}>Gefährdet</option>
+              <option value="inactive" {% if status_f=='inactive' %}selected{% endif %}>Inaktiv</option>
+            </select>
+            <select class="form-select form-select-sm w-auto" id="custTypeFilter" title="Typ">
+              <option value="" {% if not type_f %}selected{% endif %}>Alle Typen</option>
+              <option value="b2b" {% if type_f=='b2b' %}selected{% endif %}>B2B</option>
+              <option value="b2c" {% if type_f=='b2c' %}selected{% endif %}>B2C</option>
+            </select>
+            <select class="form-select form-select-sm w-auto" id="custSort" title="Sortierung">
+              <option value="created_at:desc" {% if sort=='created_at' and direction=='desc' %}selected{% endif %}>Neueste zuerst</option>
+              <option value="created_at:asc" {% if sort=='created_at' and direction=='asc' %}selected{% endif %}>Älteste zuerst</option>
+              <option value="name:asc" {% if sort=='name' and direction=='asc' %}selected{% endif %}>Name A→Z</option>
+              <option value="name:desc" {% if sort=='name' and direction=='desc' %}selected{% endif %}>Name Z→A</option>
+              <option value="status:asc" {% if sort=='status' and direction=='asc' %}selected{% endif %}>Status A→Z</option>
+              <option value="status:desc" {% if sort=='status' and direction=='desc' %}selected{% endif %}>Status Z→A</option>
+              <option value="updated_at:desc" {% if sort=='updated_at' and direction=='desc' %}selected{% endif %}>Zuletzt geändert</option>
+            </select>
+            <input class="form-control form-control-sm" style="min-width: 220px" id="tableFilter" placeholder="Suche/Filter…" value="{{ q|e }}" data-server-search="1" data-server-anchor="list">
+          </div>
+        </div>
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle" id="dataTable">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th class="d-none d-xl-table-cell">Status</th>
+            <th class="d-none d-xl-table-cell">Typ</th>
+            <th>E-Mail</th>
+            <th>Telefon</th>
+            <th>Tags</th>
+            <th class="text-end">Aktion</th>
+          </tr>
+        </thead>
+        <tbody id="customersBody">
+          {% include "partials/_customers_rows.html" %}
+        </tbody>
+      </table>
+          {% if total_count == 0 %}
+            <div class="text-muted small" id="customersEmpty">Noch keine Kunden.</div>
+          {% else %}
+            <div class="text-muted small d-none" id="customersEmpty">Noch keine Kunden.</div>
+          {% endif %}
+
+          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2" id="customersPager">
+            <div class="small text-muted">
+              <span class="me-2">Seite <span id="customersPage">{{ page }}</span></span>
+              <span class="me-2">pro Seite</span>
+              <select class="form-select form-select-sm d-inline-block" id="customersPerPage" style="width:auto; display:inline-block;">
+                <option value="25" {% if per_page==25 %}selected{% endif %}>25</option>
+                <option value="50" {% if per_page==50 %}selected{% endif %}>50</option>
+                <option value="100" {% if per_page==100 %}selected{% endif %}>100</option>
+                <option value="200" {% if per_page==200 %}selected{% endif %}>200</option>
+              </select>
+              {% if q %}
+                <span class="ms-2 badge text-bg-light border">Server-Suche: {{ q }}</span>
+              {% endif %}
+            </div>
+            <div class="d-flex gap-2">
+              {% if page > 1 %}
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.customers', page=page-1, per_page=per_page, q=q, status=status_f, type=type_f, sort=sort, dir=direction) }}#list"><i class="bi bi-arrow-left"></i> Zurück</a>
+              {% endif %}
+              {% if has_more %}
+                <button class="btn btn-sm btn-neo" type="button" id="btnLoadMoreCustomers"
+                        data-next-page="{{ page+1 }}" data-per-page="{{ per_page }}" data-q="{{ q|e }}" data-status="{{ status_f }}" data-type="{{ type_f }}" data-sort="{{ sort }}" data-dir="{{ direction }}" data-cursor="">
+                  <i class="bi bi-plus-circle me-1"></i>Mehr laden
+                </button>
+                <noscript>
+                  <a class="btn btn-sm btn-neo" href="{{ url_for('main.customers', page=page+1, per_page=per_page, q=q, status=status_f, type=type_f, sort=sort, dir=direction) }}#list">Mehr laden</a>
+                </noscript>
+              {% endif %}
+            </div>
+          </div>
+
+        </div>
+      </div
+    </div>
+  </div>
+</div>
+
+
+<!-- Customer Drawer (Premium CRM) -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="customerDrawer" aria-labelledby="customerDrawerLabel" style="width: min(980px, 96vw);">
+  <div class="offcanvas-header">
+    <div>
+      <div class="d-flex align-items-center gap-2">
+        <h5 class="offcanvas-title" id="customerDrawerLabel">Kunde</h5>
+        <span class="badge text-bg-light border" id="custHealthBadge">—</span>
+      </div>
+      <div class="text-muted small" id="custMetaLine">—</div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body p-0">
+    <div class="cust-workspace h-100">
+      <div class="cust-nav">
+        <div class="cust-nav-head">
+          <div class="fw-semibold">Navigation</div>
+          <div class="text-muted small">13 Punkte · klickbar</div>
+        </div>
+        <select class="form-select form-select-sm mt-2" id="custJump">
+          <option value="#pane-overview">1 · Überblick</option>
+          <option value="#pane-master">2 · Stammdaten</option>
+          <option value="#pane-contacts">3 · Kontakte</option>
+          <option value="#pane-addresses">4 · Adressen</option>
+          <option value="#pane-billing">5 · Abrechnung</option>
+          <option value="#pane-tax">6 · Steuer &amp; E‑Rechnung</option>
+          <option value="#pane-offers">7 · Angebote</option>
+          <option value="#pane-timeline">8 · Timeline</option>
+          <option value="#pane-docs">9 · Dokumente</option>
+          <option value="#pane-insights">10 · Insights</option>
+          <option value="#pane-automations">11 · Automationen</option>
+          <option value="#pane-portal">12 · Kundenportal</option>
+          <option value="#pane-audit">13 · Rechte &amp; Audit</option>
+        </select>
+
+        <div class="nav nav-pills flex-column gap-1 mt-3" id="custTabs" role="tablist" aria-orientation="vertical">
+          <button class="nav-link active" id="tab-overview" data-bs-toggle="pill" data-bs-target="#pane-overview" type="button" role="tab"><i class="bi bi-speedometer2 me-2"></i><span class="cust-nr">1</span>Überblick</button>
+          <button class="nav-link" id="tab-master" data-bs-toggle="pill" data-bs-target="#pane-master" type="button" role="tab"><i class="bi bi-card-list me-2"></i><span class="cust-nr">2</span>Stammdaten</button>
+          <button class="nav-link" id="tab-contacts" data-bs-toggle="pill" data-bs-target="#pane-contacts" type="button" role="tab"><i class="bi bi-people me-2"></i><span class="cust-nr">3</span>Kontakte</button>
+          <button class="nav-link" id="tab-addresses" data-bs-toggle="pill" data-bs-target="#pane-addresses" type="button" role="tab"><i class="bi bi-geo-alt me-2"></i><span class="cust-nr">4</span>Adressen</button>
+          <button class="nav-link" id="tab-billing" data-bs-toggle="pill" data-bs-target="#pane-billing" type="button" role="tab"><i class="bi bi-credit-card me-2"></i><span class="cust-nr">5</span>Abrechnung</button>
+          <button class="nav-link" id="tab-tax" data-bs-toggle="pill" data-bs-target="#pane-tax" type="button" role="tab"><i class="bi bi-receipt me-2"></i><span class="cust-nr">6</span>Steuer &amp; E‑Rechnung</button>
+          <div class="cust-nav-sep"></div>
+          <button class="nav-link" id="tab-offers" data-bs-toggle="pill" data-bs-target="#pane-offers" type="button" role="tab"><i class="bi bi-file-earmark-text me-2"></i><span class="cust-nr">7</span>Angebote</button>
+          <button class="nav-link" id="tab-timeline" data-bs-toggle="pill" data-bs-target="#pane-timeline" type="button" role="tab"><i class="bi bi-activity me-2"></i><span class="cust-nr">8</span>Timeline</button>
+          <button class="nav-link" id="tab-docs" data-bs-toggle="pill" data-bs-target="#pane-docs" type="button" role="tab"><i class="bi bi-paperclip me-2"></i><span class="cust-nr">9</span>Dokumente</button>
+          <div class="cust-nav-sep"></div>
+          <button class="nav-link" id="tab-insights" data-bs-toggle="pill" data-bs-target="#pane-insights" type="button" role="tab"><i class="bi bi-graph-up me-2"></i><span class="cust-nr">10</span>Insights</button>
+          <button class="nav-link" id="tab-automations" data-bs-toggle="pill" data-bs-target="#pane-automations" type="button" role="tab"><i class="bi bi-lightning-charge me-2"></i><span class="cust-nr">11</span>Automationen</button>
+          <button class="nav-link" id="tab-portal" data-bs-toggle="pill" data-bs-target="#pane-portal" type="button" role="tab"><i class="bi bi-door-open me-2"></i><span class="cust-nr">12</span>Kundenportal</button>
+          <button class="nav-link" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab"><i class="bi bi-shield-check me-2"></i><span class="cust-nr">13</span>Rechte &amp; Audit</button>
+        </div>
+      </div>
+
+      <div class="cust-content">
+        <div class="cust-topbar">
+          <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div>
+              <div class="fw-semibold" id="custSectionTitle">1 · Überblick</div>
+              <div class="text-muted small d-none d-lg-block" id="custSectionHint">Navigation bleibt sichtbar — du kannst jederzeit springen.</div>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Kunden-Navigation">
+              <button class="btn btn-neo-outline" type="button" onclick="custPrevTab()" title="Vorheriger Punkt"><i class="bi bi-chevron-up"></i></button>
+              <button class="btn btn-neo-outline" type="button" onclick="custScrollTop()" title="Nach oben"><i class="bi bi-arrow-up"></i></button>
+              <button class="btn btn-neo-outline" type="button" onclick="custNextTab()" title="Nächster Punkt"><i class="bi bi-chevron-down"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-content" id="custTabContent">
+      <!-- Overview -->
+      <div class="tab-pane fade show active" id="pane-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div class="row g-2">
+          <div class="col-6">
+            <div class="card rounded-4 shadow-sm">
+              <div class="card-body">
+                <div class="text-muted small">Offene Posten</div>
+                <div class="h4 mb-0" id="kpiOpenAmount">0,00</div>
+                <div class="small text-muted" id="kpiOpenCount">0 Vorgänge</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="card rounded-4 shadow-sm">
+              <div class="card-body">
+                <div class="text-muted small">Überfällig</div>
+                <div class="h4 mb-0" id="kpiOverdueAmount">0,00</div>
+                <div class="small text-muted" id="kpiOverdueCount">0 Vorgänge</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="card rounded-4 shadow-sm">
+              <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                  <div>
+                    <div class="text-muted small">Letzte Aktivität</div>
+                    <div class="fw-semibold" id="kpiLastActivity">—</div>
+                  </div>
+                  <div class="text-muted small">Auto-KPIs (OPOS/Belege)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card rounded-4 shadow-sm mt-2">
+          <div class="card-body">
+            <div class="fw-semibold">Letzte Dokumente</div>
+            <div class="text-muted small">Falls du Belege/OPOS nutzt, erscheinen sie hier automatisch.</div>
+            <div class="mt-2" id="recentDocs">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Master data -->
+      <div class="tab-pane fade" id="pane-master" role="tabpanel" aria-labelledby="tab-master">
+        <form id="custEditForm" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="id" id="edit_id">
+
+          <div class="col-12">
+            <div class="form-section-title">Stammdaten</div>
+            <div class="form-section-sub">Erweiterte Kundenfelder (Premium CRM).</div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Name</label>
+            <input class="form-control" name="name" id="edit_name" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">E-Mail</label>
+            <input class="form-control" name="email" id="edit_email">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Telefon</label>
+            <input class="form-control" name="phone" id="edit_phone">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Adresse</label>
+            <input class="form-control" name="address" id="edit_address">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <input class="form-control" name="tags" id="edit_tags">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kundennr.</label>
+            <input class="form-control" name="customer_no" id="edit_customer_no">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select" name="customer_type" id="edit_customer_type">
+              <option value="b2b">B2B</option>
+              <option value="b2c">B2C</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" name="status" id="edit_status">
+              <option value="active">Aktiv</option>
+              <option value="at_risk">Gefährdet</option>
+              <option value="inactive">Inaktiv</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Branche</label>
+            <input class="form-control" name="industry" id="edit_industry">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Quelle</label>
+            <input class="form-control" name="source" id="edit_source">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Rechtsform</label>
+            <input class="form-control" name="legal_form" id="edit_legal_form">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">USt-IdNr.</label>
+            <input class="form-control" name="vat_id" id="edit_vat_id" placeholder="DE...">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Website</label>
+            <input class="form-control" name="website" id="edit_website" placeholder="https://...">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Land</label>
+            <input class="form-control" name="country" id="edit_country">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" name="currency" id="edit_currency">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Sprache</label>
+            <input class="form-control" name="language" id="edit_language">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kontakt-Präferenz</label>
+            <input class="form-control" name="contact_pref" id="edit_contact_pref" placeholder="Email/Telefon/...">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" name="notes" id="edit_notes" rows="2"></textarea>
+          </div>
+
+          <div class="col-12 d-flex gap-2">
+            <button class="btn btn-neo" type="submit"><i class="bi bi-save2 me-1"></i>Speichern</button>
+            <button class="btn btn-neo-outline" type="button" onclick="refreshCustomer()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Contacts -->
+      <div class="tab-pane fade" id="pane-contacts" role="tabpanel" aria-labelledby="tab-contacts">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">Ansprechpartner</div>
+                <div class="text-muted small">Mehrere Kontakte pro Kunde (Buchhaltung, Einkauf, Entscheider …).</div>
+              </div>
+            </div>
+
+            <div class="mt-2" id="contactsList">—</div>
+
+            <hr class="my-3">
+
+            <form id="contactForm" class="row g-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="col-12">
+                <label class="form-label small text-muted mb-1">Name <span class="text-danger">*</span></label>
+                <input class="form-control" name="name" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Rolle</label>
+                <input class="form-control" name="role" placeholder="z.B. Buchhaltung">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Primär</label>
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" name="is_primary" id="contact_primary">
+                  <label class="form-check-label" for="contact_primary">Hauptkontakt</label>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">E-Mail</label>
+                <input class="form-control" name="email">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Telefon</label>
+                <input class="form-control" name="phone">
+              </div>
+              <div class="col-12">
+                <label class="form-label small text-muted mb-1">Notizen</label>
+                <input class="form-control" name="notes" placeholder="z.B. bevorzugt E-Mail, erreichbar 9-12">
+              </div>
+              <div class="col-12">
+                <button class="btn btn-neo" type="submit"><i class="bi bi-person-plus me-1"></i>Kontakt hinzufügen</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+      <!-- Addresses -->
+      <div class="tab-pane fade" id="pane-addresses" role="tabpanel" aria-labelledby="tab-addresses">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold">Adressen</div>
+                <div class="text-muted small">Rechnungs- und Lieferadressen pro Kunde (Default auswählbar).</div>
+              </div>
+            </div>
+
+            <div class="mt-2" id="addressesList">—</div>
+
+            <hr class="my-3">
+
+            <form id="addressForm" class="row g-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="col-md-5">
+                <label class="form-label small text-muted mb-1">Label</label>
+                <input class="form-control" name="label" placeholder="z.B. HQ, Lager, Baustelle">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Typ</label>
+                <select class="form-select" name="addr_type">
+                  <option value="billing" selected>Rechnung</option>
+                  <option value="shipping">Lieferung</option>
+                  <option value="other">Sonstiges</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Empfänger / z.Hd.</label>
+                <input class="form-control" name="recipient" placeholder="optional">
+              </div>
+
+              <div class="col-12">
+                <label class="form-label small text-muted mb-1">Adresse</label>
+                <input class="form-control" name="line1" placeholder="Straße, Hausnr.">
+              </div>
+              <div class="col-12">
+                <input class="form-control" name="line2" placeholder="Zusatz (optional)">
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">PLZ</label>
+                <input class="form-control" name="postal_code" placeholder="PLZ">
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small text-muted mb-1">Ort</label>
+                <input class="form-control" name="city" placeholder="Ort">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Land</label>
+                <input class="form-control" name="country" value="DE">
+              </div>
+
+              <div class="col-md-6">
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" name="is_default_billing" id="addr_def_bill">
+                  <label class="form-check-label" for="addr_def_bill">Default Rechnung</label>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" name="is_default_shipping" id="addr_def_ship">
+                  <label class="form-check-label" for="addr_def_ship">Default Lieferung</label>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label small text-muted mb-1">Notiz (optional)</label>
+                <input class="form-control" name="notes" placeholder="z.B. Tor 3, Annahme 8–12">
+              </div>
+
+              <div class="col-12">
+                <button class="btn btn-neo" type="submit"><i class="bi bi-plus-circle me-1"></i>Adresse hinzufügen</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Billing / Mahnwesen -->
+      <div class="tab-pane fade" id="pane-billing" role="tabpanel" aria-labelledby="tab-billing">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body">
+            <div class="fw-semibold">Zahlung &amp; Mahnwesen</div>
+            <div class="text-muted small">Zahlungsbedingungen, Skonto, Kreditlimit, Zahlungssperre, Mahnstufe.</div>
+
+            <form id="billingForm" class="row g-2 mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Zahlungsziel (Tage)</label>
+                <input class="form-control" type="number" name="payment_terms_days" id="bill_terms" value="14">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Skonto %</label>
+                <input class="form-control" type="number" step="0.01" name="discount_percent" id="bill_disc_pct" value="0">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Skonto Tage</label>
+                <input class="form-control" type="number" name="discount_days" id="bill_disc_days" value="0">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Zahlungsart bevorzugt</label>
+                <input class="form-control" name="payment_method" id="bill_method" placeholder="z.B. Überweisung, SEPA, PayPal">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Mahnung an (E‑Mail)</label>
+                <input class="form-control" name="reminder_email" id="bill_remail" placeholder="buchhaltung@kunde.de">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">IBAN (optional)</label>
+                <input class="form-control" name="iban" id="bill_iban" placeholder="DE…">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">BIC (optional)</label>
+                <input class="form-control" name="bic" id="bill_bic" placeholder="…">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">SEPA Mandat (Ref.)</label>
+                <input class="form-control" name="sepa_mandate_ref" id="bill_sepa_ref" placeholder="optional">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">SEPA gültig ab</label>
+                <input class="form-control" name="sepa_valid_from" id="bill_sepa_from" type="date">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Kreditlimit (optional)</label>
+                <input class="form-control" name="credit_limit" id="bill_credit" type="number" step="0.01" value="0">
+              </div>
+              <div class="col-md-6">
+                <div class="form-check form-switch mt-4">
+                  <input class="form-check-input" type="checkbox" role="switch" id="bill_hold" name="on_hold">
+                  <label class="form-check-label" for="bill_hold">Zahlungssperre / Risiko</label>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label small text-muted mb-1">Notiz</label>
+                <input class="form-control" name="notes" id="bill_notes" placeholder="z.B. nur per Mail, niemals telefonisch">
+              </div>
+
+              <div class="col-12 d-flex gap-2">
+                <button class="btn btn-neo" type="submit"><i class="bi bi-save2 me-1"></i>Speichern</button>
+                <button class="btn btn-neo-outline" type="button" onclick="bumpReminder()"><i class="bi bi-exclamation-circle me-1"></i>Mahnstufe +1</button>
+                <span class="ms-auto small text-muted mt-2">Aktuelle Stufe: <span class="fw-semibold" id="bill_stage">0</span></span>
+              </div>
+            </form>
+
+            <hr class="my-3">
+
+            <div class="fw-semibold">Offene Posten (OPOS)</div>
+            <div class="text-muted small">AR-Liste aus deinem Finanzmodul (falls genutzt). Aktionen können je nach Plan eingeschränkt sein.</div>
+
+            
+<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+  <select class="form-select form-select-sm w-auto" id="custOiStatus" title="Status">
+    <option value="open" selected>Offen</option>
+    <option value="">Alle</option>
+    <option value="paid">Bezahlt</option>
+    <option value="cancelled">Storniert</option>
+  </select>
+  <select class="form-select form-select-sm w-auto" id="custOiSort" title="Sortierung">
+    <option value="created_at:desc" selected>Neueste zuerst</option>
+    <option value="created_at:asc">Älteste zuerst</option>
+    <option value="due_date:asc">Fälligkeit (bald)</option>
+    <option value="due_date:desc">Fälligkeit (spät)</option>
+    <option value="amount_open:desc">Betrag (hoch)</option>
+    <option value="amount_open:asc">Betrag (niedrig)</option>
+    <option value="doc_no:asc">Beleg-Nr. A→Z</option>
+    <option value="doc_no:desc">Beleg-Nr. Z→A</option>
+  </select>
+  <select class="form-select form-select-sm w-auto" id="custOiPerPage" title="Pro Seite">
+    <option value="25">25</option>
+    <option value="50" selected>50</option>
+    <option value="100">100</option>
+    <option value="200">200</option>
+  </select>
+  <button class="btn btn-sm btn-neo-outline" type="button" id="custOiLoadMore">
+    <i class="bi bi-plus-lg me-1"></i>Mehr laden
+  </button>
+  <span class="ms-auto small text-muted" id="custOiInfo">—</span>
+</div>
+<div class="mt-2" id="openItemsList">—</div>
+
+            <div class="card rounded-4 shadow-sm mt-3">
+              <div class="card-body">
+                <div class="fw-semibold">Neuer offener Posten</div>
+                <div class="text-muted small">Schnell anlegen (Pro). Verknüpft automatisch mit diesem Kunden.</div>
+                <form id="openItemForm" class="row g-2 mt-2">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Beleg-Nr.</label>
+                    <input class="form-control" name="doc_no" placeholder="z.B. RE-1001">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Belegdatum</label>
+                    <input class="form-control" name="doc_date" type="date">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Fällig</label>
+                    <input class="form-control" name="due_date" type="date">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Betrag (Brutto)</label>
+                    <input class="form-control" name="amount_total" type="number" step="0.01" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Währung</label>
+                    <input class="form-control" name="currency" value="EUR">
+                  </div>
+                  <div class="col-12">
+                    <button class="btn btn-neo" type="submit"><i class="bi bi-plus-circle me-1"></i>OPOS anlegen</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <hr class="my-3">
+
+            <div class="fw-semibold">Rechnungen (Kurzliste)</div>
+            <div class="text-muted small">Zeigt Rechnungen aus Umsatz → Rechnungen, passend zum Kunden.</div>
+            
+<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+  <select class="form-select form-select-sm w-auto" id="custInvStatus" title="Status">
+    <option value="" selected>Alle Status</option>
+    <option value="open">Offen</option>
+    <option value="partial">Teilweise</option>
+    <option value="paid">Bezahlt</option>
+    <option value="draft">Entwurf</option>
+    <option value="cancelled">Storniert</option>
+  </select>
+  <select class="form-select form-select-sm w-auto" id="custInvTaxMode" title="Steuerfall">
+    <option value="" selected>Alle Steuerfälle</option>
+    <option value="standard">Standard</option>
+    <option value="small_business">Kleinunternehmer</option>
+    <option value="reverse_charge">Reverse Charge</option>
+    <option value="eu_b2b">EU B2B</option>
+    <option value="export">Ausfuhr</option>
+  </select>
+  <select class="form-select form-select-sm w-auto" id="custInvSort" title="Sortierung">
+    <option value="invoice_date:desc" selected>Rechnungsdatum (neu)</option>
+    <option value="invoice_date:asc">Rechnungsdatum (alt)</option>
+    <option value="due_date:asc">Fälligkeit (bald)</option>
+    <option value="due_date:desc">Fälligkeit (spät)</option>
+    <option value="gross_total:desc">Betrag (hoch)</option>
+    <option value="gross_total:asc">Betrag (niedrig)</option>
+    <option value="status:asc">Status A→Z</option>
+    <option value="status:desc">Status Z→A</option>
+    <option value="invoice_no:asc">Nr. A→Z</option>
+    <option value="invoice_no:desc">Nr. Z→A</option>
+    <option value="created_at:desc">Erstellt (neu)</option>
+    <option value="created_at:asc">Erstellt (alt)</option>
+  </select>
+  <select class="form-select form-select-sm w-auto" id="custInvPerPage" title="Pro Seite">
+    <option value="25">25</option>
+    <option value="50" selected>50</option>
+    <option value="100">100</option>
+    <option value="200">200</option>
+  </select>
+  <button class="btn btn-sm btn-neo-outline" type="button" id="custInvLoadMore">
+    <i class="bi bi-plus-lg me-1"></i>Mehr laden
+  </button>
+  <span class="ms-auto small text-muted" id="custInvInfo">—</span>
+</div>
+<div class="mt-2" id="invoiceList">—</div>
+
+            <hr class="my-3">
+            <div class="fw-semibold">Mahnhistorie (intern)</div>
+            <div class="text-muted small">Nur Log – Versand/Automationen kannst du später ankoppeln.</div>
+            <div class="mt-2" id="reminderHistory">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tax / E‑Invoice -->
+      <div class="tab-pane fade" id="pane-tax" role="tabpanel" aria-labelledby="tab-tax">
+        <div class="card rounded-4 shadow-sm">
+          <div class="card-body">
+            <div class="fw-semibold">Steuer &amp; E‑Rechnung Presets</div>
+            <div class="text-muted small">Defaults für neue Rechnungen: Steuerfall + XRechnung/ZUGFeRD Routing.</div>
+
+            <form id="taxForm" class="row g-2 mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Steuerfall (Default)</label>
+                <select class="form-select" name="tax_mode" id="tax_mode">
+                  <option value="standard" selected>Standard (19%/7%)</option>
+                  <option value="small_business">Kleinunternehmer</option>
+                  <option value="reverse_charge">Reverse Charge</option>
+                  <option value="eu_b2b">EU B2B</option>
+                  <option value="export">Drittland / Export</option>
+                </select>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">USt‑IdNr. (optional)</label>
+                <input class="form-control" name="vat_id" id="tax_vat" placeholder="DE...">
+                <div class="form-text">Prüfung: Syntax-Check (ohne VIES). Status: <span id="vat_status" class="fw-semibold">—</span></div>
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">BuyerReference (BT‑10)</label>
+                <input class="form-control" name="buyer_reference" id="tax_bref" placeholder="z.B. Leitweg-Referenz">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Empfänger‑Scheme (EAS)</label>
+                <select class="form-select" name="buyer_endpoint_scheme" id="tax_eas">
+                  <option value="EM" selected>EM (E‑Mail)</option>
+                  <option value="0204">0204 (Leitweg‑ID)</option>
+                  <option value="0088">0088 (GLN)</option>
+                  <option value="9906">9906 (DUNS)</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small text-muted mb-1">Empfänger‑ID (Endpoint)</label>
+                <input class="form-control" name="buyer_endpoint_id" id="tax_eas_id" placeholder="optional">
+              </div>
+
+              <div class="col-md-6">
+                <div class="form-check form-switch mt-4">
+                  <input class="form-check-input" type="checkbox" role="switch" id="tax_public" name="is_public_sector">
+                  <label class="form-check-label" for="tax_public">Öffentlicher Auftraggeber / Behörde</label>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">Steuerbefreiung Hinweis (optional)</label>
+                <input class="form-control" name="tax_exemption_reason" id="tax_exempt" placeholder="z.B. steuerfreie Ausfuhr ...">
+              </div>
+
+              <div class="col-12 d-flex gap-2">
+                <button class="btn btn-neo" type="submit"><i class="bi bi-save2 me-1"></i>Speichern</button>
+                <button class="btn btn-neo-outline" type="button" onclick="refreshCustomer()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+              </div>
+            </form>
+
+            <div class="alert alert-secondary mt-3 mb-0 small">
+              Tipp: In <span class="fw-semibold">Umsatz → Rechnung</span> werden diese Felder automatisch vorgeschlagen, wenn du den Kunden auswählst.
+            </div>
+          </div>
+        </div>
+      </div>
+
+<!-- Offers / Quotes -->
+<div class="tab-pane fade" id="pane-offers" role="tabpanel" aria-labelledby="tab-offers">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="fw-semibold">Angebote (CRM)</div>
+      <div class="text-muted small">Schnell-Angebote erstellen und in Rechnungen umwandeln.</div>
+
+      <form id="quoteForm" class="row g-2 mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="items_json" id="quoteItemsJson">
+
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Angebotsnr. (optional)</label>
+          <input class="form-control" name="quote_no" placeholder="z.B. ANG-2026-0001">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Datum</label>
+          <input class="form-control" name="quote_date" type="date" id="quoteDate">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Gültig bis</label>
+          <input class="form-control" name="valid_until" type="date">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Steuerfall</label>
+          <select class="form-select" name="tax_mode" id="quoteTaxMode">
+            <option value="standard" selected>Standard</option>
+            <option value="small_business">Kleinunternehmer</option>
+            <option value="reverse_charge">Reverse Charge</option>
+            <option value="eu_b2b">EU B2B</option>
+            <option value="export">Drittland / Export</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Währung</label>
+          <input class="form-control" name="currency" value="EUR">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Notizen (optional)</label>
+          <input class="form-control" name="notes" placeholder="Interne Notiz">
+        </div>
+
+        <div class="col-12">
+          <div class="fw-semibold mb-1">Positionen</div>
+          <div id="quoteItemsBox"></div>
+          <div class="d-flex gap-2 flex-wrap mt-2">
+            <button class="btn btn-sm btn-neo-outline" type="button" id="btnAddQuoteItem"><i class="bi bi-plus-circle me-1"></i>Position</button>
+            <div class="ms-auto text-muted small">
+              Summe: <span class="fw-semibold" id="quoteSumGross">0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-neo" type="submit"><i class="bi bi-file-earmark-text me-1"></i>Angebot speichern</button>
+          <button class="btn btn-neo-outline" type="button" onclick="refreshCustomer()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+        </div>
+
+        <div class="col-12">
+          <div class="text-muted small" id="quoteCreateHint"></div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card rounded-4 shadow-sm mt-2">
+    <div class="card-body">
+      <div class="fw-semibold">Vorhandene Angebote</div>
+      <div class="text-muted small">Status setzen, löschen oder in Rechnung (Draft) umwandeln.</div>
+      <div class="mt-2" id="quoteList">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- Documents -->
+<div class="tab-pane fade" id="pane-docs" role="tabpanel" aria-labelledby="tab-docs">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="fw-semibold">Dokumente &amp; Belege</div>
+      <div class="text-muted small">Uploads sind im Premium-Plan verfügbar. Du kannst Versionen hinzufügen &amp; Dokumente sperren.</div>
+
+      <form id="custDocForm" class="row g-2 mt-2" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="col-md-4">
+          <label class="form-label small text-muted mb-1">Titel</label>
+          <input class="form-control" name="title" placeholder="z.B. Vertrag 2026">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Typ</label>
+          <select class="form-select" name="doc_type">
+            <option value="Beleg" selected>Beleg</option>
+            <option value="Rechnung">Rechnung</option>
+            <option value="Vertrag">Vertrag</option>
+            <option value="Sonstiges">Sonstiges</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Belegdatum</label>
+          <input class="form-control" name="doc_date" type="date">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-muted mb-1">Betrag</label>
+          <input class="form-control" name="total_gross" placeholder="0.00">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Währung</label>
+          <input class="form-control" name="currency" value="EUR">
+        </div>
+        <div class="col-md-9">
+          <label class="form-label small text-muted mb-1">Datei</label>
+          <input class="form-control" type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.xml,.csv,.txt">
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-neo" type="submit"><i class="bi bi-upload me-1"></i>Hochladen</button>
+          <button class="btn btn-neo-outline" type="button" onclick="refreshCustomer()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+        </div>
+
+        <div class="col-12">
+          <div class="text-muted small" id="docCreateHint"></div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card rounded-4 shadow-sm mt-2">
+    <div class="card-body">
+      
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div>
+    <div class="fw-semibold">Liste</div>
+    <div class="text-muted small">Download, Versionieren, Sperren.</div>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <select class="form-select form-select-sm w-auto" id="docTypeFilter">
+      <option value="" selected>Alle Typen</option>
+      <option value="Beleg">Beleg</option>
+      <option value="Rechnung">Rechnung</option>
+      <option value="Vertrag">Vertrag</option>
+      <option value="Sonstiges">Sonstiges</option>
+    </select>
+    <select class="form-select form-select-sm w-auto" id="custDocPerPage" title="Pro Seite">
+      <option value="25">25</option>
+      <option value="50" selected>50</option>
+      <option value="100">100</option>
+      <option value="200">200</option>
+    </select>
+    <button class="btn btn-sm btn-neo-outline" type="button" id="custDocLoadMore">
+      <i class="bi bi-plus-lg me-1"></i>Mehr laden
+    </button>
+  </div>
+</div>
+<div class="d-flex justify-content-end mt-1">
+  <span class="small text-muted" id="custDocInfo">—</span>
+</div>
+      <div class="mt-2" id="docsList">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- Timeline -->
+<div class="tab-pane fade" id="pane-timeline" role="tabpanel" aria-labelledby="tab-timeline">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="fw-semibold">Aktivitäts‑Timeline</div>
+      <div class="text-muted small">Manuelle Notizen/Tasks + automatische Events (Rechnungen/Belege/OPOS).</div>
+
+      <form id="activityForm" class="row g-2 mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Typ</label>
+          <select class="form-select" name="kind">
+            <option value="note" selected>Notiz</option>
+            <option value="call">Anruf</option>
+            <option value="email">E‑Mail</option>
+            <option value="meeting">Meeting</option>
+            <option value="task">Aufgabe</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Titel</label>
+          <input class="form-control" name="title" placeholder="z.B. Rückruf vereinbart">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Fällig (optional)</label>
+          <input class="form-control" name="due_date" type="date">
+        </div>
+        <div class="col-12">
+          <label class="form-label small text-muted mb-1">Text</label>
+          <textarea class="form-control" name="body" rows="2" placeholder="Details..."></textarea>
+        </div>
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-neo" type="submit"><i class="bi bi-plus-circle me-1"></i>Eintrag</button>
+          <button class="btn btn-neo-outline" type="button" onclick="refreshCustomer()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card rounded-4 shadow-sm mt-2">
+    <div class="card-body">
+      <div class="fw-semibold">Verlauf</div>
+      <div class="mt-2" id="timelineList">—</div>
+    </div>
+  </div>
+</div>
+<!-- Insights (Punkt 10) -->
+<div class="tab-pane fade" id="pane-insights" role="tabpanel" aria-labelledby="tab-insights">
+  <div class="row g-2">
+    <div class="col-6">
+      <div class="card rounded-4 shadow-sm"><div class="card-body">
+        <div class="text-muted small">Umsatz gesamt</div>
+        <div class="h4 mb-0" id="insRevTotal">—</div>
+        <div class="text-muted small" id="insInvCount">—</div>
+      </div></div>
+    </div>
+    <div class="col-6">
+      <div class="card rounded-4 shadow-sm"><div class="card-body">
+        <div class="text-muted small">Umsatz YTD</div>
+        <div class="h4 mb-0" id="insRevYtd">—</div>
+        <div class="text-muted small" id="insPayStats">—</div>
+      </div></div>
+    </div>
+    <div class="col-12">
+      <div class="card rounded-4 shadow-sm"><div class="card-body">
+        <div class="fw-semibold">12 Monate Umsatz (brutto)</div>
+        <div class="text-muted small">Schnelle Visualisierung (ohne extra Libs).</div>
+        <div class="mt-2" id="insSeries">—</div>
+      </div></div>
+    </div>
+    <div class="col-12">
+      <div class="card rounded-4 shadow-sm"><div class="card-body">
+        <div class="fw-semibold">Top Leistungen / Produkte</div>
+        <div class="text-muted small">Aggregiert aus Rechnungspositionen.</div>
+        <div class="mt-2" id="insTopItems">—</div>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Automations (Punkt 11) -->
+<div class="tab-pane fade" id="pane-automations" role="tabpanel" aria-labelledby="tab-automations">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="d-flex align-items-start justify-content-between gap-2">
+        <div>
+          <div class="fw-semibold">Automationen</div>
+          <div class="text-muted small">Regeln, die dir Arbeit abnehmen (Pro+). Beispiel: Wenn &gt;10 Tage überfällig → Task erstellen.</div>
+        </div>
+        <button class="btn btn-neo-outline" type="button" onclick="runAutomations()"><i class="bi bi-play-circle me-1"></i>Jetzt prüfen</button>
+      </div>
+      <div class="mt-2" id="autoRulesList">—</div>
+      <hr class="my-3">
+      <div class="fw-semibold">Neue Regel</div>
+      <form id="automationForm" class="row g-2 mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Name</label>
+          <input class="form-control" name="name" placeholder="z.B. Überfällig → Task">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Cooldown (h)</label>
+          <input class="form-control" name="cooldown_hours" type="number" value="24">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-muted mb-1">Aktiv</label>
+          <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" name="enabled" id="auto_enabled" checked>
+            <label class="form-check-label" for="auto_enabled">Enabled</label>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Trigger</label>
+          <select class="form-select" name="trigger_type" id="auto_trigger">
+            <option value="overdue_days" selected>Überfällig (Tage)</option>
+            <option value="open_amount_gt">Offener Betrag &gt;=</option>
+            <option value="no_activity_days">Keine Aktivität (Tage)</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Trigger Wert</label>
+          <input class="form-control" name="trigger_value" placeholder="z.B. 10">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Aktion</label>
+          <select class="form-select" name="action_type" id="auto_action">
+            <option value="create_task" selected>Task erstellen</option>
+            <option value="bump_reminder">Mahnstufe +1</option>
+            <option value="add_tag">Tag hinzufügen</option>
+            <option value="set_status">Status setzen</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small text-muted mb-1">Aktion Wert</label>
+          <input class="form-control" name="action_value" placeholder="z.B. Rückruf / VIP / at_risk">
+          <div class="form-text">Task: Titel · Tag: Text · Status: active/at_risk/inactive</div>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-neo" type="submit"><i class="bi bi-plus-circle me-1"></i>Regel speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+<!-- Customer Portal (Punkt 12) -->
+<div class="tab-pane fade" id="pane-portal" role="tabpanel" aria-labelledby="tab-portal">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="fw-semibold">Kundenportal</div>
+      <div class="text-muted small">Read‑only Portal-Link für den Kunden (Rechnungen/Dokumente). Token wird aus Sicherheitsgründen nur beim Erstellen angezeigt.</div>
+      <div class="mt-2" id="portalStatus">—</div>
+      <div class="d-flex gap-2 flex-wrap mt-3">
+        <button class="btn btn-neo" type="button" onclick="generatePortal()"><i class="bi bi-link-45deg me-1"></i>Link erstellen / erneuern</button>
+        <button class="btn btn-outline-danger" type="button" onclick="revokePortal()"><i class="bi bi-slash-circle me-1"></i>Link sperren</button>
+      </div>
+      <div class="mt-3" id="portalLinkBox" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Rights & Audit (Punkt 13) -->
+<div class="tab-pane fade" id="pane-audit" role="tabpanel" aria-labelledby="tab-audit">
+  <div class="card rounded-4 shadow-sm">
+    <div class="card-body">
+      <div class="fw-semibold">Team (Company Members)</div>
+      <div class="text-muted small">Rollen sind vorbereitet (owner/admin/staff/advisor). Multi-User Freigaben kannst du später erweitern.</div>
+      <div class="mt-2" id="teamList">—</div>
+      <hr class="my-3">
+      <div class="fw-semibold">Audit / Änderungsverlauf</div>
+      <div class="text-muted small">GoBD‑Style Append-Only Log (Hash‑Chain). Zeigt Änderungen rund um diesen Kunden.</div>
+      <div class="mt-2" id="auditList">—</div>
+    </div>
+  </div>
+</div>
+
+
+
+
+    </div>
+  </div>
+</div>
+
+  </div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pages/customers_page.js', v='20260308_step5') }}"></script>
+{% endblock %}
+

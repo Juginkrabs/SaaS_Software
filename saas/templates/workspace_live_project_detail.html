@@ -1,0 +1,1865 @@
+{% extends 'base.html' %}
+{% block title %}Projekt · Detail · Workspace Live{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+      <div class="text-muted small">Workspace Live · Arbeit · Projekte</div>
+      <h2 class="mb-1 d-flex align-items-center gap-2">
+        <i class="bi bi-kanban"></i>
+        <span id="pdTitle">Projekt</span>
+      </h2>
+      <div class="text-muted small" id="pdSub">Budget · KPIs · Aufgaben · Zeiterfassung · Abrechnung</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-secondary btn-sm" href="/workspace-live/work/projects"><i class="bi bi-arrow-left me-1"></i>Zur Liste</a>
+      <a class="btn btn-outline-secondary btn-sm" id="pdOpenTasks" href="#"><i class="bi bi-list-check me-1"></i>Tasks</a>
+      <a class="btn btn-outline-secondary btn-sm" id="pdOpenTime" href="#"><i class="bi bi-stopwatch me-1"></i>Zeit</a>
+      <a class="btn btn-outline-secondary btn-sm" id="pdOpenCal" href="#"><i class="bi bi-calendar3 me-1"></i>Kalender</a>
+      <div class="btn-group">
+        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i>Export</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><a class="dropdown-item" id="pdExportTasks" href="#"><i class="bi bi-filetype-csv me-2"></i>Tasks (CSV)</a></li>
+          <li><a class="dropdown-item" id="pdExportTime" href="#"><i class="bi bi-filetype-csv me-2"></i>Zeiten (CSV)</a></li>
+        
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" id="pdExportReportPdf" href="#"><i class="bi bi-filetype-pdf me-2"></i>Projekt-Report (PDF)</a></li>
+          <li><a class="dropdown-item" id="pdExportReportCustomers" href="#"><i class="bi bi-filetype-csv me-2"></i>Report: Kunden (CSV)</a></li>
+          <li><a class="dropdown-item" id="pdExportReportTasks" href="#"><i class="bi bi-filetype-csv me-2"></i>Report: Tasks (CSV)</a></li>
+</ul>
+      </div>
+      <button class="btn btn-neo btn-sm" id="pdReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm rounded-4 mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <div class="text-muted small">Projekt</div>
+              <div class="fw-semibold" id="pdLabel">—</div>
+              <div class="small text-muted" id="pdMetaLine">ID: {{ project_id }}</div>
+            </div>
+            <div class="text-end">
+              <span class="badge" id="pdStatus">—</span>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+
+          <div class="small text-muted">Standard-Kunde</div>
+          <div class="fw-semibold" id="pdDefaultCustomer">—</div>
+          <div class="small text-muted mt-2">Angelegt</div>
+          <div class="fw-semibold" id="pdCreatedAt">—</div>
+
+          <div class="d-flex gap-2 flex-wrap mt-3">
+            <button class="btn btn-outline-secondary btn-sm" id="pdEdit"><i class="bi bi-pencil me-1"></i>Edit</button>
+            <button class="btn btn-outline-warning btn-sm" id="pdArchive"><i class="bi bi-archive me-1"></i>Archiv</button>
+            <button class="btn btn-outline-success btn-sm d-none" id="pdUnarchive"><i class="bi bi-arrow-counterclockwise me-1"></i>Reaktiv</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm rounded-4 mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center">
+            <div class="fw-semibold">Budget & Abrechnung</div>
+            <button class="btn btn-outline-secondary btn-sm" id="pdEditMeta"><i class="bi bi-sliders me-1"></i>Bearbeiten</button>
+          </div>
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <div class="text-muted small">Budget (h)</div>
+              <div class="fw-semibold" id="pdBudgetHours">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Budget (Netto)</div>
+              <div class="fw-semibold" id="pdBudgetNet">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Modell</div>
+              <div class="fw-semibold" id="pdBillingMode">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Standard-Rate</div>
+              <div class="fw-semibold" id="pdRate">—</div>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div class="text-muted small mb-1">Budget-Fortschritt</div>
+            <div class="progress" role="progressbar" aria-label="Budget" style="height:10px;">
+              <div class="progress-bar" id="pdBudgetBar" style="width:0%"></div>
+            </div>
+            <div class="small text-muted mt-1" id="pdBudgetHint">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <div class="fw-semibold mb-2">KPIs</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <div class="text-muted small">Stunden (gesamt)</div>
+              <div class="fw-semibold" id="pdKpiHours">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Stunden (abrechenbar)</div>
+              <div class="fw-semibold" id="pdKpiBill">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Unbilled (h)</div>
+              <div class="fw-semibold" id="pdKpiUnbilledH">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Unbilled (Netto)</div>
+              <div class="fw-semibold" id="pdKpiUnbilled">—</div>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--border);" class="my-3">
+
+          <div class="row g-2">
+            <div class="col-6">
+              <div class="text-muted small">Umsatz (Netto)</div>
+              <div class="fw-semibold" id="pdKpiRev">—</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted small">Kosten (Netto)</div>
+              <div class="fw-semibold" id="pdKpiExp">—</div>
+            </div>
+            <div class="col-12">
+              <div class="text-muted small">Profit (Netto)</div>
+              <div class="fw-semibold" id="pdKpiProfit">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card shadow-sm rounded-4">
+        <div class="card-body">
+          <ul class="nav nav-pills flex-wrap gap-2" id="pdTabs" role="tablist">
+            <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#pdTabOverview" type="button" role="tab">Übersicht</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabTasks" type="button" role="tab">Aufgaben</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabTime" type="button" role="tab">Zeiten</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabMoney" type="button" role="tab">Umsatz & Kosten</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabReports" type="button" role="tab">Reports</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabMilestones" type="button" role="tab">Meilensteine</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabInsights" type="button" role="tab">Insights</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pdTabDocs" type="button" role="tab">Dokumente</button></li>
+          </ul>
+
+          <div class="tab-content mt-3">
+            <div class="tab-pane fade show active" id="pdTabOverview" role="tabpanel">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                    <div class="d-flex justify-content-between align-items-center">
+                      <div class="fw-semibold">Nächste Schritte</div>
+                      <span class="badge text-bg-secondary" id="pdRunning">0 Timer</span>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap mt-2">
+                      <button class="btn btn-neo btn-sm" id="pdQuickTask"><i class="bi bi-plus-lg me-1"></i>Aufgabe</button>
+                      <button class="btn btn-outline-secondary btn-sm" id="pdQuickTime"><i class="bi bi-stopwatch me-1"></i>Timer starten</button>
+                      <button class="btn btn-outline-primary btn-sm" id="pdQuickInvoice"><i class="bi bi-receipt me-1"></i>Unbilled → Rechnung</button>
+                    </div>
+                    <div class="small text-muted mt-2">
+                      Tipp: Wenn du im Projekt eine <b>Standard-Rate</b> setzt, werden neue Timer/Zeiten automatisch damit vorbelegt.
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                    <div class="fw-semibold">Status</div>
+                    <div class="small text-muted" id="pdTaskSummary">—</div>
+                    <div class="mt-2">
+                      <div class="d-flex justify-content-between align-items-center small text-muted"><span>Offen</span><span id="pdTaskOpen">0</span></div>
+                      <div class="d-flex justify-content-between align-items-center small text-muted"><span>In Arbeit</span><span id="pdTaskProg">0</span></div>
+                      <div class="d-flex justify-content-between align-items-center small text-muted"><span>Done</span><span id="pdTaskDone">0</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <hr style="border-color: var(--border);" class="my-3">
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="fw-semibold mb-2">Letzte Aufgaben</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Titel</th><th style="width:110px">Status</th></tr></thead>
+                      <tbody id="pdRecentTasks"><tr><td colspan="2" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="fw-semibold mb-2">Letzte Zeiten</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Beschreibung</th><th style="width:80px" class="text-end">h</th></tr></thead>
+                      <tbody id="pdRecentTime"><tr><td colspan="2" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabTasks" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-semibold">Aufgaben im Projekt</div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-neo btn-sm" id="pdTaskAdd"><i class="bi bi-plus-lg me-1"></i>Neu</button>
+                  <a class="btn btn-outline-secondary btn-sm" id="pdTaskOpenBoard" href="#"><i class="bi bi-kanban me-1"></i>Board öffnen</a>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Titel</th><th style="width:120px">Fällig</th><th style="width:120px">Status</th></tr></thead>
+                  <tbody id="pdTasks"><tr><td colspan="3" class="text-muted small">Lade…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="small text-muted mt-2">Export: <a href="#" id="pdTasksCsv">Tasks CSV</a></div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabTime" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-semibold">Zeiterfassung im Projekt</div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-outline-secondary btn-sm" id="pdTimeAdd"><i class="bi bi-plus-lg me-1"></i>Manuell</button>
+                  <button class="btn btn-neo btn-sm" id="pdTimeStart"><i class="bi bi-play-circle me-1"></i>Timer</button>
+                  <a class="btn btn-outline-secondary btn-sm" id="pdTimeOpen" href="#"><i class="bi bi-stopwatch me-1"></i>Liste öffnen</a>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-4 mb-3" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                  <div>
+                    <div class="fw-semibold">Unbilled abrechnen</div>
+                    <div class="text-muted small">Wähle Einträge (Status <code>draft</code>) und erstelle eine Draft-Rechnung.</div>
+                  </div>
+                  <button class="btn btn-outline-primary btn-sm" id="pdCreateInvoice"><i class="bi bi-receipt me-1"></i>Rechnung erstellen</button>
+                </div>
+                <div class="row g-2 mt-2">
+                  <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Kunde</label>
+                    <select class="form-select form-select-sm" id="pdInvoiceCustomer"></select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label small text-muted mb-1">Datum</label>
+                    <input type="date" class="form-control form-control-sm" id="pdInvoiceDate">
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label small text-muted mb-1">Zahlungsziel (Tage)</label>
+                    <input type="number" class="form-control form-control-sm" id="pdInvoiceTerms" value="14" min="0" max="365">
+                  </div>
+                </div>
+                <div class="small text-muted mt-2" id="pdInvoiceHint">—</div>
+              </div>
+
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th style="width:34px"></th><th>Beschreibung</th><th style="width:110px">Datum</th><th style="width:80px" class="text-end">h</th><th style="width:110px" class="text-end">Netto</th><th style="width:90px">Status</th></tr></thead>
+                  <tbody id="pdTime"><tr><td colspan="6" class="text-muted small">Lade…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="small text-muted mt-2">Export: <a href="#" id="pdTimeCsv">Zeit CSV</a></div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabMoney" role="tabpanel">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="fw-semibold mb-2">Rechnungen</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Nr</th><th>Kunde</th><th style="width:110px" class="text-end">Brutto</th></tr></thead>
+                      <tbody id="pdInvoices"><tr><td colspan="3" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="fw-semibold mb-2">Ausgaben</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Beleg</th><th>Lieferant</th><th style="width:110px" class="text-end">Brutto</th></tr></thead>
+                      <tbody id="pdExpenses"><tr><td colspan="3" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+              <div class="row g-3 mt-1">
+                <div class="col-12">
+                  <div class="fw-semibold mb-2">Einnahmen (ohne Rechnung)</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Datum</th><th>Beschreibung</th><th style="width:110px" class="text-end">Brutto</th></tr></thead>
+                      <tbody id="pdIncome"><tr><td colspan="3" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabReports" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <div class="fw-semibold">Projekt Report Center</div>
+                  <div class="text-muted small">Profitabilität nach Kunde/Task, Forecast, Exporte, Budget-Alerts als Tasks.</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-outline-secondary btn-sm" id="pdReportReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+                  <a class="btn btn-outline-secondary btn-sm" id="pdReportPdf" href="#"><i class="bi bi-filetype-pdf me-1"></i>PDF</a>
+                  <a class="btn btn-outline-secondary btn-sm" id="pdReportCsvCustomers" href="#"><i class="bi bi-filetype-csv me-1"></i>Kunden CSV</a>
+                  <a class="btn btn-outline-secondary btn-sm" id="pdReportCsvTasks" href="#"><i class="bi bi-filetype-csv me-1"></i>Tasks CSV</a>
+                  <button class="btn btn-outline-warning btn-sm" id="pdRunBudgetAlerts"><i class="bi bi-bell me-1"></i>Budget-Alerts → Tasks</button>
+                </div>
+              </div>
+
+              <div id="pdReportAlerts"></div>
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                    <div class="fw-semibold mb-2">KPIs (Projekt)</div>
+                    <div class="row g-2">
+                      <div class="col-6"><div class="text-muted small">Stunden</div><div class="fw-semibold" id="pdRptHours">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Earned Netto (Zeit)</div><div class="fw-semibold" id="pdRptEarned">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Unbilled Netto</div><div class="fw-semibold" id="pdRptUnbilled">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Billed Netto</div><div class="fw-semibold" id="pdRptBilled">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Umsatz Netto</div><div class="fw-semibold" id="pdRptRevenue">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Kosten Netto</div><div class="fw-semibold" id="pdRptCost">—</div></div>
+                      <div class="col-12"><div class="text-muted small">Profit Netto</div><div class="fw-semibold" id="pdRptProfit">—</div></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03);">
+                    <div class="fw-semibold mb-2">Forecast</div>
+                    <div class="text-muted small">Quelle: <span id="pdRptForecastSource">—</span></div>
+                    <div class="row g-2 mt-1">
+                      <div class="col-6"><div class="text-muted small">Forecast Netto</div><div class="fw-semibold" id="pdRptForecast">—</div></div>
+                      <div class="col-6"><div class="text-muted small">Remaining</div><div class="fw-semibold" id="pdRptRemaining">—</div></div>
+                      <div class="col-12">
+                        <div class="text-muted small mb-1">Progress (Earned / Forecast)</div>
+                        <div class="progress" style="height:10px;"><div class="progress-bar" id="pdRptProg" style="width:0%"></div></div>
+                        <div class="small text-muted mt-1" id="pdRptProgHint">—</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <hr style="border-color: var(--border);" class="my-3">
+
+              <div class="row g-3">
+                <div class="col-lg-7">
+                  <div class="fw-semibold mb-2">Profitabilität nach Kunde (Schätzung)</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Kunde</th><th class="text-end" style="width:80px">h</th><th class="text-end" style="width:120px">Earned</th><th class="text-end" style="width:120px">Cost alloc</th><th class="text-end" style="width:120px">Profit est</th></tr></thead>
+                      <tbody id="pdRptCustomers"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                  <div class="small text-muted">Hinweis: Kosten werden pro-rata nach Stunden verteilt (für schnelle Projektsteuerung).</div>
+                </div>
+                <div class="col-lg-5">
+                  <div class="fw-semibold mb-2">Zeiten nach Task</div>
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                      <thead><tr><th>Task</th><th class="text-end" style="width:80px">h</th><th class="text-end" style="width:120px">Earned</th></tr></thead>
+                      <tbody id="pdRptTasks"><tr><td colspan="3" class="text-muted small">Lade…</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabMilestones" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <div class="fw-semibold">Meilensteine & Timeline</div>
+                  <div class="text-muted small">Gates, Abnahmen, Deadlines – direkt im Projekt.</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-outline-secondary btn-sm" id="pdMsReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+                  <button class="btn btn-neo btn-sm" id="pdMsAdd"><i class="bi bi-plus-lg me-1"></i>Meilenstein</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Titel</th><th style="width:120px">Fällig</th><th style="width:130px">Status</th><th style="width:220px" class="text-end">Aktionen</th></tr></thead>
+                  <tbody id="pdMsList"><tr><td colspan="4" class="text-muted small">Lade…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="small text-muted">Tipp: Nutze Meilensteine für Abnahmen – und hänge im Dokumente-Tab direkt das Abnahmeprotokoll an.</div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabInsights" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <div class="fw-semibold">Insights</div>
+                  <div class="text-muted small">Charts, Alerts, Unbilled Buckets (Kunden) und Quick-Abrechnung.</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-outline-secondary btn-sm" id="pdRefreshInsights"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+                  <button class="btn btn-outline-primary btn-sm" id="pdBillAllBuckets"><i class="bi bi-receipt me-1"></i>Alle Buckets abrechnen</button>
+                </div>
+              </div>
+
+              <div id="pdAlerts"></div>
+
+              <div class="row g-3">
+                <div class="col-lg-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03); height:320px;">
+                    <div class="fw-semibold mb-2">Stunden pro Woche</div>
+                    <canvas id="pdChartHours" style="height:250px"></canvas>
+                  </div>
+                </div>
+                <div class="col-lg-6">
+                  <div class="p-3 rounded-4" style="border:1px solid var(--border); background: rgba(255,255,255,0.03); height:320px;">
+                    <div class="fw-semibold mb-2">Umsatz vs Kosten (Netto)</div>
+                    <canvas id="pdChartMoney" style="height:250px"></canvas>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fw-semibold mt-3 mb-2">Unbilled Buckets (nach Kunde)</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Kunde</th><th class="text-end" style="width:80px">#</th><th class="text-end" style="width:100px">h</th><th class="text-end" style="width:140px">Netto</th><th class="text-end" style="width:140px">Aktion</th></tr></thead>
+                  <tbody id="pdUnbilledBuckets"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="small text-muted">Die Abrechnung erstellt Draft-Rechnungen und markiert Zeiteinträge als billed.</div>
+            </div>
+
+            <div class="tab-pane fade" id="pdTabDocs" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <div class="fw-semibold">Dokumente</div>
+                  <div class="text-muted small">Projekt-Dokumente (versioniert, GoBD-friendly) – Upload/Download/Unlink.</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button class="btn btn-outline-secondary btn-sm" id="pdDocReload"><i class="bi bi-arrow-clockwise me-1"></i>Neu laden</button>
+                  <button class="btn btn-neo btn-sm" id="pdDocAdd"><i class="bi bi-upload me-1"></i>Upload</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                  <thead><tr><th>Titel</th><th style="width:120px">Typ</th><th style="width:120px">Datum</th><th style="width:110px" class="text-end">Brutto</th><th style="width:220px" class="text-end">Aktionen</th></tr></thead>
+                  <tbody id="pdDocs"><tr><td colspan="5" class="text-muted small">Lade…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Edit Project -->
+<div class="modal fade" id="pdModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Projekt bearbeiten</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Code</label>
+          <input class="form-control" id="pdInCode" maxlength="40" placeholder="z.B. PRJ-2026-01">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Name</label>
+          <input class="form-control" id="pdInName" maxlength="160" placeholder="z.B. Website Relaunch">
+        </div>
+        <div class="form-check form-switch mt-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="pdInActive" checked>
+          <label class="form-check-label small" for="pdInActive">Aktiv</label>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="pdErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="pdSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Edit Meta -->
+<div class="modal fade" id="pdMetaModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Budget & Abrechnung</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Budget (h)</label>
+            <input type="number" step="0.25" min="0" class="form-control" id="pmBudgetHours" placeholder="z.B. 80">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Budget (Netto)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pmBudgetNet" placeholder="z.B. 6000">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Modell</label>
+            <select class="form-select" id="pmBillingMode">
+              <option value="tm">Time & Material</option>
+              <option value="fixed">Festpreis</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" id="pmCurrency" value="EUR" maxlength="10">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Standard-Rate (€/h)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pmRate" placeholder="z.B. 85">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Festpreis (Netto)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pmFixedFee" placeholder="nur bei Festpreis">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Standard-Kunde</label>
+            <select class="form-select" id="pmDefaultCustomer"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Start</label>
+            <input type="date" class="form-control" id="pmStart">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Ende</label>
+            <input type="date" class="form-control" id="pmEnd">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Default Zahlungsziel (Tage)</label>
+            <input type="number" min="0" max="365" class="form-control" id="pmTerms" value="14">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Default MwSt (%)</label>
+            <input type="number" step="0.1" min="0" max="30" class="form-control" id="pmVatRate" value="19">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Budget Alert (%)</label>
+            <input type="number" step="1" min="0" max="100" class="form-control" id="pmAlertPct" value="80">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Alert Modus</label>
+            <select class="form-select" id="pmAlertMode">
+              <option value="both" selected>Stunden + Netto</option>
+              <option value="hours">Nur Stunden</option>
+              <option value="net">Nur Netto</option>
+              <option value="off">Aus</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Tags</label>
+            <input class="form-control" id="pmTags" placeholder="z.B. Web, Retainer, EU">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notizen</label>
+            <textarea class="form-control" id="pmNotes" rows="4" placeholder="Projekt-Notizen, Scope, Abnahmen, Links…"></textarea>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="pmErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="pmSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Quick Task -->
+<div class="modal fade" id="pdTaskModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Aufgabe erstellen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small text-muted mb-1">Titel</label>
+          <input class="form-control" id="ptTitle" maxlength="200" placeholder="z.B. Kundenfeedback einarbeiten">
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small text-muted mb-1">Fällig</label>
+            <input type="date" class="form-control" id="ptDue">
+          </div>
+          <div class="col-6">
+            <label class="form-label small text-muted mb-1">Priorität</label>
+            <select class="form-select" id="ptPrio">
+              <option value="niedrig">niedrig</option>
+              <option value="normal" selected>normal</option>
+              <option value="mittel">mittel</option>
+              <option value="hoch">hoch</option>
+              <option value="kritisch">kritisch</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Kunde (optional)</label>
+            <select class="form-select" id="ptCustomer"></select>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="ptErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="ptSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+
+<!-- Modal: Milestone Create/Edit -->
+<div class="modal fade" id="pdMsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title" id="pdMsModalTitle">Meilenstein</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="pdMsId" value="0">
+        <div class="row g-2">
+          <div class="col-md-8">
+            <label class="form-label small text-muted mb-1">Titel</label>
+            <input class="form-control" id="pdMsTitle" maxlength="200" placeholder="z.B. Abnahme Design, Go‑Live, Zahlungsfreigabe">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Fällig</label>
+            <input type="date" class="form-control" id="pdMsDue">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select class="form-select" id="pdMsStatus">
+              <option value="planned">Planned</option>
+              <option value="in_progress">In Progress</option>
+              <option value="done">Done</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Sort Index</label>
+            <input type="number" class="form-control" id="pdMsSort" value="0">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Beschreibung</label>
+            <textarea class="form-control" id="pdMsDesc" rows="4" placeholder="Scope, Abnahmekriterien, Links…"></textarea>
+
+          <div class="col-12">
+            <hr style="border-color: var(--border);" class="my-2">
+            <div class="fw-semibold mb-1">Abrechnung (optional)</div>
+            <div class="text-muted small">Plan für Abnahme → optional Draft-Rechnung erzeugen (z.B. Teilzahlung/Meilenstein-Freigabe).</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde (für Rechnung)</label>
+            <select class="form-select" id="pdMsBillCustomer"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Netto</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pdMsBillNet" placeholder="0.00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">MwSt %</label>
+            <input type="number" step="0.01" min="0" max="100" class="form-control" id="pdMsBillVat" value="19">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" id="pdMsBillCur" value="EUR" maxlength="10">
+          </div>
+          <div class="col-md-9">
+            <label class="form-label small text-muted mb-1">Positionstext</label>
+            <input class="form-control" id="pdMsBillItem" maxlength="255" placeholder="z.B. Meilenstein-Abnahme: Designfreigabe">
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="pdMsBillCreateInv">
+              <label class="form-check-label" for="pdMsBillCreateInv">Bei Abnahme Draft-Rechnung erstellen</label>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="pdMsBillClear">
+              <label class="form-check-label" for="pdMsBillClear">Abrechnungs-Plan entfernen</label>
+            </div>
+          </div>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="pdMsErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-outline-danger d-none" id="pdMsDelete"><i class="bi bi-trash me-1"></i>Löschen</button>
+        <button class="btn btn-neo" id="pdMsSave"><i class="bi bi-check2 me-1"></i>Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Modal: Milestone Acceptance (Abnahme) -->
+<div class="modal fade" id="pdAccModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Abnahme durchführen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="pdAccMsId" value="0">
+        <div class="mb-2">
+          <div class="text-muted small">Meilenstein</div>
+          <div class="fw-semibold" id="pdAccMsTitle">—</div>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Abnahme-Datum</label>
+            <input type="date" class="form-control" id="pdAccDate">
+          </div>
+          <div class="col-md-8">
+            <div class="d-flex gap-3 flex-wrap mt-4">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="pdAccCreateDoc" checked>
+                <label class="form-check-label" for="pdAccCreateDoc">PDF Abnahmeprotokoll erstellen</label>
+              </div>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="pdAccCreateInv">
+                <label class="form-check-label" for="pdAccCreateInv">Draft-Rechnung erstellen</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notiz (optional)</label>
+            <textarea class="form-control" id="pdAccNote" rows="4" placeholder="Abnahmekriterien erfüllt, offene Punkte, Kommentar…"></textarea>
+          </div>
+
+          <div class="col-12">
+            <hr style="border-color: var(--border);" class="my-2">
+            <div class="fw-semibold mb-1">Abrechnung (optional)</div>
+            <div class="text-muted small">Diese Werte werden für die Draft-Rechnung genutzt (du kannst sie hier überschreiben).</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Kunde</label>
+            <select class="form-select" id="pdAccCustomer"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Netto</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pdAccNet" placeholder="0.00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">MwSt %</label>
+            <input type="number" step="0.01" min="0" max="100" class="form-control" id="pdAccVat" value="19">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" id="pdAccCur" value="EUR" maxlength="10">
+          </div>
+          <div class="col-md-9">
+            <label class="form-label small text-muted mb-1">Positionstext</label>
+            <input class="form-control" id="pdAccItem" maxlength="255">
+          </div>
+        </div>
+
+        <div class="alert alert-success d-none mt-3" id="pdAccOk"></div>
+        <div class="alert alert-danger d-none mt-3" id="pdAccErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="pdAccSave"><i class="bi bi-check2-circle me-1"></i>Abnahme speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Project Documents Upload -->
+<div class="modal fade" id="pdDocModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">Dokument hochladen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Titel</label>
+            <input class="form-control" id="pdDocTitle" maxlength="200" placeholder="z.B. Briefing, Vertrag, Abnahmeprotokoll">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Typ</label>
+            <select class="form-select" id="pdDocType">
+              <option value="Beleg">Beleg</option>
+              <option value="Vertrag">Vertrag</option>
+              <option value="Angebot">Angebot</option>
+              <option value="Rechnung">Rechnung</option>
+              <option value="Abnahme">Abnahme</option>
+              <option value="Sonstiges" selected>Sonstiges</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Datum</label>
+            <input type="date" class="form-control" id="pdDocDate">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Partner (optional)</label>
+            <input class="form-control" id="pdDocPartner" maxlength="160" placeholder="Kunde/Lieferant">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Brutto (optional)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="pdDocGross" placeholder="0.00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Währung</label>
+            <input class="form-control" id="pdDocCur" value="EUR" maxlength="10">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Label (optional)</label>
+            <input class="form-control" id="pdDocLabel" maxlength="120" placeholder="z.B. NDA, Kickoff, Angebot v2">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Tags (optional)</label>
+            <input class="form-control" id="pdDocTags" maxlength="255" placeholder="z.B. scope, legal, design">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Notiz (optional)</label>
+            <input class="form-control" id="pdDocNote" maxlength="255" placeholder="kurzer Hinweis">
+          </div>
+          <div class="col-12">
+            <label class="form-label small text-muted mb-1">Datei</label>
+            <input class="form-control" type="file" id="pdDocFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+            <div class="form-text text-muted small">PDF/JPG/PNG empfohlen. Dateien werden versioniert gespeichert.</div>
+          </div>
+        </div>
+        <div class="alert alert-danger d-none mt-3" id="pdDocErr"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button class="btn btn-neo" id="pdDocSave"><i class="bi bi-check2 me-1"></i>Upload</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  const PROJECT_ID = {{ project_id|tojson }};
+  const csrf = (document.getElementById('csrfTokenGlobal')?.value || '');
+
+  const el = (id)=>document.getElementById(id);
+  const toast = (msg)=>{ try{ window.toast ? window.toast(msg) : alert(msg); }catch(e){ alert(msg); } };
+  const esc = (s)=>(''+(s??'')).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const fmtMoney = (v, cur='EUR') => {
+    try{ return new Intl.NumberFormat('de-DE', {style:'currency', currency: cur}).format(Number(v||0)); }
+    catch(e){ return (Number(v||0).toFixed(2)+' '+cur); }
+  };
+
+  async function apiPost(url, form){
+    const fd = new FormData();
+    Object.keys(form||{}).forEach(k => fd.append(k, form[k]));
+    if(csrf) fd.append('csrf_token', csrf);
+    const r = await fetch(url, {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || 'Request fehlgeschlagen');
+    return j;
+  }
+
+  async function apiGet(url){
+    const r = await fetch(url, {headers:{'X-Requested-With':'fetch'}});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || 'Request fehlgeschlagen');
+    return j;
+  }
+
+  let state = { project:null, meta:{}, kpis:{}, recent:{}, insights:null, docs:[] };
+  let customers = [];
+  let chartHours = null;
+  let chartMoney = null;
+
+  function setHref(){
+    el('pdOpenTasks').href = `/workspace-live/work/tasks?project_id=${PROJECT_ID}`;
+    el('pdOpenTime').href  = `/workspace-live/work/time-tracking?project_id=${PROJECT_ID}`;
+    el('pdOpenCal').href   = `/workspace-live/work/calendar?project_id=${PROJECT_ID}`;
+    el('pdTaskOpenBoard').href = `/workspace-live/work/tasks?project_id=${PROJECT_ID}`;
+    el('pdTimeOpen').href  = `/workspace-live/work/time-tracking?project_id=${PROJECT_ID}`;
+  }
+
+  function fillCustomerSelect(sel, includeEmpty){
+    if(!sel) return;
+    const opts = [];
+    if(includeEmpty) opts.push('<option value="0">—</option>');
+    opts.push(...customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`));
+    sel.innerHTML = opts.join('');
+  }
+
+  function applyUI(){
+    const p = state.project || {};
+    const meta = state.meta || {};
+    const k = state.kpis || {};
+    const cur = (meta.currency || 'EUR');
+
+    el('pdTitle').textContent = p.label || 'Projekt';
+    el('pdLabel').textContent = p.label || '—';
+    el('pdMetaLine').textContent = `ID: ${p.id} · Code: ${(p.code||'—')}`;
+    el('pdCreatedAt').textContent = (p.created_at||'').slice(0,10) || '—';
+    el('pdDefaultCustomer').textContent = meta.default_customer_label || '—';
+
+    const st = p.active ? {txt:'Aktiv', cls:'text-bg-success'} : {txt:'Archiv', cls:'text-bg-warning text-dark'};
+    el('pdStatus').className = 'badge ' + st.cls;
+    el('pdStatus').textContent = st.txt;
+    el('pdArchive').classList.toggle('d-none', !p.active);
+    el('pdUnarchive').classList.toggle('d-none', !!p.active);
+
+    const bh = Number(meta.budget_hours||0);
+    const bn = Number(meta.budget_net||0);
+    const rate = Number(meta.default_hourly_rate||0);
+    const mode = (meta.billing_mode||'tm') === 'fixed' ? 'Festpreis' : 'Time & Material';
+    el('pdBudgetHours').textContent = bh ? (bh.toFixed(2) + ' h') : '—';
+    el('pdBudgetNet').textContent = bn ? fmtMoney(bn, cur) : '—';
+    el('pdBillingMode').textContent = mode;
+    el('pdRate').textContent = rate ? (rate.toFixed(2) + ' ' + cur + '/h') : '—';
+
+    const tk = (k.time||{});
+    const mk = (k.money||{});
+    el('pdKpiHours').textContent = (tk.total_hours ?? '—');
+    el('pdKpiBill').textContent = (tk.billable_hours ?? '—');
+    el('pdKpiUnbilledH').textContent = (tk.unbilled_hours ?? '—');
+    el('pdKpiUnbilled').textContent = fmtMoney(tk.unbilled_amount_net||0, cur);
+    el('pdKpiRev').textContent = fmtMoney(mk.revenue_net||0, cur);
+    el('pdKpiExp').textContent = fmtMoney(mk.expense_net||0, cur);
+    el('pdKpiProfit').textContent = fmtMoney(mk.profit_net||0, cur);
+
+    el('pdRunning').textContent = `${Number(tk.running_timers||0)} Timer`;
+
+    const doneH = Number(tk.total_hours||0);
+    let pct = 0;
+    if(bh > 0) pct = Math.max(0, Math.min(100, (doneH/bh)*100));
+    el('pdBudgetBar').style.width = pct.toFixed(0) + '%';
+    try{
+      const alertPct = Number(meta.budget_alert_pct||80);
+      el('pdBudgetBar').className = 'progress-bar ' + (pct>=100 ? 'bg-danger' : (pct>=alertPct ? 'bg-warning' : 'bg-success'));
+    }catch(e){}
+
+    el('pdBudgetHint').textContent = bh > 0 ? `${doneH.toFixed(2)}h von ${bh.toFixed(2)}h (${pct.toFixed(0)}%)` : 'Setze ein Budget, um Fortschritt zu sehen.';
+
+    const tc = (k.tasks||{});
+    const open = Number(tc.open||0) + Number(tc.planned||0);
+    const prog = Number(tc.in_progress||0) + Number(tc.waiting||0);
+    const done = Number(tc.done||0);
+    el('pdTaskSummary').textContent = `${open} offen · ${prog} in Arbeit · ${done} done`;
+    el('pdTaskOpen').textContent = String(open);
+    el('pdTaskProg').textContent = String(prog);
+    el('pdTaskDone').textContent = String(done);
+
+    const rt = (state.recent.tasks||[]);
+    el('pdRecentTasks').innerHTML = rt.slice(0,6).map(t=>`<tr><td class="fw-semibold">${esc(t.title||'')}</td><td><span class="badge text-bg-secondary">${esc(t.status||'')}</span></td></tr>`).join('') || `<tr><td colspan="2" class="text-muted small">—</td></tr>`;
+    el('pdTasks').innerHTML = rt.slice(0,20).map(t=>{
+      const dd = (t.due_date||'') ? (t.due_date||'').slice(0,10) : '—';
+      return `<tr><td class="fw-semibold">${esc(t.title||'')}</td><td class="text-muted small">${esc(dd)}</td><td><span class="badge text-bg-secondary">${esc(t.status||'')}</span></td></tr>`;
+    }).join('') || `<tr><td colspan="3" class="text-muted small">Keine Aufgaben im Projekt.</td></tr>`;
+
+    const re = (state.recent.time_entries||[]);
+    el('pdRecentTime').innerHTML = re.slice(0,6).map(x=>{
+      const h = (Number(x.duration_min||0)/60.0);
+      return `<tr><td class="fw-semibold">${esc(x.description||'')}</td><td class="text-end">${h.toFixed(2)}</td></tr>`;
+    }).join('') || `<tr><td colspan="2" class="text-muted small">—</td></tr>`;
+
+    const unbilled = re.filter(x => (x.status||'draft')==='draft' && !Number(x.invoice_id||0));
+    const unbilledSum = unbilled.reduce((a,x)=>a+Number(x.amount_net||0), 0);
+    el('pdInvoiceHint').textContent = unbilled.length ? `${unbilled.length} Einträge unbilled · Summe ${fmtMoney(unbilledSum, cur)}` : 'Keine unbilled Einträge.';
+
+    el('pdTime').innerHTML = re.slice(0,30).map(x=>{
+      const h = (Number(x.duration_min||0)/60.0);
+      const can = (x.status||'draft')==='draft' && !Number(x.invoice_id||0);
+      const cb = can ? `<input class="form-check-input" type="checkbox" data-time-id="${x.id}">` : '';
+      const dt = (x.entry_date||'') ? (x.entry_date||'').slice(0,10) : '—';
+      const st2 = (x.invoice_id||0) ? 'billed' : (x.status||'draft');
+      return `<tr>
+        <td>${cb}</td>
+        <td>
+          <div class="fw-semibold">${esc(x.description||'')}</div>
+          <div class="text-muted small">${esc(x.task_label||'')}${x.task_label ? ' · ' : ''}${esc(x.customer_label||'')}</div>
+        </td>
+        <td class="text-muted small">${esc(dt)}</td>
+        <td class="text-end">${h.toFixed(2)}</td>
+        <td class="text-end">${fmtMoney(x.amount_net||0, cur)}</td>
+        <td><span class="badge text-bg-${st2==='billed'?'success':(st2==='void'?'secondary':'warning')} ${st2==='draft'?'text-dark':''}">${esc(st2)}</span></td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="6" class="text-muted small">Keine Zeiten.</td></tr>`;
+
+    const invs = (state.recent.invoices||[]);
+    el('pdInvoices').innerHTML = invs.map(i=>{
+      const href = `/invoice/${i.id}/view`;
+      const sign = (i.doc_type||'invoice')==='credit' ? -1 : 1;
+      return `<tr><td><a href="${href}" class="text-decoration-none">${esc(i.invoice_no||'')}</a></td><td class="text-muted small">${esc(i.customer_name||'')}</td><td class="text-end">${fmtMoney(sign*Number(i.gross_total||0), cur)}</td></tr>`;
+    }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+
+    const exps = (state.recent.expenses||[]);
+    el('pdExpenses').innerHTML = exps.map(x=>{
+      const doc = esc(x.invoice_number||'');
+      return `<tr><td class="text-muted small">${doc||'—'}</td><td>${esc(x.supplier_name||'')}</td><td class="text-end">${fmtMoney(x.gross_amount||0, cur)}</td></tr>`;
+    }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+
+    const inc = (state.recent.income||[]);
+    el('pdIncome').innerHTML = inc.map(x=>{
+      const dt = (x.date||'').slice(0,10) || '—';
+      return `<tr><td class="text-muted small">${esc(dt)}</td><td>${esc(x.description||'')}</td><td class="text-end">${fmtMoney(x.gross_amount||0, cur)}</td></tr>`;
+    }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+
+    try{
+      const defTerms = Number(meta.default_terms_days||0);
+      if(defTerms && el('pdInvoiceTerms') && (!el('pdInvoiceTerms').dataset.touched || String(el('pdInvoiceTerms').value||'')==='14')){
+        el('pdInvoiceTerms').value = String(defTerms);
+      }
+    }catch(e){}
+    try{ if(!el('pdInvoiceDate').value){ el('pdInvoiceDate').value = new Date().toISOString().slice(0,10); } }catch(e){}
+  }
+
+  async function loadCustomers(){
+    try{
+      const r = await fetch('/api/customers/mini', {headers:{'X-Requested-With':'fetch'}});
+      const j = await r.json().catch(()=>({}));
+      customers = (j.customers||[]).map(x=>({id:Number(x.id), name:(x.name||'').trim()}));
+    }catch(e){ customers = []; }
+    fillCustomerSelect(el('pmDefaultCustomer'), true);
+    fillCustomerSelect(el('pdInvoiceCustomer'), true);
+    fillCustomerSelect(el('ptCustomer'), true);
+    fillCustomerSelect(el('pdMsBillCustomer'), true);
+    fillCustomerSelect(el('pdAccCustomer'), true);
+  }
+
+  async function load(){
+    try{
+      const j = await apiGet(`/api/work/projects/detail?project_id=${PROJECT_ID}`);
+      state.project = j.project||{};
+      state.meta = j.meta||{};
+      state.kpis = j.kpis||{};
+      state.recent = j.recent||{};
+      applyUI();
+      const defId = Number(state.meta.default_customer_id||0);
+      if(defId && el('pdInvoiceCustomer')) el('pdInvoiceCustomer').value = String(defId);
+      if(defId && el('pmDefaultCustomer')) el('pmDefaultCustomer').value = String(defId);
+      if(defId && el('ptCustomer')) el('ptCustomer').value = String(defId);
+    }catch(e){ toast('Fehler: '+(e.message||'')); }
+  }
+
+  const modal = new bootstrap.Modal(el('pdModal'));
+  const metaModal = new bootstrap.Modal(el('pdMetaModal'));
+  const taskModal = new bootstrap.Modal(el('pdTaskModal'));
+
+  el('pdReload').addEventListener('click', ()=>reloadAll());
+  el('pdEdit').addEventListener('click', ()=>{
+    const p = state.project||{};
+    el('pdInCode').value = p.code || '';
+    el('pdInName').value = p.name || '';
+    el('pdInActive').checked = !!p.active;
+    el('pdErr').classList.add('d-none');
+    modal.show();
+    setTimeout(()=>el('pdInName')?.focus(), 50);
+  });
+
+  el('pdSave').addEventListener('click', async ()=>{
+    try{
+      el('pdErr').classList.add('d-none');
+      const name = (el('pdInName').value||'').trim();
+      if(!name) throw new Error('Name fehlt');
+      await apiPost('/api/finance/projects/update', {id:String(PROJECT_ID), code:(el('pdInCode').value||'').trim(), name, active: el('pdInActive').checked?'1':'0'});
+      modal.hide();
+      toast('Gespeichert');
+      await reloadAll();
+    }catch(e){
+      el('pdErr').textContent = e.message || 'Fehler';
+      el('pdErr').classList.remove('d-none');
+    }
+  });
+
+  el('pdArchive').addEventListener('click', async ()=>{
+    try{ await apiPost('/api/finance/projects/archive', {id:String(PROJECT_ID)}); toast('Archiviert'); await reloadAll(); }
+    catch(e){ toast('Fehler: '+(e.message||'')); }
+  });
+  el('pdUnarchive').addEventListener('click', async ()=>{
+    try{ await apiPost('/api/finance/projects/update', {id:String(PROJECT_ID), active:'1'}); toast('Reaktiviert'); await reloadAll(); }
+    catch(e){ toast('Fehler: '+(e.message||'')); }
+  });
+
+  el('pdEditMeta').addEventListener('click', ()=>{
+    const m = state.meta||{};
+    el('pmBudgetHours').value = (m.budget_hours ?? '');
+    el('pmBudgetNet').value = (m.budget_net ?? '');
+    el('pmBillingMode').value = (m.billing_mode || 'tm');
+    el('pmCurrency').value = (m.currency || 'EUR');
+    el('pmRate').value = (m.default_hourly_rate ?? '');
+    el('pmFixedFee').value = (m.fixed_fee_net ?? '');
+    el('pmStart').value = (m.start_date || '').slice(0,10);
+    el('pmEnd').value = (m.end_date || '').slice(0,10);
+    el('pmTags').value = (m.tags || '');
+    el('pmNotes').value = (m.notes || '');
+    try{ el('pmTerms').value = String(Number(m.default_terms_days||14)||14); }catch(e){}
+    try{ el('pmVatRate').value = String(Number(m.default_vat_rate||19)||19); }catch(e){}
+    try{ el('pmAlertPct').value = String(Number(m.budget_alert_pct||80)||80); }catch(e){}
+    try{ el('pmAlertMode').value = (m.budget_alert_mode || 'both'); }catch(e){}
+    const defId = Number(m.default_customer_id||0);
+    el('pmDefaultCustomer').value = defId ? String(defId) : '0';
+    el('pmErr').classList.add('d-none');
+    metaModal.show();
+  });
+
+  el('pmSave').addEventListener('click', async ()=>{
+    try{
+      el('pmErr').classList.add('d-none');
+      await apiPost('/api/work/projects/meta/update', {
+        project_id: String(PROJECT_ID),
+        budget_hours: (el('pmBudgetHours').value||'').trim(),
+        budget_net: (el('pmBudgetNet').value||'').trim(),
+        billing_mode: el('pmBillingMode').value,
+        currency: (el('pmCurrency').value||'EUR').trim(),
+        default_hourly_rate: (el('pmRate').value||'').trim(),
+        fixed_fee_net: (el('pmFixedFee').value||'').trim(),
+        start_date: el('pmStart').value,
+        end_date: el('pmEnd').value,
+        default_customer_id: el('pmDefaultCustomer').value,
+        tags: (el('pmTags').value||'').trim(),
+        notes: (el('pmNotes').value||'').trim(),
+        default_terms_days: (el('pmTerms')?.value||'').trim(),
+        default_vat_rate: (el('pmVatRate')?.value||'').trim(),
+        budget_alert_pct: (el('pmAlertPct')?.value||'').trim(),
+        budget_alert_mode: (el('pmAlertMode')?.value||'both'),
+      });
+      metaModal.hide();
+      toast('Meta gespeichert');
+      await reloadAll();
+    }catch(e){
+      el('pmErr').textContent = e.message || 'Fehler';
+      el('pmErr').classList.remove('d-none');
+    }
+  });
+
+  function openTaskModal(){
+    el('ptTitle').value = '';
+    el('ptDue').value = '';
+    el('ptPrio').value = 'normal';
+    const defId = Number(state.meta.default_customer_id||0);
+    el('ptCustomer').value = defId ? String(defId) : '0';
+    el('ptErr').classList.add('d-none');
+    taskModal.show();
+    setTimeout(()=>el('ptTitle')?.focus(), 50);
+  }
+  el('pdQuickTask').addEventListener('click', openTaskModal);
+  el('pdTaskAdd').addEventListener('click', openTaskModal);
+
+  el('ptSave').addEventListener('click', async ()=>{
+    try{
+      el('ptErr').classList.add('d-none');
+      const title = (el('ptTitle').value||'').trim();
+      if(!title) throw new Error('Titel fehlt');
+      await apiPost('/api/work/tasks/create', {title, due_date: el('ptDue').value, task_type:'todo', status:'open', priority: el('ptPrio').value, project_id:String(PROJECT_ID), customer_id: el('ptCustomer').value, notes:''});
+      taskModal.hide();
+      toast('Aufgabe erstellt');
+      await reloadAll();
+    }catch(e){
+      el('ptErr').textContent = e.message || 'Fehler';
+      el('ptErr').classList.remove('d-none');
+    }
+  });
+
+  el('pdQuickTime').addEventListener('click', async ()=>{
+    try{
+      const rate = Number(state.meta.default_hourly_rate||0);
+      const vat = Number(state.meta.default_vat_rate||19) || 19;
+      await apiPost('/api/work/time/start', {description:`Projekt: ${(state.project?.label||'')}`, project_id:String(PROJECT_ID), customer_id:String(Number(state.meta.default_customer_id||0)||0), billable:'on', hourly_rate: rate?String(rate):'', vat_rate:String(vat), currency:(state.meta.currency||'EUR')});
+      toast('Timer gestartet');
+      await reloadAll();
+    }catch(e){ toast('Fehler: '+(e.message||'')); }
+  });
+  el('pdTimeStart').addEventListener('click', ()=>el('pdQuickTime').click());
+
+  el('pdQuickInvoice').addEventListener('click', ()=>{
+    try{ document.querySelector('[data-bs-target="#pdTabTime"]').click(); }catch(e){}
+    setTimeout(()=>el('pdCreateInvoice')?.scrollIntoView({behavior:'smooth', block:'center'}), 100);
+  });
+
+  el('pdCreateInvoice').addEventListener('click', async ()=>{
+    try{
+      const ids = Array.from(document.querySelectorAll('input[data-time-id]:checked')).map(x=>Number(x.getAttribute('data-time-id'))).filter(x=>x>0);
+      if(!ids.length) throw new Error('Keine Einträge ausgewählt');
+      const cust = Number(el('pdInvoiceCustomer').value||0);
+      if(!cust) throw new Error('Kunde fehlt');
+      const res = await apiPost('/api/work/time/create_invoice', {ids: ids.join(','), customer_id:String(cust), invoice_date: el('pdInvoiceDate').value, payment_terms_days: String(Number(el('pdInvoiceTerms').value||14)||14), project_label: (state.project?.label||'')});
+      toast(`Rechnung erstellt: ${res.invoice_no}`);
+      window.location.href = `/invoice/${res.invoice_id}/view`;
+    }catch(e){ toast('Fehler: '+(e.message||'')); }
+  });
+
+  function dl(url){ window.location.href = url; }
+  el('pdExportTasks').addEventListener('click', (e)=>{ e.preventDefault(); dl(`/api/work/projects/export/tasks.csv?project_id=${PROJECT_ID}`); });
+  el('pdExportTime').addEventListener('click', (e)=>{ e.preventDefault(); dl(`/api/work/projects/export/time.csv?project_id=${PROJECT_ID}`); });
+  el('pdTasksCsv').addEventListener('click', (e)=>{ e.preventDefault(); dl(`/api/work/projects/export/tasks.csv?project_id=${PROJECT_ID}`); });
+  el('pdTimeCsv').addEventListener('click', (e)=>{ e.preventDefault(); dl(`/api/work/projects/export/time.csv?project_id=${PROJECT_ID}`); });
+
+  // Report exports (PDF + CSV)
+  function dl2(u){ window.location.href = u; }
+  el('pdExportReportPdf')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report.pdf?project_id=${PROJECT_ID}`); });
+  el('pdExportReportCustomers')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report/customers.csv?project_id=${PROJECT_ID}`); });
+  el('pdExportReportTasks')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report/tasks.csv?project_id=${PROJECT_ID}`); });
+
+  el('pdReportPdf')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report.pdf?project_id=${PROJECT_ID}`); });
+  el('pdReportCsvCustomers')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report/customers.csv?project_id=${PROJECT_ID}`); });
+  el('pdReportCsvTasks')?.addEventListener('click', (e)=>{ e.preventDefault(); dl2(`/api/work/projects/report/tasks.csv?project_id=${PROJECT_ID}`); });
+
+
+
+  
+
+  async function loadReport(){
+    try{
+      const j = await apiGet(`/api/work/projects/report?project_id=${PROJECT_ID}`);
+      state.report = j || null;
+      renderReport(false);
+    }catch(e){
+      state.report = null;
+      renderReport(true);
+    }
+  }
+
+  function renderReport(isErr){
+    const wrap = el('pdReportAlerts');
+    const cur = (state.report?.currency || state.meta.currency || 'EUR');
+    const fmt = (v)=>fmtMoney(v||0, cur);
+
+    if(wrap){
+      if(isErr){ wrap.innerHTML = `<div class="alert alert-warning py-2">Report konnte nicht geladen werden.</div>`; }
+      else{
+        const arr = (state.report?.alerts || []);
+        wrap.innerHTML = arr.map(a=>`<div class="alert alert-${esc(a.level||'secondary')} py-2 mb-2">${esc(a.message||'')}</div>`).join('');
+      }
+    }
+
+    if(isErr || !state.report){
+      el('pdRptHours').textContent = '—';
+      return;
+    }
+
+    const k = state.report.kpis || {};
+    const f = state.report.forecast || {};
+
+    el('pdRptHours').textContent = (Number(k.hours_total||0).toFixed(2) + ' h');
+    el('pdRptEarned').textContent = fmt(k.earned_net);
+    el('pdRptUnbilled').textContent = fmt(k.unbilled_net);
+    el('pdRptBilled').textContent = fmt(k.billed_net);
+    el('pdRptRevenue').textContent = fmt(k.revenue_net_total);
+    el('pdRptCost').textContent = fmt(k.expense_net);
+    el('pdRptProfit').textContent = fmt(k.profit_net);
+
+    el('pdRptForecastSource').textContent = esc(f.source||'—');
+    el('pdRptForecast').textContent = fmt(f.forecast_net);
+    el('pdRptRemaining').textContent = fmt(f.remaining_net);
+
+    const prog = el('pdRptProg');
+    const hint = el('pdRptProgHint');
+    const earned = Number(k.earned_net||0);
+    const fc = Number(f.forecast_net||0);
+    const pct = fc>0 ? Math.max(0, Math.min(120, (earned/fc)*100)) : 0;
+    if(prog){ prog.style.width = `${Math.min(100,pct)}%`; }
+    if(hint){ hint.textContent = fc>0 ? `${pct.toFixed(0)}% Earned / Forecast` : 'Kein Forecast gesetzt (Meta: Festpreis/Budget/Rate)'; }
+
+    // Customers
+    const tbC = el('pdRptCustomers');
+    if(tbC){
+      const rows = (state.report.by_customer || []);
+      if(!rows.length){ tbC.innerHTML = `<tr><td colspan="5" class="text-muted small">—</td></tr>`; }
+      else{
+        tbC.innerHTML = rows.slice(0,40).map(r=>{
+          return `<tr>
+            <td class="fw-semibold">${esc(r.customer_name||'Ohne Kunde')}</td>
+            <td class="text-end">${Number(r.hours||0).toFixed(2)}</td>
+            <td class="text-end">${fmt(r.earned_net)}</td>
+            <td class="text-end">${fmt(r.allocated_cost_net)}</td>
+            <td class="text-end">${fmt(r.profit_net_est)}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
+    // Tasks
+    const tbT = el('pdRptTasks');
+    if(tbT){
+      const rows = (state.report.by_task || []);
+      if(!rows.length){ tbT.innerHTML = `<tr><td colspan="3" class="text-muted small">—</td></tr>`; }
+      else{
+        tbT.innerHTML = rows.slice(0,40).map(r=>{
+          return `<tr>
+            <td>${esc(r.task_title||'Ohne Task')}</td>
+            <td class="text-end">${Number(r.hours||0).toFixed(2)}</td>
+            <td class="text-end">${fmt(r.earned_net)}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+  }
+
+  async function loadMilestones(){
+    try{
+      const j = await apiGet(`/api/work/projects/milestones/list?project_id=${PROJECT_ID}`);
+      state.milestones = j.milestones || [];
+      renderMilestones(false);
+    }catch(e){
+      state.milestones = [];
+      renderMilestones(true);
+    }
+  }
+
+  function badgeForStatus(st){
+    st = (st||'planned');
+    if(st==='done') return 'success';
+    if(st==='in_progress') return 'primary';
+    if(st==='archived') return 'secondary';
+    return 'warning';
+  }
+
+  function renderMilestones(isErr){
+    const tb = el('pdMsList');
+    if(!tb) return;
+    if(isErr){ tb.innerHTML = `<tr><td colspan="4" class="text-muted small">Meilensteine konnten nicht geladen werden.</td></tr>`; return; }
+    const rows = (state.milestones || []).filter(m => (m.status||'') !== 'archived');
+    if(!rows.length){ tb.innerHTML = `<tr><td colspan="4" class="text-muted small">Noch keine Meilensteine.</td></tr>`; return; }
+    const today = new Date().toISOString().slice(0,10);
+    tb.innerHTML = rows.map(m=>{
+      const due = (m.due_date||'').slice(0,10);
+      const overdue = due && due < today && (m.status||'') !== 'done';
+      const badge = badgeForStatus(m.status);
+      const dueHtml = due ? `<span class="${overdue?'text-danger fw-semibold':''}">${esc(due)}</span>` : '<span class="text-muted">—</span>';
+      return `<tr>
+        <td>
+          <div class="fw-semibold">${esc(m.title||'')}</div>
+          <div class="text-muted small">${esc((m.description||'').slice(0,160))}</div>${Number(m.billing_amount_net||0)>0 ? `<div class=\"text-muted small\">Abrechnung: <b>${fmtMoney(m.billing_amount_net||0, (m.billing_currency||state.meta.currency||'EUR'))}</b></div>` : ''}
+        </td>
+        <td class="text-muted small">${dueHtml}</td>
+        <td><span class="badge text-bg-${badge} ${badge==='warning'?'text-dark':''}">${esc(m.status||'planned')}</span>${m.accepted ? ` <span class=\"badge text-bg-success\">Abgenommen</span>` : ''}</td>
+        <td class="text-end">
+          <div class="d-flex justify-content-end gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" data-ms-edit="${Number(m.id||0)}"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-sm btn-outline-primary" data-ms-accept="${Number(m.id||0)}" title="Abnahme"><i class="bi bi-check2-circle"></i></button>
+            ${(m.accepted && m.acceptance_document_url) ? `<a class="btn btn-sm btn-outline-secondary" href="${m.acceptance_document_url}" title="Abnahme-PDF"><i class="bi bi-filetype-pdf"></i></a>` : ''}
+            ${(m.accepted && Number(m.acceptance_invoice_id||0)>0) ? `<a class="btn btn-sm btn-outline-secondary" href="/invoice/${Number(m.acceptance_invoice_id||0)}/view" title="Rechnung"><i class="bi bi-receipt"></i></a>` : ''}
+            ${(m.status==='done') ? `<button class="btn btn-sm btn-outline-secondary" data-ms-status="planned" data-ms-id="${Number(m.id||0)}"><i class="bi bi-arrow-counterclockwise"></i></button>` : `<button class="btn btn-sm btn-outline-success" data-ms-status="done" data-ms-id="${Number(m.id||0)}"><i class="bi bi-check2"></i></button>`}
+            <button class="btn btn-sm btn-outline-danger" data-ms-del="${Number(m.id||0)}"><i class="bi bi-trash"></i></button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+async function loadInsights(){
+    try{
+      const j = await apiGet(`/api/work/projects/insights?project_id=${PROJECT_ID}`);
+      state.insights = j || null;
+      renderInsights();
+      renderMoneyFromInsights();
+    }catch(e){
+      state.insights = null;
+      try{ renderInsights(); }catch(_e){}
+    }
+  }
+
+  function renderAlerts(){
+    const wrap = el('pdAlerts');
+    if(!wrap) return;
+    const arr = (state.insights?.alerts || []);
+    if(!arr.length){ wrap.innerHTML = ''; return; }
+    wrap.innerHTML = arr.map(a => {
+      const lvl = (a.level || 'secondary');
+      return `<div class="alert alert-${esc(lvl)} py-2 mb-2">${esc(a.message||'')}</div>`;
+    }).join('');
+  }
+
+  function renderCharts(){
+    if(typeof Chart === 'undefined') return;
+    const hours = (state.insights?.hours_by_week || []);
+    const labels = hours.map(x => (x.week_start||'').slice(5));
+    const total = hours.map(x => Number(x.total_hours||0));
+    const billed = hours.map(x => Number(x.billed_hours||0));
+    const unbilled = hours.map(x => Number(x.unbilled_hours||0));
+
+    const ctx1 = el('pdChartHours')?.getContext?.('2d');
+    if(ctx1){
+      try{ if(chartHours) chartHours.destroy(); }catch(e){}
+      chartHours = new Chart(ctx1, {
+        type: 'line',
+        data: { labels, datasets: [
+          { label: 'Total h', data: total, tension: 0.25 },
+          { label: 'Billed h', data: billed, tension: 0.25 },
+          { label: 'Unbilled h', data: unbilled, tension: 0.25 },
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    const money = (state.insights?.money_by_month || []);
+    const mlabels = money.map(x => x.month);
+    const rev = money.map(x => Number(x.revenue_net||0));
+    const exp = money.map(x => Number(x.expense_net||0));
+    const prof = money.map(x => Number(x.profit_net||0));
+    const ctx2 = el('pdChartMoney')?.getContext?.('2d');
+    if(ctx2){
+      try{ if(chartMoney) chartMoney.destroy(); }catch(e){}
+      chartMoney = new Chart(ctx2, {
+        type: 'bar',
+        data: { labels: mlabels, datasets: [
+          { label: 'Umsatz (Netto)', data: rev },
+          { label: 'Kosten (Netto)', data: exp },
+          { label: 'Profit (Netto)', data: prof },
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true } } }
+      });
+    }
+  }
+
+  function renderUnbilledBuckets(){
+    const tb = el('pdUnbilledBuckets');
+    if(!tb) return;
+    const buckets = (state.insights?.unbilled_buckets || []);
+    if(!buckets.length){
+      tb.innerHTML = `<tr><td colspan="5" class="text-muted small">Keine unbilled Einträge.</td></tr>`;
+      return;
+    }
+    const cur = (state.insights?.currency || state.meta.currency || 'EUR');
+    tb.innerHTML = buckets.map(b => {
+      const cid = Number(b.customer_id||0);
+      const name = esc(b.customer_name||'');
+      const btn = `<button class="btn btn-sm btn-outline-primary" data-bill-cust="${cid}"><i class="bi bi-receipt me-1"></i>Abrechnen</button>`;
+      return `<tr>
+        <td class="fw-semibold">${name}</td>
+        <td class="text-end text-muted small">${Number(b.entry_count||0)}</td>
+        <td class="text-end">${Number(b.hours||0).toFixed(2)}</td>
+        <td class="text-end">${fmtMoney(b.amount_net||0, cur)}</td>
+        <td class="text-end">${btn}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderMoneyFromInsights(){
+    const data = state.insights?.tables;
+    if(!data) return;
+    const cur = (state.insights?.currency || state.meta.currency || 'EUR');
+
+    const invs = (data.invoices || []);
+    if(el('pdInvoices')){
+      el('pdInvoices').innerHTML = invs.map(i => {
+        const href = `/invoice/${i.id}/view`;
+        const dt = (i.invoice_date||'').slice(0,10) || '—';
+        const due = (i.due_date||'').slice(0,10) || '—';
+        const st = (i.status||'').toLowerCase();
+        const stBadge = st==='paid' ? 'success' : st==='draft' ? 'secondary' : st==='open' ? 'warning' : st==='partial' ? 'warning' : 'secondary';
+        const sign = (i.doc_type||'invoice')==='credit' ? -1 : 1;
+        return `<tr>
+          <td><a href="${href}" class="text-decoration-none">${esc(i.invoice_no||'')}</a><div class="text-muted small">${esc(dt)} · fällig ${esc(due)}</div></td>
+          <td class="text-muted small">${esc(i.customer_name||'')}</td>
+          <td class="text-end">${fmtMoney(sign*Number(i.gross_total||0), cur)}<div class="text-muted small"><span class="badge text-bg-${stBadge} ${stBadge==='warning'?'text-dark':''}">${esc(i.status||'')}</span></div></td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+    }
+
+    const exps = (data.expenses || []);
+    if(el('pdExpenses')){
+      el('pdExpenses').innerHTML = exps.map(x => {
+        const dt = (x.invoice_date||'').slice(0,10) || '—';
+        return `<tr><td class="text-muted small">${esc(x.invoice_number||'') || '—'}<div class="text-muted small">${esc(dt)}</div></td><td>${esc(x.supplier_name||'')}</td><td class="text-end">${fmtMoney(x.gross_amount||0, cur)}</td></tr>`;
+      }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+    }
+
+    const inc = (data.income || []);
+    if(el('pdIncome')){
+      el('pdIncome').innerHTML = inc.map(x => {
+        const dt = (x.date||'').slice(0,10) || '—';
+        return `<tr><td class="text-muted small">${esc(dt)}</td><td>${esc(x.description||'')}</td><td class="text-end">${fmtMoney(x.gross_amount||0, cur)}</td></tr>`;
+      }).join('') || `<tr><td colspan="3" class="text-muted small">—</td></tr>`;
+    }
+  }
+
+  function renderInsights(){
+    renderAlerts();
+    renderCharts();
+    renderUnbilledBuckets();
+  }
+
+  async function billBucket(bucketCustomerId, redirect){
+    const custBucket = Number(bucketCustomerId||0);
+    const billTo = custBucket>0 ? custBucket : Number(el('pdInvoiceCustomer')?.value||0);
+    if(!billTo) throw new Error('Kunde wählen (Time‑Tab)');
+    const invDate = el('pdInvoiceDate')?.value || new Date().toISOString().slice(0,10);
+    const terms = String(Number(el('pdInvoiceTerms')?.value||14)||14);
+
+    const res = await apiPost('/api/work/projects/unbilled/create_invoice', {
+      project_id: String(PROJECT_ID),
+      customer_id: String(custBucket),
+      bill_to_customer_id: String(billTo),
+      invoice_date: invDate,
+      payment_terms_days: terms,
+      notes: `Projekt-Abrechnung: ${(state.project?.label||'')}`,
+    });
+
+    toast(`Rechnung erstellt: ${res.invoice_no} (${res.count} Positionen)`);
+    if(redirect) window.location.href = `/invoice/${res.invoice_id}/view`;
+    return res;
+  }
+
+  async function loadDocs(){
+    try{
+      const j = await apiGet(`/api/work/projects/documents/list?project_id=${PROJECT_ID}`);
+      state.docs = j.documents || [];
+      renderDocs(false);
+    }catch(e){
+      state.docs = [];
+      renderDocs(true);
+    }
+  }
+
+  function renderDocs(isErr){
+    const tb = el('pdDocs');
+    if(!tb) return;
+    if(isErr){
+      tb.innerHTML = `<tr><td colspan="5" class="text-muted small">Dokumente konnten nicht geladen werden.</td></tr>`;
+      return;
+    }
+    const docs = state.docs || [];
+    if(!docs.length){
+      tb.innerHTML = `<tr><td colspan="5" class="text-muted small">Noch keine Dokumente verknüpft.</td></tr>`;
+      return;
+    }
+    const cur = (state.meta.currency || 'EUR');
+    tb.innerHTML = docs.map(d => {
+      const dt = (d.doc_date||'').slice(0,10) || '—';
+      const gross = Number(d.total_gross||0);
+      const dl = (d.version||{}).download_url || '';
+      const dlBtn = dl ? `<a class="btn btn-sm btn-outline-primary" href="${dl}"><i class="bi bi-download me-1"></i>Download</a>` : `<span class="text-muted small">kein File</span>`;
+      return `<tr>
+        <td>
+          <div class="fw-semibold">${esc(d.title||'')}</div>
+          <div class="text-muted small">${esc(d.label||'')}${d.label?' · ':''}${esc(d.tags||'')}</div>
+        </td>
+        <td class="text-muted small">${esc(d.doc_type||'')}</td>
+        <td class="text-muted small">${esc(dt)}</td>
+        <td class="text-end">${gross ? fmtMoney(gross, d.currency||cur) : '—'}</td>
+        <td class="text-end d-flex justify-content-end gap-2 flex-wrap">
+          ${dlBtn}
+          <button class="btn btn-sm btn-outline-danger" data-doc-unlink="${Number(d.link_id||0)}"><i class="bi bi-link-45deg me-1"></i>Unlink</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  const docModal = new bootstrap.Modal(el('pdDocModal'));
+  function openDocModal(){
+    el('pdDocTitle').value = '';
+    el('pdDocType').value = 'Sonstiges';
+    el('pdDocDate').value = '';
+    el('pdDocPartner').value = '';
+    el('pdDocGross').value = '';
+    el('pdDocCur').value = (state.meta.currency || 'EUR');
+    el('pdDocLabel').value = '';
+    el('pdDocTags').value = '';
+    el('pdDocNote').value = '';
+    el('pdDocFile').value = '';
+    el('pdDocErr').classList.add('d-none');
+    docModal.show();
+  }
+
+  el('pdDocAdd')?.addEventListener('click', openDocModal);
+  el('pdDocReload')?.addEventListener('click', ()=>loadDocs());
+  el('pdDocSave')?.addEventListener('click', async ()=>{
+    try{
+      el('pdDocErr').classList.add('d-none');
+      const fd = new FormData();
+      fd.append('project_id', String(PROJECT_ID));
+      fd.append('title', (el('pdDocTitle').value||'').trim());
+      fd.append('doc_type', el('pdDocType').value);
+      fd.append('doc_date', el('pdDocDate').value);
+      fd.append('partner_name', (el('pdDocPartner').value||'').trim());
+      fd.append('total_gross', (el('pdDocGross').value||'').trim());
+      fd.append('currency', (el('pdDocCur').value||'EUR').trim());
+      fd.append('label', (el('pdDocLabel').value||'').trim());
+      fd.append('tags', (el('pdDocTags').value||'').trim());
+      fd.append('note', (el('pdDocNote').value||'').trim());
+      const f = el('pdDocFile').files?.[0];
+      if(f) fd.append('file', f, f.name);
+      if(csrf) fd.append('csrf_token', csrf);
+
+      const r = await fetch('/api/work/projects/documents/create', {method:'POST', headers:{'X-Requested-With':'fetch'}, body: fd});
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok || !j.ok) throw new Error(j.error || 'Upload fehlgeschlagen');
+
+      docModal.hide();
+      toast('Dokument gespeichert');
+      await loadDocs();
+    }catch(e){
+      el('pdDocErr').textContent = e.message || 'Fehler';
+      el('pdDocErr').classList.remove('d-none');
+    }
+  });
+
+  el('pdDocs')?.addEventListener('click', async (e)=>{
+    const btn = e.target?.closest?.('[data-doc-unlink]');
+    if(!btn) return;
+    try{
+      const lid = Number(btn.getAttribute('data-doc-unlink')||0);
+      if(!lid) return;
+      await apiPost('/api/work/projects/documents/unlink', {project_id:String(PROJECT_ID), link_id:String(lid)});
+      toast('Unlink ok');
+      await loadDocs();
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+  el('pdRefreshInsights')?.addEventListener('click', ()=>loadInsights());
+  el('pdBillAllBuckets')?.addEventListener('click', async ()=>{
+    try{
+      const buckets = (state.insights?.unbilled_buckets || []).filter(b => Number(b.amount_net||0) > 0);
+      if(!buckets.length){ toast('Keine unbilled Buckets'); return; }
+      const cap = 10;
+      let done = 0;
+      for(const b of buckets.slice(0, cap)){
+        await billBucket(Number(b.customer_id||0), false);
+        done += 1;
+      }
+      toast(buckets.length > cap ? `Abgerechnet: ${done} Buckets (gecappt bei ${cap}).` : `Abgerechnet: ${done} Buckets.`);
+      await load();
+      await loadInsights();
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+  el('pdUnbilledBuckets')?.addEventListener('click', async (e)=>{
+    const btn = e.target?.closest?.('[data-bill-cust]');
+    if(!btn) return;
+    try{
+      const cid = Number(btn.getAttribute('data-bill-cust')||0);
+      await billBucket(cid, true);
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+  el('pdInvoiceTerms')?.addEventListener('input', ()=>{ try{ el('pdInvoiceTerms').dataset.touched='1'; }catch(e){} });
+
+  el('pdReportReload')?.addEventListener('click', ()=>loadReport());
+  el('pdRunBudgetAlerts')?.addEventListener('click', async ()=>{
+    try{
+      const r = await apiPost('/api/work/projects/budget_alerts/run_now', {});
+      toast(`Budget-Alerts erstellt: ${Number(r.created||0)}`);
+      // refresh tasks counts + report
+      await load();
+      await loadReport();
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+  // Milestones
+  const msModal = new bootstrap.Modal(el('pdMsModal'));
+
+  // Acceptance (Abnahme)
+  const accModal = new bootstrap.Modal(el('pdAccModal'));
+  function openAccModal(m){
+    try{
+      el('pdAccErr')?.classList.add('d-none');
+      el('pdAccOk')?.classList.add('d-none');
+      el('pdAccMsId').value = String(Number(m?.id||0)||0);
+      el('pdAccMsTitle').textContent = (m?.title||'');
+      el('pdAccDate').value = new Date().toISOString().slice(0,10);
+      el('pdAccNote').value = '';
+
+      // Defaults from milestone billing plan
+      el('pdAccCustomer').value = String(Number(m?.billing_customer_id||0)||0);
+      el('pdAccNet').value = (Number(m?.billing_amount_net||0)>0) ? String(Number(m.billing_amount_net)) : '';
+      el('pdAccVat').value = String(Number(m?.billing_vat_rate||19)||19);
+      el('pdAccCur').value = (m?.billing_currency || state.meta.currency || 'EUR');
+      el('pdAccItem').value = (m?.billing_item_title || `Meilenstein-Abnahme: ${(m?.title||'').trim()}`);
+
+      el('pdAccCreateDoc').checked = true;
+      el('pdAccCreateInv').checked = !!m?.billing_create_invoice && (Number(m?.billing_amount_net||0)>0);
+    }catch(e){}
+    accModal.show();
+  }
+
+  el('pdAccSave')?.addEventListener('click', async ()=>{
+    try{
+      el('pdAccErr')?.classList.add('d-none');
+      el('pdAccOk')?.classList.add('d-none');
+      const mid = Number(el('pdAccMsId').value||0);
+      if(!mid) throw new Error('Meilenstein fehlt');
+      const payload = {
+        milestone_id: String(mid),
+        accept_date: el('pdAccDate').value,
+        note: (el('pdAccNote').value||'').trim(),
+        create_document: (el('pdAccCreateDoc').checked ? 'on' : 'off'),
+        create_invoice: (el('pdAccCreateInv').checked ? 'on' : 'off'),
+        billing_customer_id: el('pdAccCustomer')?.value || '0',
+        billing_amount_net: (el('pdAccNet')?.value||'').trim(),
+        billing_vat_rate: (el('pdAccVat')?.value||'').trim(),
+        billing_currency: (el('pdAccCur')?.value||'EUR').trim(),
+        billing_item_title: (el('pdAccItem')?.value||'').trim(),
+      };
+      const r = await apiPost('/api/work/projects/milestones/accept', payload);
+      const msg = `Abnahme gespeichert${r.invoice_no ? ' · Rechnung: '+r.invoice_no : ''}`;
+      toast(msg);
+      accModal.hide();
+      await loadMilestones();
+      await loadDocs();
+      await loadReport();
+    }catch(e){
+      el('pdAccErr').textContent = e.message || 'Fehler';
+      el('pdAccErr').classList.remove('d-none');
+    }
+  });
+
+  function openMsModal(m){
+    el('pdMsErr').classList.add('d-none');
+    el('pdMsId').value = String(m?.id||0);
+    el('pdMsTitle').value = m?.title || '';
+    el('pdMsDue').value = (m?.due_date||'').slice(0,10);
+    el('pdMsStatus').value = (m?.status||'planned');
+    el('pdMsSort').value = String(Number(m?.sort_index||0)||0);
+    el('pdMsDesc').value = m?.description || '';
+    // Billing plan fields
+    try{
+      el('pdMsBillCustomer').value = String(Number(m?.billing_customer_id||0)||0);
+      el('pdMsBillNet').value = (Number(m?.billing_amount_net||0)>0) ? String(Number(m.billing_amount_net)) : '';
+      el('pdMsBillVat').value = String(Number(m?.billing_vat_rate||19)||19);
+      el('pdMsBillCur').value = (m?.billing_currency || state.meta.currency || 'EUR');
+      el('pdMsBillItem').value = (m?.billing_item_title || '');
+      el('pdMsBillCreateInv').checked = !!m?.billing_create_invoice;
+      el('pdMsBillClear').checked = false;
+      if(!m){
+        el('pdMsBillCustomer').value = '0';
+        el('pdMsBillNet').value = '';
+        el('pdMsBillVat').value = '19';
+        el('pdMsBillCur').value = (state.meta.currency || 'EUR');
+        el('pdMsBillItem').value = '';
+        el('pdMsBillCreateInv').checked = false;
+        el('pdMsBillClear').checked = false;
+      }
+    }catch(e){}
+    el('pdMsDelete').classList.toggle('d-none', !(m?.id));
+    el('pdMsModalTitle').textContent = (m?.id ? 'Meilenstein bearbeiten' : 'Meilenstein erstellen');
+    msModal.show();
+    setTimeout(()=>el('pdMsTitle')?.focus(), 50);
+  }
+
+  el('pdMsAdd')?.addEventListener('click', ()=>openMsModal(null));
+  el('pdMsReload')?.addEventListener('click', ()=>loadMilestones());
+
+  el('pdMsSave')?.addEventListener('click', async ()=>{
+    try{
+      el('pdMsErr').classList.add('d-none');
+      const id = Number(el('pdMsId').value||0);
+      const title = (el('pdMsTitle').value||'').trim();
+      if(!title) throw new Error('Titel fehlt');
+      const payload = {
+        project_id: String(PROJECT_ID),
+        title,
+        due_date: el('pdMsDue').value,
+        status: el('pdMsStatus').value,
+        sort_index: el('pdMsSort').value,
+        description: el('pdMsDesc').value,
+
+        billing_customer_id: el('pdMsBillCustomer')?.value || '0',
+        billing_amount_net: (el('pdMsBillNet')?.value||'').trim(),
+        billing_vat_rate: (el('pdMsBillVat')?.value||'').trim(),
+        billing_currency: (el('pdMsBillCur')?.value||'EUR').trim(),
+        billing_item_title: (el('pdMsBillItem')?.value||'').trim(),
+        billing_create_invoice: (el('pdMsBillCreateInv')?.checked ? 'on' : 'off'),
+        billing_clear: (el('pdMsBillClear')?.checked ? 'on' : 'off'),
+      };
+      if(id){
+        await apiPost('/api/work/projects/milestones/update', {id:String(id), ...payload});
+      }else{
+        await apiPost('/api/work/projects/milestones/create', payload);
+      }
+      msModal.hide();
+      toast('Meilenstein gespeichert');
+      await loadMilestones();
+      await loadReport();
+    }catch(e){
+      el('pdMsErr').textContent = e.message || 'Fehler';
+      el('pdMsErr').classList.remove('d-none');
+    }
+  });
+
+  el('pdMsDelete')?.addEventListener('click', async ()=>{
+    try{
+      const id = Number(el('pdMsId').value||0);
+      if(!id) return;
+      await apiPost('/api/work/projects/milestones/delete', {id:String(id)});
+      msModal.hide();
+      toast('Meilenstein gelöscht');
+      await loadMilestones();
+      await loadReport();
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+  el('pdMsList')?.addEventListener('click', async (e)=>{
+    const edit = e.target?.closest?.('[data-ms-edit]');
+    const acc = e.target?.closest?.('[data-ms-accept]');
+    const st = e.target?.closest?.('[data-ms-status]');
+    const del = e.target?.closest?.('[data-ms-del]');
+    try{
+      if(edit){
+        const id = Number(edit.getAttribute('data-ms-edit')||0);
+        const m = (state.milestones||[]).find(x=>Number(x.id||0)===id);
+        if(m) openMsModal(m);
+        return;
+      }
+      if(acc){
+        const id = Number(acc.getAttribute('data-ms-accept')||0);
+        const mrow = (state.milestones||[]).find(x=>Number(x.id||0)===id);
+        if(mrow) openAccModal(mrow);
+        return;
+      }
+      if(st){
+        const id = Number(st.getAttribute('data-ms-id')||0);
+        const status = st.getAttribute('data-ms-status');
+        await apiPost('/api/work/projects/milestones/set_status', {id:String(id), status:String(status)});
+        await loadMilestones();
+        await loadReport();
+        return;
+      }
+      if(del){
+        const id = Number(del.getAttribute('data-ms-del')||0);
+        await apiPost('/api/work/projects/milestones/delete', {id:String(id)});
+        toast('Meilenstein gelöscht');
+        await loadMilestones();
+        await loadReport();
+        return;
+      }
+    }catch(err){ toast('Fehler: '+(err.message||'')); }
+  });
+
+
+  async function reloadAll(){
+    await load();
+    await loadReport();
+    await loadMilestones();
+    await loadInsights();
+    await loadDocs();
+  }
+
+  setHref();
+  (async()=>{ await loadCustomers(); await reloadAll(); })();
+})();
+</script>
+{% endblock %}

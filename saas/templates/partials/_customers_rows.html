@@ -1,0 +1,22 @@
+{% for r in rows %}
+          <tr data-customer-id="{{ r.id }}" class="customer-row">
+            <td class="fw-semibold">
+              <button class="btn btn-sm btn-neo-outline px-2 py-1" type="button" onclick="openCustomer({{ r.id }})" title="Details öffnen">
+                <i class="bi bi-box-arrow-up-right me-1"></i>{{ r.name }}
+              </button>
+            </td>
+            <td class="d-none d-xl-table-cell">
+              {% if r.status == 'active' %}<span class="badge text-bg-success">Aktiv</span>
+              {% elif r.status == 'at_risk' %}<span class="badge text-bg-warning">Gefährdet</span>
+              {% else %}<span class="badge text-bg-secondary">Inaktiv</span>{% endif %}
+            </td>
+            <td class="d-none d-xl-table-cell"><span class="badge text-bg-light border">{{ (r.customer_type or '—')|upper }}</span></td>
+            <td>{{ r.email }}</td>
+            <td>{{ r.phone }}</td>
+            <td><span class="badge text-bg-light border">{{ r.tags }}</span></td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-neo-outline me-1" onclick="openCustomer({{ r.id }})">Öffnen</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="deleteCustomer({{ r.id }})">Löschen</button>
+            </td>
+          </tr>
+          {% endfor %}
